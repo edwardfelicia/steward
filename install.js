@@ -82,7 +82,9 @@
   });
   window.addEventListener("appinstalled", () => {
     installEvent = null;
-    refresh();
+    try { localStorage.setItem(DISMISSED_KEY, "yes"); } catch {}
+    banner.hidden = true;
+    installPanel.hidden = true;
   });
   window.addEventListener("pageshow", refresh);
 
