@@ -43,6 +43,23 @@ a { color: inherit; }
 .nav-symbol { font-size: 18px; line-height: 1; font-weight: 400; }
 .topbar-status { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .status-dot { width: 8px; height: 8px; background: #78a88a; border-radius: 50%; display: inline-block; }
+.topbar-account { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-shrink: 0; }
+.header-signin, .header-account { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 13px; border: 1px solid var(--line-strong); border-radius: 12px; font-size: 12px; font-weight: 750; white-space: nowrap; transition: background .15s ease, box-shadow .15s ease; }
+.header-signin { background: #2f664a; color: #fff; border-color: #2f664a; }
+.header-signin:hover { background: #28553d; }
+.header-account { background: var(--paper); color: var(--ink); }
+.header-account:hover { background: var(--soft); }
+.google-letter { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #2b6045; font-size: 13px; font-weight: 800; font-family: Arial, sans-serif; }
+.header-cloud-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #83ad89; }
+.header-account[data-sync="pending"] .header-cloud-dot { background: #d6a34e; }
+.header-account[data-sync="offline"] .header-cloud-dot { background: #aab6ab; }
+.cloud-invite { display: flex; align-items: center; gap: 17px; padding: 17px 20px; margin: -6px 0 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+.cloud-invite-icon { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--soft); color: var(--accent); font-size: 20px; }
+.cloud-invite-copy { flex: 1; min-width: 0; }
+.cloud-invite-copy strong { font-size: 13px; }
+.cloud-invite-copy p { font-size: 12px; color: var(--muted); margin: 3px 0 0; }
+.cloud-invite-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.cloud-invite-actions .btn { min-height: 38px; padding: 8px 12px; font-size: 12px; }
 .screen { animation: appear .3s ease-out; }
 @keyframes appear { from { opacity: .75; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .hero { min-height: 286px; border-radius: 22px; background: #234634; color: #f3f4e9; padding: 37px 45px 25px; position: relative; overflow: hidden; isolation: isolate; margin-bottom: 26px; }
@@ -274,6 +291,27 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   .inbox-item { align-items: flex-start; gap: 7px; flex-direction: column; }
   .inbox-actions { align-self: flex-end; }
 }
+/* At narrow tablet widths, keep account access in the top right
+   and move page navigation below so controls never collide. */
+@media (max-width: 760px) {
+  .app-shell { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .topbar { gap: 10px; }
+  .brand { min-width: 0; }
+  .main-nav { position: fixed; z-index: 50; bottom: 0; left: 0; width: 100%; min-height: 67px; justify-content: space-around; gap: 0; border-radius: 16px 16px 0 0; border-left: 0; border-right: 0; border-bottom: 0; padding: 7px 9px calc(7px + env(safe-area-inset-bottom)); box-shadow: 0 -7px 28px rgba(0,0,0,.06); }
+  .nav-btn { min-height: 49px; flex-direction: column; line-height: 1; padding: 5px 15px; gap: 5px; font-size: 11px; flex: 1; max-width: 125px; }
+  .nav-symbol { font-size: 22px; }
+  .cloud-invite { flex-wrap: wrap; }
+  .cloud-invite-actions { width: 100%; padding-left: 56px; }
+}
+@media (max-width: 420px) {
+  .topbar { gap: 7px; }
+  .header-signin, .header-account { padding: 7px 10px; min-height: 40px; font-size: 11px; }
+  .topbar-account { gap: 7px; }
+  .cloud-invite { gap: 10px; padding: 14px; }
+  .cloud-invite-icon { width: 32px; height: 32px; border-radius: 10px; font-size: 17px; }
+  .cloud-invite-actions { padding-left: 0; }
+  .cloud-invite-actions .btn { flex: 1; }
+}
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 
   [hidden] { display: none !important; }
@@ -295,7 +333,15 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button type="button" class="nav-btn" data-tab="later"><span class="nav-symbol" aria-hidden="true">▤</span> Later</button>
         <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
       </nav>
-      <div class="topbar-status"><span class="status-dot" aria-hidden="true"></span><span id="sync-indicator">Local only</span></div>
+      <div class="topbar-account">
+        <div class="topbar-status"><span class="status-dot" aria-hidden="true"></span><span id="sync-indicator" role="status" aria-live="polite">Local only</span></div>
+        <button type="button" class="header-signin" id="header-google-signin" aria-label="Sign in with Google to sync your Steward plan" hidden>
+          <span class="google-letter" aria-hidden="true">G</span><span>Sign in to sync</span>
+        </button>
+        <button type="button" class="header-account" id="header-cloud-account" data-tab="settings" aria-label="Open account and sync settings" hidden>
+          <span class="header-cloud-dot" aria-hidden="true"></span><span id="header-account-label">My account</span>
+        </button>
+      </div>
     </header>
 
     <main id="app-main">
@@ -309,6 +355,17 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <div class="hero-art" aria-hidden="true"><div class="hero-sun"></div><div class="hero-arch one"></div><div class="hero-arch two"></div><div class="hero-arch three"></div></div>
           <div class="hero-footer"><span class="hero-badge" id="day-badge">A fresh day</span><span>God · Family · Work · Ministry · Others</span></div>
         </div>
+        <aside class="cloud-invite" id="cloud-invite" aria-label="Sync your Steward plan" hidden>
+          <span class="cloud-invite-icon" aria-hidden="true">☁</span>
+          <div class="cloud-invite-copy">
+            <strong>Keep your plan with you.</strong>
+            <p>Sign in once with Google to sync your plan across your devices. Or keep planning privately on this device.</p>
+          </div>
+          <div class="cloud-invite-actions">
+            <button type="button" id="invite-google-signin" class="btn primary">Sync with Google</button>
+            <button type="button" id="invite-dismiss" class="btn secondary">Not now</button>
+          </div>
+        </aside>
         <div id="today-content"></div>
       </section>
 
