@@ -276,6 +276,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 
+  [hidden] { display: none !important; }
   </style>
   <title>Steward — Make room for what matters</title>
 </head>
@@ -294,7 +295,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button type="button" class="nav-btn" data-tab="later"><span class="nav-symbol" aria-hidden="true">▤</span> Later</button>
         <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
       </nav>
-      <div class="topbar-status"><span class="status-dot" aria-hidden="true"></span><span>Local & private</span></div>
+      <div class="topbar-status"><span class="status-dot" aria-hidden="true"></span><span id="sync-indicator">Local only</span></div>
     </header>
 
     <main id="app-main">
@@ -361,9 +362,18 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             </form>
           </section>
           <div class="settings-side">
+            <section class="panel" id="cloud-panel" aria-label="Cloud synchronization">
+              <div class="section-top"><div><h2>Sync across devices</h2><p>One Google sign-in, the same plan everywhere.</p></div></div>
+              <div class="notice-card"><span aria-hidden="true">☁</span><div><strong id="cloud-heading">Local mode</strong><p id="cloud-status" role="status">Checking cloud availability…</p></div></div>
+              <div class="data-actions">
+                <button type="button" id="cloud-sign-in" class="btn primary" hidden>Continue with Google</button>
+                <button type="button" id="cloud-sign-out" class="btn secondary" hidden>Sign out</button>
+              </div>
+              <p class="field-hint">Use the same Google account on your phone, tablet and desktop. Cloud data stays private to that account.</p>
+            </section>
             <section class="panel">
-              <div class="section-top"><div><h2>Your data, your control</h2><p>Nothing is sent to a server in this first version.</p></div></div>
-              <div class="notice-card"><span aria-hidden="true">⌁</span><div><strong>Stored only on this device</strong><p>Different browsers and devices do not sync yet. Use Export to keep a backup. Clearing browser data can erase this plan.</p></div></div>
+              <div class="section-top"><div><h2>Your data, your control</h2><p>Use Export to keep a personal backup, even when cloud sync is enabled.</p></div></div>
+              <div class="notice-card"><span aria-hidden="true">⌁</span><div><strong>Local backup</strong><p>Plans continue saving in this browser. When signed in, changes can sync to your other devices. Clearing browser data can remove any unsynced changes.</p></div></div>
               <div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export backup</button><button type="button" class="btn secondary" data-action="import">Import backup</button></div>
               <input type="file" id="import-file" hidden accept="application/json,.json" />
               <button type="button" class="link-danger" data-action="reset">Erase all local data</button>
@@ -954,5 +964,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
 })();
 
   </script>
+  <script src="./firebase-config.js"></script>
+  <script src="./cloud-sync.js" defer></script>
 </body>
 </html>
