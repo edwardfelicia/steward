@@ -8,14 +8,24 @@
   const bridge = window.StewardBridge;
   const settings = window.STEWARD_FIREBASE_CONFIG;
   const signInButton = $('cloud-sign-in');
+  const headerSignInButton = $('header-google-signin');
+  const inviteSignInButton = $('invite-google-signin');
+  const headerAccountButton = $('header-cloud-account');
+  const headerAccountLabel = $('header-account-label');
+  const invite = $('cloud-invite');
+  const inviteDismissButton = $('invite-dismiss');
   const signOutButton = $('cloud-sign-out');
   const statusTitle = $('cloud-heading');
   const statusDetail = $('cloud-status');
   const indicator = $('sync-indicator');
 
-  if (!bridge || !signInButton || !signOutButton) return;
+  if (!bridge || !signInButton || !headerSignInButton || !inviteSignInButton ||
+      !headerAccountButton || !headerAccountLabel || !invite ||
+      !inviteDismissButton || !signOutButton) return;
+  const signInButtons = [signInButton, headerSignInButton, inviteSignInButton];
 
   const OWNER_KEY = 'steward.cloud.owner';
+  const INVITE_DISMISSED_KEY = 'steward.cloud.invite.dismissed';
   const pendingKey = (uid) => 'steward.cloud.pending.' + uid;
   let firebaseAuth = null;
   let googleProvider = null;
@@ -43,11 +53,34 @@
     statusTitle.textContent = title;
     statusDetail.textContent = detail;
     indicator.textContent = badge || title;
+    if (user) {
+      headerAccountLabel.textContent = badge === 'Cloud synced' ? 'Synced'
+        : badge === 'Syncing…' || badge === 'Connecting' ? 'Syncing…'
+        : badge === 'Saved offline' || badge === 'Not synced' ? 'Offline'
+        : 'My account';
+      headerAccountButton.dataset.sync = badge === 'Cloud synced' ? 'synced'
+        : badge === 'Saved offline' || badge === 'Not synced' ? 'offline' : 'pending';
+      headerAccountButton.setAttribute('aria-label',
+        'Signed in as ' + (user.email || 'your Google account') + '. ' +
+        (badge || title) + '. Open account and sync settings.');
+      headerAccountButton.title = detail;
+    }
+  }
+
+  function inviteDismissed() {
+    try { return localStorage.getItem(INVITE_DISMISSED_KEY) === '1'; }
+    catch { return false; }
   }
 
   function showButtons(isSignedIn) {
-    signInButton.hidden = isSignedIn || !configured;
+    for (const button of signInButtons) button.hidden = isSignedIn || !configured;
     signOutButton.hidden = !isSignedIn;
+    headerAccountButton.hidden = !isSignedIn;
+    invite.hidden = isSignedIn || !configured || inviteDismissed();
+  }
+
+  function setSignInBusy(value) {
+    for (const button of signInButtons) button.disabled = value;
   }
 
   function describeError(e) {
@@ -117,18 +150,35 @@
     if (user) status('Offline', 'Changes continue saving on this device and will sync after reconnecting.', 'Saved offline');
   });
 
-  signInButton.addEventListener('click', async () => {
-    if (!firebaseAuth || !firebaseSignIn) return;
-    signInButton.disabled = true;
+  async function beginGoogleSignIn() {
+    if (!firebaseAuth || !firebaseSignIn) {
+      status('Preparing Google sign-in', 'Please check your connection and try again.', 'Connecting');
+      return;
+    }
+    if (!navigator.onLine) {
+      status('You are offline', 'Reconnect to sign in. Your existing plan is still saved on this device.', 'Local only');
+      return;
+    }
+    setSignInBusy(true);
     status('Opening Google sign-in', 'Choose the account you want to use on every device.', 'Signing in…');
     try {
       await firebaseSignIn(firebaseAuth, googleProvider);
     } catch (e) {
       console.warn('Steward sign-in:', e);
-      status('Sign-in not completed', describeError(e), 'Local only');
+      if (e?.code !== 'auth/popup-closed-by-user') {
+        status('Sign-in not completed', describeError(e), 'Local only');
+      } else {
+        status('Sign in when ready', 'Your plan is still saved on this device.', 'Local only');
+      }
     } finally {
-      signInButton.disabled = false;
+      setSignInBusy(false);
     }
+  }
+
+  for (const button of signInButtons) button.addEventListener('click', beginGoogleSignIn);
+  inviteDismissButton.addEventListener('click', () => {
+    try { localStorage.setItem(INVITE_DISMISSED_KEY, '1'); } catch {}
+    invite.hidden = true;
   });
 
   signOutButton.addEventListener('click', async () => {
@@ -161,6 +211,8 @@
   }
 
   async function start() {
+    showButtons(false);
+    setSignInBusy(true);
     status('Connecting to Firebase', 'Preparing secure Google sign-in…', 'Connecting');
     try {
       const base = 'https://www.gstatic.com/firebasejs/13.5.0/';
@@ -179,6 +231,7 @@
       serverTimestamp = storeApi.serverTimestamp;
 
       authApi.onAuthStateChanged(firebaseAuth, (nextUser) => {
+        setSignInBusy(false);
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
         user = nextUser;
@@ -257,6 +310,7 @@
       console.warn('Steward Firebase loading:', e);
       status('Cloud is not available', 'Could not load Firebase. Steward continues working locally.', 'Local only');
       showButtons(false);
+      setSignInBusy(true);
     }
   }
 
