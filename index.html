@@ -137,6 +137,32 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
 .routine-desc { color: var(--muted); font-size: 11px; display: block; margin-top: 2px; line-height: 1.45; }
 .routine-row.done { background: var(--soft-2); }
 .routine-row.done .routine-title { text-decoration: line-through; text-decoration-color: var(--muted); opacity: .73; }
+/* Make the daily essentials visually and behaviorally recognizable as a checklist. */
+.routine-toggle {
+  width: 100%; text-align: left; background: var(--paper); color: var(--ink);
+  grid-template-columns: 42px minmax(0,1fr) auto;
+  cursor: pointer; transition: background .15s ease, border-color .15s ease;
+}
+.routine-toggle:hover { border-color: var(--accent); background: var(--soft-2); }
+.routine-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.routine-checkbox {
+  width: 42px; height: 42px; display: grid; place-items: center;
+  border: 2px solid var(--line-strong); border-radius: 11px;
+  background: var(--paper); color: var(--paper); font-size: 22px; font-weight: 800;
+}
+.routine-toggle[aria-pressed="true"] .routine-checkbox { background: #2f664a; border-color: #2f664a; color: #fff; }
+.routine-toggle[aria-pressed="true"] { background: var(--soft-2); }
+.routine-toggle.done .routine-title { text-decoration: none; opacity: 1; }
+.routine-copy { display: block; min-width: 0; }
+.routine-state { color: var(--accent); font-size: 11px; font-weight: 750; white-space: nowrap; }
+@media (max-width: 590px) {
+  .routine-toggle { grid-template-columns: 40px minmax(0,1fr); gap: 10px; min-height: 78px; }
+  .routine-checkbox { width: 40px; height: 40px; }
+  .routine-state { grid-column: 2; font-size: 10px; margin-top: -7px; }
+}
+@media (max-width: 365px) {
+  .routine-toggle { grid-template-columns: 40px minmax(0,1fr); }
+}
 .check-circle { display: grid; place-items: center; flex-shrink: 0; height: 31px; width: 31px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--paper); color: var(--accent); font-size: 17px; font-weight: 700; }
 .check-circle[aria-pressed="true"] { background: #2f664a; border-color: #2f664a; color: white; }
 .footnote { font-size: 11px; margin: 13px 0 0; color: var(--muted); }
@@ -314,6 +340,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 
+  .priority-row { grid-template-columns: 40px minmax(0,1fr) auto; }
+  .priority-row .check-circle { width: 40px; height: 40px; border-radius: 10px; border-width: 2px; }
   [hidden] { display: none !important; }
   </style>
   <title>Steward — Make room for what matters</title>
@@ -611,16 +639,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   function renderOnboard() {
     return `<div class="onboard-layout">
-      <section class="panel onboard-intro"><div class="section-overline">WELCOME TO STEWARD</div><h2>Let's begin with one good day.</h2>
-        <p>There is no complicated setup or thirty-day challenge. Tell us a little about your responsibilities, and begin with a practical plan.</p>
-        <div class="simple-steps"><div class="simple-step"><span class="step-number">1</span><span>Remember worship, family and your real responsibilities.</span></div><div class="simple-step"><span class="step-number">2</span><span>Choose a pace that matches your energy.</span></div><div class="simple-step"><span class="step-number">3</span><span>Take the next useful step, then leave room to rest.</span></div></div>
+      <section class="panel onboard-intro"><div class="section-overline">WELCOME TO STEWARD · STEP 1 OF 3</div><h2>Make your first daily checklist.</h2>
+        <p>Answer three quick questions. Then Steward will create a short daily checklist that you can tap to mark as done. No complicated setup or performance scores.</p>
+        <div class="simple-steps"><div class="simple-step"><span class="step-number">1</span><span>Tell us a little about your routine.</span></div><div class="simple-step"><span class="step-number">2</span><span>Choose a realistic pace for today.</span></div><div class="simple-step"><span class="step-number">3</span><span>Tap each checklist item as you complete it. Leave room for rest.</span></div></div>
       </section>
       <section class="panel"><div class="section-top"><div><h2>A little about you</h2><p>Three questions. You can change these later.</p></div></div>
         <form id="onboard-form" class="onboard-form">
           <label for="onboard-name">What should we call you? <span class="quiet">(optional)</span></label><input id="onboard-name" name="name" maxlength="50" placeholder="Your name" />
           <label for="onboard-growth">What skill are you building? <span class="quiet">(optional)</span></label><input id="onboard-growth" name="growth" maxlength="100" placeholder="e.g. Fire protection design" />
           <label for="onboard-hours">What work limit would help you protect your time?</label><select id="onboard-hours" name="hours"><option value="4">4 hours</option><option value="5">5 hours</option><option value="6" selected>6 hours</option><option value="7">7 hours</option><option value="8">8 hours</option><option value="9">9 hours</option><option value="10">10 hours</option></select>
-          <button type="submit" class="btn primary">Start simply <span aria-hidden="true">→</span></button>
+          <button type="submit" class="btn primary">Next: choose today's energy <span aria-hidden="true">→</span></button>
         </form>
       </section>
     </div>`;
@@ -628,10 +656,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   function renderCheckin() {
     const sunday = isSunday();
     return `<section class="panel checkin-panel">
-      <div class="checkin-header"><div><div class="section-overline">YOUR ONE-MINUTE CHECK-IN</div><h2>How much capacity do you have?</h2>
-        <p>Energy isn't character. A lighter plan on a difficult day is often wiser than an unrealistic one.</p></div><span class="pill subtle">No streaks. No scores.</span></div>
+      <div class="checkin-header"><div><div class="section-overline">STEP 2 OF 3 · YOUR ONE-MINUTE CHECK-IN</div><h2>How much energy do you have today?</h2>
+        <p>Choose what feels realistic. We'll turn this into a short checklist you can check off as you go.</p></div><span class="pill subtle">No streaks. No scores.</span></div>
       ${energyButtons()}
-      <div class="checkin-bottom"><button type="button" class="btn primary" data-action="start-plan">${sunday ? 'Prepare my Lord’s Day' : 'Build today’s plan'} <span aria-hidden="true">→</span></button>
+      <div class="checkin-bottom"><button type="button" class="btn primary" data-action="start-plan">${sunday ? 'Show my Lord’s Day checklist' : 'Show my daily checklist'} <span aria-hidden="true">→</span></button>
       <span>You can edit anything afterward.</span></div>
     </section>
     <div class="preview-row"><div class="preview"><div class="preview-label">PROTECTED FIRST</div><strong>${sunday ? 'Corporate worship' : 'Scripture & prayer'}</strong><p>${sunday ? 'The Lord’s Day is not an ordinary workday.' : 'Not another KPI. Time with the Lord matters in itself.'}</p></div>
@@ -699,10 +727,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   const categoryLabel = (c) => CATEGORY[categoryOf(c)].label;
   function renderRoutines(d) {
     const routines = routinesForToday(d);
-    return `<section class="panel"><div class="section-top"><div><div class="section-overline">THE IMPORTANT BEFORE THE URGENT</div><h2>Anchors for today</h2><p>Remember what matters. This isn't a spiritual report card.</p></div></div>
-      ${routines.length ? `<div class="routine-list">${routines.map(r => `<div class="routine-row ${d.routines[r.key] ? 'done':''}">
-        <span class="routine-icon" aria-hidden="true">${r.icon}</span><div><span class="routine-title">${escapeHtml(r.title)}</span><span class="routine-desc">${escapeHtml(r.desc)}</span></div>
-        <button type="button" class="check-circle" data-action="toggle-routine" data-value="${r.key}" aria-pressed="${d.routines[r.key] ? 'true':'false'}" aria-label="${d.routines[r.key] ? 'Unmark':'Mark'} ${escapeHtml(r.title)}">${d.routines[r.key] ? '✓' : ''}</button>
+    return `<section class="panel"><div class="section-top"><div><div class="section-overline">STEP 3 · USE YOUR CHECKLIST</div><h2>Today's checklist</h2><p><strong>Tap any item below to check it off</strong> when you've done it. These are gentle reminders, not a spiritual score.</p></div></div>
+      ${routines.length ? `<div class="routine-list" role="list">${routines.map(r => `<div role="listitem">
+        <button type="button" class="routine-row routine-toggle ${d.routines[r.key] ? 'done':''}" data-action="toggle-routine" data-value="${r.key}" aria-pressed="${d.routines[r.key] ? 'true':'false'}" aria-label="${d.routines[r.key] ? 'Mark not done':'Mark done'}: ${escapeHtml(r.title)}">
+          <span class="routine-checkbox" aria-hidden="true">${d.routines[r.key] ? '✓' : ''}</span>
+          <span class="routine-copy"><span class="routine-title">${escapeHtml(r.title)}</span><span class="routine-desc">${escapeHtml(r.desc)}</span></span>
+          <span class="routine-state" aria-hidden="true">${d.routines[r.key] ? '✓ Done today' : 'Tap to mark done'}</span>
+        </button>
       </div>`).join('')}</div>` : `<p class="empty-priority">You can enable gentle daily reminders in Settings.</p>`}
       <p class="footnote">Marking an anchor helps you remember your day; no spiritual grades, streaks or penalties.</p>
     </section>`;
@@ -720,7 +751,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (sunday) return `<section class="panel"><div class="section-overline">A DIFFERENT KIND OF DAY</div><div class="section-top"><div><h2>No ordinary work list</h2><p>Make room for worship, the people of God, and rest.</p></div><span class="pill warm">Lord's Day</span></div>
       <div class="day-complete"><strong>Rest is not falling behind.</strong>Steward intentionally doesn't generate ordinary work or career-study tasks on Sundays. Attend to duties of necessity and mercy as needed.</div></section>`;
     const limit = ENERGY[d.energy].max;
-    return `<section class="panel"><div class="section-top"><div><div class="section-overline">ONE MEANINGFUL STEP AT A TIME</div><h2>Your priorities</h2><p>Finishable actions. Not an endless to-do list.</p></div><span class="pill">${d.items.length > limit ? `${d.items.length} recorded · ${limit} suggested` : `${d.items.length}/${limit} planned`}</span></div>
+    return `<section class="panel"><div class="section-top"><div><div class="section-overline">FOCUS ON WHAT MATTERS</div><h2>My tasks for today</h2><p>Tap the square beside a task to check it off. Use Edit to make it your own.</p></div><span class="pill">${d.items.length > limit ? `${d.items.length} recorded · ${limit} suggested` : `${d.items.length}/${limit} planned`}</span></div>
       ${sorted.length ? `<div class="priority-list">${sorted.map(renderItem).join('')}</div>` : '<div class="empty-priority">Nothing you have to add. Start where you are.</div>'}
       <div class="priorities-bottom"><span class="work-boundary">${d.energy === 'low' ? 'A lighter plan is a wise plan.' : 'Margin is part of the plan.'}</span>
         <button class="btn secondary" type="button" data-action="add-task" ${d.items.length >= limit ? 'disabled' : ''}>+ Add a priority</button></div>
@@ -764,7 +795,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (!state.profileReady) { content.innerHTML = renderOnboard(); return; }
     const d = day();
     if (!d) { content.innerHTML = renderCheckin(); return; }
-    content.innerHTML = `<div class="day-topline"><p>Your plan is a guide, not a verdict on your day.</p><span class="pill subtle">${d.closed ? 'Day gently closed' : 'Today in progress'}</span></div>
+    content.innerHTML = `<div class="day-topline"><p><strong>Your daily checklist is ready.</strong> Check off each item as you complete it. Anything left unchecked can wait; this is a guide, not a grade.</p><span class="pill subtle">${d.closed ? 'Day gently closed' : 'Today in progress'}</span></div>
       <div class="today-layout"><div class="today-main">${renderRoutines(d)}${renderPriorities(d)}</div>${renderSide(d)}</div>`;
   }
   function renderLater() {
