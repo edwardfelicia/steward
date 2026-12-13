@@ -494,9 +494,21 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     catch (e) { console.warn('Steward storage unavailable or data invalid:', e); return defaults(); }
   }
   let state = load();
+  let lastSavedJson = JSON.stringify(state);
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
-    catch (e) { console.error(e); toast('Could not save on this device. Try exporting a backup.'); return false; }
+    try {
+      const json = JSON.stringify(state);
+      localStorage.setItem(KEY, json);
+      if (json !== lastSavedJson) {
+        lastSavedJson = json;
+        window.dispatchEvent(new CustomEvent('steward:local-change'));
+      }
+      return true;
+    } catch (e) {
+      console.error(e);
+      toast('Could not save on this device. Try exporting a backup.');
+      return false;
+    }
   }
   const day = () => state.days[currentKey] || null;
   function touch() { const d = day(); if (d) d.updatedAt = new Date().toISOString(); save(); }
@@ -803,9 +815,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (action === 'export') { exportBackup(); return; }
     if (action === 'import') { el('import-file').click(); return; }
     if (action === 'reset') {
+      if (window.StewardCloud?.isSignedIn()) { toast('Sign out to clear this device. Your private cloud plan will be kept.'); return; }
       if (!window.confirm('Erase all plans, notes, saved tasks and settings on THIS device? Export a backup first if you may need them.')) return;
       if (!window.confirm('This cannot be undone without a backup. Erase local data?')) return;
-      state = defaults(); localStorage.removeItem(KEY); selectedEnergy = 'steady'; renderAll(); toast('Local data has been cleared.');
+      state = defaults(); localStorage.removeItem(KEY); lastSavedJson = JSON.stringify(state); selectedEnergy = 'steady'; renderAll(); toast('Local data has been cleared.');
     }
   }
   function exportBackup() {
@@ -823,7 +836,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if (file.size > 2_000_000) throw new Error('Backup is too large (limit 2 MB).');
       const parsed = JSON.parse(await file.text());
       const incoming = cleanState(parsed);
-      if (!window.confirm('Replace all local Steward data with this backup? Export your current data first if needed.')) return;
+      if (!window.confirm(window.StewardCloud?.isSignedIn() ? 'Replace your synced Steward plan on ALL devices with this backup? Export your current plan first.' : 'Replace all local Steward data with this backup? Export your current data first if needed.')) return;
       state = incoming; save(); renderAll(); toast('Backup imported. Your plan is restored.');
     } catch (err) { toast(`Could not import: ${err.message}`); }
     finally { el('import-file').value = ''; }
@@ -907,6 +920,33 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       toast('A new day is here. Begin again, without a penalty.');
     }
   }
+  window.StewardBridge = Object.freeze({
+    snapshot: () => JSON.parse(JSON.stringify(state)),
+    applyRemote: (data) => {
+      try {
+        const incoming = cleanState(data);
+        clearTimeout(saveNoteTimeout);
+        state = incoming;
+        lastSavedJson = JSON.stringify(state);
+        localStorage.setItem(KEY, lastSavedJson);
+        renderAll();
+        return true;
+      } catch (error) {
+        console.warn('Could not apply cloud plan:', error);
+        toast('Cloud plan was not recognized; your local plan has been kept.');
+        return false;
+      }
+    },
+    resetLocal: () => {
+      clearTimeout(saveNoteTimeout);
+      state = defaults();
+      lastSavedJson = JSON.stringify(state);
+      try { localStorage.removeItem(KEY); } catch {}
+      selectedEnergy = 'steady';
+      renderAll();
+    },
+    notice: toast
+  });
   bindEvents(); renderAll();
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
