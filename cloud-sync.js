@@ -32,6 +32,7 @@
   let uploading = false;
   let changeSerial = 0;
   let pendingTimer = null;
+  window.StewardCloud = Object.freeze({ isSignedIn: () => Boolean(user) });
 
   const configured = Boolean(
     settings && typeof settings === 'object' &&
