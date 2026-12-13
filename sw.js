@@ -1,0 +1,59 @@
+// Steward's static shell is cached for fast, offline home-screen launches.
+// Cloud personal data is stored separately by Steward/Firebase, never by this worker.
+const CACHE_NAME = "steward-shell-v1";
+const PRELOAD = [
+  "./",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./cloud-sync.js",
+  "./firebase-config.js",
+  "./assets/icon-192.png",
+  "./assets/icon-512.png"
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRELOAD))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((names) => Promise.all(
+        names.filter((name) => name.startsWith("steward-shell-") && name !== CACHE_NAME)
+          .map((name) => caches.delete(name))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    try {
+      // Serve fresh code whenever the network is available; retain a backup.
+      const response = await fetch(request);
+      if (response.ok) {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    } catch (error) {
+      // Never cache or return a fabricated Firestore/Google response.
+      const cached = await cache.match(request, { ignoreSearch: request.mode === "navigate" });
+      if (cached) return cached;
+      if (request.mode === "navigate") {
+        return await cache.match("./index.html") || Response.error();
+      }
+      return Response.error();
+    }
+  })());
+});
