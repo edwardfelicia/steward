@@ -108,18 +108,61 @@
     else cleanup();
   }
   function openPdf(blob,opts) {
-    const element=asDialog(),name=esc(opts.title||"My PDF");
-    const objectUrl=URL.createObjectURL(blob);
-    active={kind:"pdf",objectUrl};
-    document.getElementById("local-reader-title").textContent=opts.title||"PDF";
-    document.getElementById("local-reader-body").innerHTML=
-      `<p class="books-hint">PDF pages display inside Steward where your browser supports them. On some phones, choose Open PDF in browser. Your file remains local.</p>
-        <iframe class="books-pdf-frame" title="${name}" src="${esc(objectUrl)}"></iframe>`;
-    document.getElementById("local-reader-controls").innerHTML=
-      `<a class="btn secondary" href="${esc(objectUrl)}" target="_blank" rel="noopener noreferrer">Open PDF in browser ↗</a>
-       <a class="btn text" href="${esc(objectUrl)}" download="${esc(opts.fileName||"book.pdf")}">Save a copy</a>`;
+    const element=asDialog(),objectUrl=URL.createObjectURL(blob);
+    active={kind:"pdf",objectUrl,session:opts.session||null,
+      onProgress:opts.onProgress,onComplete:opts.onComplete,onMapPages:opts.onMapPages,
+      progress:opts.progress||{},percent:Number(opts.progress?.percent)||0,page:0};
+    setReaderTitle(opts);
     if(typeof element.showModal==="function")element.showModal();
     else element.setAttribute("open","");
+    if(!active.session){
+      document.getElementById("local-reader-body").innerHTML=
+        `<p class="books-reader-note">Your personal PDF opens in the device's PDF viewer.
+          This file remains offline on your device.</p>
+        <iframe class="books-pdf-frame" title="${esc(opts.title||"PDF")}" src="${esc(objectUrl)}"></iframe>`;
+      document.getElementById("local-reader-controls").innerHTML=
+        '<span class="books-reader-note">Reading a personal copy without a reading plan.</span>';
+      return;
+    }
+    if(!active.session.pageStart){
+      document.getElementById("local-reader-body").innerHTML=`
+        <div class="books-reader-setup"><h3>Set the pages for this reading</h3>
+          <p>Steward needs the first and last page to focus on only the planned portion.
+             Save the range once; it will be remembered on your other devices.</p>
+          <form id="reader-map-pdf" class="books-reader-map">
+            <label>First page<input name="first" type="number" min="1" max="100000" required></label>
+            <label>Last page<input name="last" type="number" min="1" max="100000" required></label>
+            <button class="btn primary" type="submit">Save pages and start</button>
+          </form>
+        </div>`;
+      document.getElementById("local-reader-controls").innerHTML="";
+      return;
+    }
+    showPdfPage(Number(opts.progress?.page)||active.session.pageStart);
+  }
+  function showPdfPage(value){
+    const local=active;
+    if(!local||local.kind!=="pdf"||!local.session)return;
+    const first=Number(local.session.pageStart)||1;
+    const last=Math.max(first,Number(local.session.pageEnd)||first);
+    const page=Math.max(first,Math.min(last,Number(value)||first));
+    local.page=page;
+    const percent=Math.max(1,Math.min(99,Math.round((page-first+1)/(last-first+1)*99)));
+    setProgress(percent);
+    const src=local.objectUrl+"#page="+page+"&zoom=page-width";
+    document.getElementById("local-reader-body").innerHTML=`
+      <p class="books-reader-note">Planned portion: pages ${first}–${last}. Your saved page: ${page}.
+        The browser's built-in PDF viewer may allow navigation outside this portion;
+        use the controls below to record where you stopped.</p>
+      <iframe class="books-pdf-frame" title="Assigned PDF page ${page}" src="${esc(src)}"></iframe>`;
+    document.getElementById("local-reader-controls").innerHTML=`
+      <button type="button" class="btn secondary" data-reader-action="pdf-prev" ${page===first?"disabled":""}>← Previous</button>
+      <form id="reader-pdf-jump" class="books-reader-jump"><label>Page
+        <input type="number" name="page" value="${page}" min="${first}" max="${last}" required>
+      </label><button type="submit" class="btn text">Go</button></form>
+      <button type="button" class="btn secondary" data-reader-action="pdf-next" ${page===last?"disabled":""}>Next →</button>
+      <button type="button" class="btn primary" data-reader-action="complete">Finished ✓</button>`;
+    local.onProgress?.({percent,page});
   }
   function zipEntries(buffer){
     const view=new DataView(buffer),bytes=new Uint8Array(buffer);
