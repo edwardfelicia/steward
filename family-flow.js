@@ -118,6 +118,10 @@ function presentation(p){
 function render({passage,passages=[]}={}){
  if(!passage)return '<section class="worship-card"><p>No current family Scripture reading.</p></section>';
  current=passage;available=passages;
+ if(!chosenId){
+   const saved=bridge.snapshot().worship.familyFocusId;
+   if(saved&&available.some(p=>p.id===saved))chosenId=saved;
+ }
  const p=passageForDisplay();
  if(mode==="prepare")return prepare(p);
  if(mode==="present")return presentation(p);
@@ -197,6 +201,7 @@ root.addEventListener("submit",event=>{
    w.familyPrep ||= {};
    w.familyPrep[id]={hymnId,catechism:number,questions:questionsText,
      explanation,prayerCue,updatedAt:new Date().toISOString()};
+   w.familyFocusId=id;
  });
  if(!ok){notify("Unable to save family worship preparation.");return;}
  if(hymnId)disciple().chooseHymn?.(hymnId);
