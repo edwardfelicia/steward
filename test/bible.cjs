@@ -44,8 +44,8 @@ new Function(reader);
 for(const file of ['assets/bibles/manifest.json',...files]){
  assert.ok(sw.includes('./'+file),'Not cached for offline use: '+file);
 }
-assert.ok(sw.includes('steward-shell-v4'));
-assert.ok(reader.includes('steward-shell-v4'),'SW and offline saver must agree on cache version');
+assert.ok(sw.includes('steward-shell-v9'));
+assert.ok(reader.includes('steward-shell-v9'),'SW and offline saver must agree on cache version');
 assert.ok(deploy.includes('assets/bibles/*.json'),'Volumes must deploy');
 for(const id of ['bible-dialog','bible-preferences-panel','bible-reader-book','bible-reader-translation',
 'bible-reader-status','bible-reader-reference','bible-text','bible-online-link','bible-import-input']){
