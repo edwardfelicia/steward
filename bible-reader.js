@@ -632,8 +632,18 @@
         <p id="bible-import-status">${PUBLIC.has(code)?
           code==="BSB"?"Bundled public-domain translation.":"Use Save WEB Updated offline above.":
           "Checking whether this device has an authorized personal copy…"}</p>
-        ${code==="ESV"?'<p class="bible-footnote">Import your authorized DRM-free Crossway ESV EPUB once, then use Worship → Read Bible. Steward will open the assigned chapter and verses automatically.</p>':""}
-        ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import my licensed EPUB/PDF/JSON</button>
+        ${code==="ESV"?`<details class="bible-esv-guide" id="bible-esv-guide" open>
+ <summary>Get the ESV EPUB from Crossway · Currently $0</summary>
+ <ol>
+   <li><a href="https://www.crossway.org/books/esv-classic-reference-bible-ebook/" target="_blank" rel="noopener noreferrer">Open the ESV Classic Reference Bible (Ebook)</a> on Crossway.</li>
+   <li>Sign in or register, then add the $0 ebook to your Crossway library.</li>
+   <li>Open <a href="https://www.crossway.org/customer/library/detail/esv-classic-reference-bible-ebook/" target="_blank" rel="noopener noreferrer">your Crossway library</a> and download the <strong>EPUB</strong> edition.</li>
+   <li>Return to Steward and select <strong>Import EPUB/PDF/JSON</strong> below to upload that EPUB.</li>
+ </ol>
+ <p>When the import status confirms <strong>automatic navigation ready</strong>, both Quick Bible and the scheduled Private/Family Scripture readings open the matching book, chapter and verses directly.</p>
+ <p class="bible-footnote">Import under Bible translation, not Books. The file stays on this device, so repeat the import on other devices. Other EPUB editions might not have compatible verse markers and will instead use the general reader.</p>
+ </details>`:""}
+        ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import EPUB/PDF/JSON</button>
           <button type="button" class="btn secondary" id="bible-read-owned" hidden>Read imported EPUB/PDF</button>
           <button type="button" class="btn text" id="bible-remove-owned" hidden>Remove EPUB/PDF</button>
           <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button>`:""}
@@ -675,7 +685,7 @@
         const line=$("bible-import-status");
         if(line&&file)line.textContent=
           file.navigation?.format==="crossway-esv-verses-v1"?
-            "✓ ESV EPUB ready offline · 66 books · Automatically opens your Scripture reading.":
+            "✓ ESV automatic navigation ready · Quick Bible and scheduled worship passages open to their verses on this device.":
             `✓ ${file.kind.toUpperCase()} stored locally (${(file.size/1048576).toFixed(1)} MB). This edition uses the general reader.`;
         if(open&&file)open.textContent=
           file.navigation?.format==="crossway-esv-verses-v1"?
