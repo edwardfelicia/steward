@@ -53,6 +53,7 @@
     if(!notePane||!noteWorkspace)return;
     const open=Boolean(show&&notePassageId);
     notePane.hidden=!open;noteWorkspace.classList.toggle("with-notes",open);
+    dialog.classList?.toggle("with-study-pane",open);
     if(noteToggle){noteToggle.hidden=!notePassageId;
       noteToggle.setAttribute("aria-expanded",String(open));
       noteToggle.textContent=open?"Hide notes":"Notes";
@@ -777,7 +778,8 @@
   noteField?.addEventListener("focusout",flushReaderNotes);
   textHost.addEventListener("click",event=>{
     if(notePane?.hidden||!notePassageId||!noteField)return;
-    const node=event.target.closest?.(".bible-verse");
+    const num=event.target.closest?.(".bible-verse-num");
+    const node=num?.closest?.(".bible-verse");
     if(!node?.id?.startsWith("bible-verse-"))return;
     const n=Number(node.id.slice("bible-verse-".length));
     if(!Number.isInteger(n)||n<1||n>190)return;
