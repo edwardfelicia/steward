@@ -48,6 +48,9 @@
   let noteDebounce = null;
   let savingNotes = false;
   let toastTimeout;
+  let recentRead=null;
+  let familyMode="overview";
+  let familyStep=0;
 
   const byId = (id) => document.getElementById(id);
   const escapeText = (text) => String(text == null ? "" : text).replace(/[&<>"']/g, (c) =>
@@ -144,37 +147,29 @@
   }
 
   function notesEditor(p,w) {
-    const note = w.notes[p.id]?.text || "";
+    const note=w.notes[p.id]?.text||"";
     return `<div class="worship-note-editor">
-      <label for="worship-notes-text">My study notes · ${escapeText(p.ref)}</label>
-      <textarea id="worship-notes-text" data-passage="${escapeText(p.id)}" maxlength="8000" placeholder="Main point, context, what I need to understand, questions for my family…">${escapeText(note)}</textarea>
+      <details class="worship-detail" id="private-study-questions">
+        <summary>Study questions · optional</summary>
+        <div class="worship-study-guide">
+          <p><strong>Observe:</strong> What does the passage actually say? Who speaks, and to whom?</p>
+          <p><strong>Understand:</strong> What is the main point in its immediate context?</p>
+          <p><strong>Connect:</strong> How does the rest of Scripture illuminate this without overriding its meaning?</p>
+          <p><strong>Apply:</strong> What should I believe, repent of, or practice in light of this passage?</p>
+        </div>
+      </details>
+      <label for="worship-notes-text">My observations · ${escapeText(p.ref)}</label>
+      <textarea id="worship-notes-text" data-passage="${escapeText(p.id)}" maxlength="8000"
+        placeholder="Write what you notice in the text before consulting commentaries…">${escapeText(note)}</textarea>
       <div class="worship-actions">
         <button type="button" class="btn secondary" data-worship-action="save-note" data-id="${escapeText(p.id)}">Save notes</button>
-        <button type="button" class="btn secondary" data-worship-action="copy-study" data-id="${escapeText(p.id)}">Copy study prompt ↗</button>
       </div>
-      <p class="worship-small-copy">Notes save locally and sync with your account. The copied AI prompt contains a passage reference, not ESV text or your private notes.</p>
+      <details class="worship-detail" id="private-study-further">
+        <summary>Study further with AI · optional</summary>
+        <p class="worship-small-copy">A later step. The prompt includes the reference, not Bible text or your private notes.</p>
+        <button type="button" class="btn secondary" data-worship-action="copy-study" data-id="${escapeText(p.id)}">Copy study prompt</button>
+      </details>
     </div>`;
-  }
-
-  function passageList(w) {
-    const p = position(w).privateNext || position(w).familyNext || passages[0];
-    const place = Math.max(0,passages.findIndex(x=>x.id===p?.id));
-    const around = passages.slice(Math.max(0,place-3),Math.min(passages.length,place+12));
-    return `<details class="worship-detail" id="worship-library-details">
-      <summary>Browse ${escapeText(activePlan(worship()).title)} · ${passages.length} readings</summary>
-      <div class="worship-actions">
-        <label for="worship-jump" class="worship-small-copy">Jump to any passage</label>
-        <select id="worship-jump" aria-label="Choose a passage">
-          ${passages.map(item=>`<option value="${escapeText(item.id)}" ${item.id===p?.id?'selected':''}>${escapeText(item.ref)}</option>`).join("")}
-        </select>
-        <button type="button" class="btn secondary" data-worship-action="jump-passage">Open selected</button>
-      </div>
-      <div class="worship-passage-list" role="list" aria-label="Nearby reading passages">
-        ${around.map(item=>`<button type="button" role="listitem" data-worship-action="open-passage" data-id="${escapeText(item.id)}">
-          ${escapeText(item.ref)} ${w.taught[item.id]?'✓ taught':w.prepared[item.id]?'✓ prepared':w.read[item.id]?'✓ read':''}
-        </button>`).join("")}
-      </div>
-    </details>`;
   }
 
   function privatePanel(w) {
@@ -184,7 +179,11 @@
     const note = w.notes[p.id];
     const last = pos.leftToPrep;
     const showPrep = last && (!opened || last.id !== opened.id);
-    return `<div class="worship-progress" aria-label="Passage progress">
+    return `<div class="worship-flow-track" aria-label="Private worship steps">1 · Read Scripture → 2 · Observe → 3 · Pray</div>
+    ${recentRead&&w.read[recentRead.id]&&recentRead.planId===activePlan(worship()).id?
+      `<div class="worship-undo-banner" role="status">${escapeText(recentRead.ref)} marked read.
+        <button class="btn secondary" type="button" data-worship-action="undo-recent-read">Undo ↶</button></div>`:""}
+    <div class="worship-progress" aria-label="Passage progress">
       <span>Reading ${pos.privateRead} of ${passages.length}</span>
       <span>·</span><span>${pos.privatePrepared} prepared for family</span>
     </div>
@@ -198,7 +197,7 @@
         <span class="worship-eyebrow">${opened ? "OPEN PASSAGE" : "NEXT PRIVATE READING"} · ${escapeText(w.options.translation || "ESV")}</span>
         <h2 id="private-reading-heading">${escapeText(p.ref)}</h2>
       </div>${w.read[p.id] ? `<span class="worship-status">Read</span>` : `<span class="worship-status muted">Not yet read</span>`}</div>
-      <p class="worship-card-sub">Read the passage, then deliberately record completion. Your place stays here when you miss a day.</p>
+      <p class="worship-card-sub">Read, observe, and pray. Your place stays saved.</p>
       ${p.note ? `<div class="worship-lead-notice">${escapeText(p.note)}</div>` : ""}
       ${readControls(p,w)}
       ${opened ? `<button type="button" class="btn text" data-worship-action="close-passage">← Back to my next reading</button>` : ""}
@@ -510,6 +509,13 @@
     }
     if(a==="go-private") { goWorship("private");return; }
     if(a==="go-family") { goWorship("family");return; }
+    if(a==="undo-recent-read"){
+      const old=recentRead,previous=old&&getPassage(old.id);
+      if(!old||old.planId!==activePlan(worship()).id||!previous)return;
+      flushNotes();
+      modifyProgress(next=>{delete next.read[old.id];delete next.prepared[old.id];});
+      recentRead=null;opened=previous;render();showToast("Reading completion undone.");return;
+    }
     if(a==="go-today") { document.querySelector('[data-tab="today"]')?.click();return; }
     if(a==="go-plan-settings"){
       flushNotes();
@@ -548,6 +554,7 @@
       if(!window.confirm(`Finished reading ${p.ref}? This will advance only your private reading queue.`))return;
       flushNotes();
       modifyProgress((next)=>{next.read[id]=new Date().toISOString();});
+       recentRead={id,ref:p.ref,planId:activePlan(worship()).id};
       if(opened?.id===id)opened=null;
       render();showToast(p.ref+" marked as read.");return;
     }
@@ -555,7 +562,7 @@
       if(!alreadyRead || !window.confirm(`Undo the reading checkmark for ${p.ref}?`))return;
       flushNotes();
       modifyProgress((next)=>{delete next.read[id];delete next.prepared[id];});
-      opened=p;render();showToast("Reading checkmark removed.");return;
+      recentRead=null;opened=p;render();showToast("Reading checkmark removed.");return;
     }
     if(a==="mark-prepared"){
       if(prepared || !alreadyRead)return;
