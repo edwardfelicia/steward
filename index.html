@@ -1079,6 +1079,35 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </section>
     </aside>`;
   }
+  function renderTodayBookQueue() {
+    // Sunday remains corporate-worship-first; optional personal books stay available in Books.
+    if(isSunday()||!state.profileReady||!window.StewardBookSchedule)return "";
+    const cards=window.StewardBookSchedule.scheduledBooks(state.books,currentKey);
+    if(!cards.length)return "";
+    return `<section class="panel today-book-queue" aria-label="Scheduled book reading">
+      <div class="section-top"><div><span class="section-overline">MY BOOKS · READING FOR TODAY</span>
+        <h2>Your next pages</h2><p>Only readings due now. Unfinished sessions stay here until you mark them complete.</p>
+      </div></div>
+      <div class="today-book-list">${cards.map(entry=>{
+        const b=entry.book,session=entry.session,p=entry.percent;
+        const location=session.pageStart?"Pages "+session.pageStart+(session.pageEnd?"–"+session.pageEnd:""):
+          session.chapterStart||"A focused reading session";
+        return `<article class="today-book-card">
+          <div><span class="today-book-status">${entry.carried?"Still in progress · from "+escapeHtml(entry.date):"Planned for today"}</span>
+            <h3>${escapeHtml(b.title)}</h3>
+            <p><strong>${escapeHtml(session.label)}</strong><br>${escapeHtml(location)}</p>
+          </div>
+          <div class="today-book-progress">
+            <div class="today-book-progress-caption"><span>Session progress</span><strong>${p}%</strong></div>
+            <div class="books-meter" role="progressbar" aria-label="Reading progress for ${escapeHtml(b.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}">
+              <span style="width:${p}%"></span></div>
+          </div>
+          <button type="button" class="btn primary today-book-open" data-today-book="${escapeHtml(b.id)}"
+            data-session="${escapeHtml(session.id)}">${b.type==="physical"?"Open reading tracker":"Continue this reading"} →</button>
+        </article>`;
+      }).join("")}</div>
+    </section>`;
+  }
   function renderToday() {
     const sunday = isSunday();
     el('today-date').textContent = dayText();
@@ -1090,9 +1119,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (!state.profileReady) { content.innerHTML = renderOnboard(); return; }
     const d = day();
     if (!d && sunday) { startPlan(); return; }
-    if (!d) { content.innerHTML = renderCheckin(); return; }
+    if (!d) { content.innerHTML = renderTodayBookQueue() + renderCheckin(); return; }
     content.innerHTML = `<div class="day-topline"><p>${sunday ? 'The Lord’s Day is set apart for worship and rest.' : '<strong>Paid work and a realistic workload come first.</strong> Add extra responsibilities only when you have room.'}</p><span class="pill subtle">${d.closed ? 'Day gently closed' : 'Today in progress'}</span></div>
-      <div class="today-layout"><div class="today-main">${sunday ? renderRoutines(d) : renderPriorities(d)}</div>${renderSide(d)}</div>`;
+      ${renderTodayBookQueue()}<div class="today-layout"><div class="today-main">${sunday ? renderRoutines(d) : renderPriorities(d)}</div>${renderSide(d)}</div>`;
   }
   function renderLater() {
     const list = el('later-list');
@@ -1324,6 +1353,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     });
     window.addEventListener('pagehide', () => { clearTimeout(saveNoteTimeout); save(); });
     setInterval(rolloverIfNeeded,60000);
+    window.addEventListener('steward:books-updated', renderToday);
   }
   function rolloverIfNeeded() {
     const newKey = nowDayKey();
