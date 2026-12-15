@@ -1,0 +1,43 @@
+/* Anonymous family-worship snapshots are isolated from the private app shell. */
+#public-family-view[hidden]{display:none!important}
+body.public-family-open .app-shell,body.public-family-open .skip-link{display:none!important}
+body.public-family-open{background:var(--bg,#f7f8f4);color:var(--ink,#26352c)}
+#public-family-view{display:block;min-height:100vh;padding:clamp(15px,3vw,35px)}
+.public-family-sheet{background:var(--paper,#fff);color:var(--ink,#26352c);
+  width:min(100%,760px);margin:0 auto;border:1px solid var(--line,#dfe4dd);
+  border-radius:18px;overflow:hidden;box-shadow:0 8px 34px rgba(0,0,0,.04)}
+.public-family-sheet header{padding:clamp(24px,5vw,45px);background:var(--soft,#eef2eb)}
+.public-family-sheet h1{font-family:Georgia,serif;font-size:clamp(32px,5vw,49px);font-weight:500;
+  margin:12px 0;color:var(--ink,#26352c);line-height:1.15}
+.public-family-sheet p{font-size:14px;line-height:1.7;color:var(--muted,#55675d)}
+.public-family-brand{display:block;font-size:17px;letter-spacing:.01em;margin-bottom:25px}
+.public-family-step{display:block;color:var(--accent,#277453);font-size:11px;letter-spacing:.1em;
+  text-transform:uppercase;font-weight:800;margin-bottom:12px}
+.public-family-content{padding:8px clamp(22px,5vw,44px)}
+.public-family-content section{padding:25px 0;border-bottom:1px solid var(--line,#dde5dd)}
+.public-family-content section:last-child{border-bottom:none}
+.public-family-content h2{font:500 clamp(22px,3.3vw,29px)/1.25 Georgia,serif;margin:0 0 10px}
+.public-family-content ol{margin:0;padding-left:23px;line-height:1.8}
+.public-family-content li{padding:5px 0}
+.public-family-sheet footer{background:var(--soft,#eef2eb);padding:clamp(24px,5vw,40px)}
+.public-family-sheet footer h2{font-family:Georgia,serif;font-weight:500;font-size:24px}
+.public-family-sheet footer .btn{display:inline-flex;min-height:46px;align-items:center;margin:12px 0}
+.public-family-subtle{font-size:12px!important;line-height:1.55;color:var(--muted,#55675d)}
+.public-family-share-dialog{width:min(92vw,690px);max-height:90dvh;border:1px solid var(--line,#dfe4dd);
+  border-radius:15px;padding:22px;color:var(--ink,#26352c);background:var(--paper,#fff);overflow-y:auto}
+.public-family-share-dialog::backdrop{background:rgba(11,27,21,.68)}
+.public-share-head{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.public-share-head h2{font-family:Georgia,serif;font-weight:500;font-size:26px;margin:0}
+.public-share-head button{border:1px solid var(--line);border-radius:8px;background:var(--soft);
+  color:var(--ink);font-size:19px;width:40px;height:40px;cursor:pointer}
+.public-share-preview{margin:15px 0;max-height:50vh;overflow-y:auto;
+  background:var(--soft,#eef2eb);border-radius:12px;padding:10px 20px}
+.public-share-preview section{padding:12px 0;border-bottom:1px solid var(--line,#dfe4dd)}
+.public-share-preview h2{font:500 18px Georgia,serif;margin:5px 0}
+.public-share-preview p,.public-share-preview li{font-size:13px;line-height:1.6}
+.public-share-preview .public-family-step{font-size:10px;margin-bottom:4px}
+.public-share-actions{display:flex;flex-wrap:wrap;gap:9px;margin:10px 0}
+#public-share-url{width:100%;padding:11px;border-radius:8px;border:1px solid var(--line-strong);
+  color:var(--ink);background:var(--paper);font-size:12px}
+@media(max-width:600px){#public-family-view{padding:0}.public-family-sheet{border-radius:0;border:none}
+.public-family-share-dialog{width:96vw;padding:16px}.public-share-actions .btn{flex:1}}
