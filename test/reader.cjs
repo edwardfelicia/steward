@@ -61,6 +61,10 @@ async function main(){
  win.StewardBridge.updateWorship(w=>{w.options.translation='ESV'});
  await flush();
  assert.match(nodes['bible-online-link'].href,/esv[.]org/);
+ assert.match(nodes['bible-preferences-panel'].innerHTML,/crossway[.]org\/books\/esv-classic-reference-bible-ebook/);
+ assert.match(nodes['bible-preferences-panel'].innerHTML,/crossway[.]org\/customer\/library\/detail\/esv-classic-reference-bible-ebook/);
+ assert.match(nodes['bible-preferences-panel'].innerHTML,/Sign in or register/);
+ assert.match(nodes['bible-preferences-panel'].innerHTML,/scheduled Private\/Family Scripture/);
  win.StewardBridge.updateWorship(w=>{w.options.translation='LSB'});
  await flush();
  assert.match(nodes['bible-online-link'].href,/lsbible[.]org/);
