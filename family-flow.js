@@ -171,6 +171,7 @@ function publicShare(p){
    notify("The catechism is still loading. Open Family Worship again before sharing.");return;
  }
  const payload={hymn:opt.currentHymn?{
+     id:window.StewardHymnLibrary?.get?.(opt.currentHymn.id)?opt.currentHymn.id:"",
      title:opt.currentHymn.title,author:opt.currentHymn.author,tune:opt.currentHymn.tune,
      sourceUrl:opt.currentHymn.sourceUrl||""}:{},
    word:p.ref,questions:questions(p),catechism:opt.d.modules.catechism&&opt.question?
@@ -181,7 +182,7 @@ function publicShare(p){
 root.addEventListener("change",event=>{
  const select=event.target.closest?.('#family-flow-prep select[name="hymnId"]');
  if(!select)return;
- const found=disciple().hymnLibrary?.().find(x=>x.id===select.value);
+ const found=(disciple().hymnLibrary?.()||[]).find(x=>x.id===select.value);
  const details=document.getElementById("family-prep-lyrics");
  if(!details)return;
  details.innerHTML='<summary>Preview hymn lyrics</summary>'+hymnMarkup(found,{compact:true});
