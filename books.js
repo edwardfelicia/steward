@@ -123,7 +123,7 @@ Return valid JSON in a fenced code block using this structure:
 }
 Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   }
-  function parseImport(raw,book){
+  function parseImport(raw,book,outline=null){
     let payload;
     const text=String(raw||"").trim();
     if(!text||text.length>200000)throw new Error("AI result must be plain text under 200 KB.");
@@ -147,6 +147,18 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     }
     if(!Array.isArray(payload.sessions)||!payload.sessions.length||payload.sessions.length>250)
       throw new Error("The plan needs between 1 and 250 ordered reading sessions.");
+    let unitMappings=null;
+    let unitCoverage=null;
+    if(book.type==="epub"){
+      if(!outline?.units?.length)
+        throw new Error("Upload the EPUB on this device and copy its generated prompt first. No manual section mapping is needed.");
+      if(payload.outlineId!==outline.id)
+        throw new Error("This AI result is for a different EPUB outline. Copy the latest generated prompt and ask Claude again.");
+      const checked=window.StewardEpubOutline?.validateSegments(payload.sessions,outline);
+      if(!checked)throw new Error("The EPUB planner validation module is missing.");
+      unitMappings=checked.normalized;
+      unitCoverage=checked;
+    }
     const warnings=[],sessions=[],used=new Set();
     for(let i=0;i<payload.sessions.length;i++){
       const entry=payload.sessions[i];
@@ -167,17 +179,26 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         throw new Error("Session "+(i+1)+": EPUB end section is before the start.");
       const dueDate=schedule?.validKey(entry.dueDate)?entry.dueDate:"";
       if(entry.dueDate&&!dueDate)warnings.push("Session "+(i+1)+": invalid due date omitted.");
-      sessions.push({id,order:i+1,label,pageStart,pageEnd,
-        epubStart,epubEnd,dueDate,
+      sessions.push({id,order:i+1,label,
+        pageStart:unitMappings?null:pageStart,pageEnd:unitMappings?null:pageEnd,
+        epubStart:unitMappings?null:epubStart,epubEnd:unitMappings?null:epubEnd,
+        unitStart:unitMappings?.[i]?.unitStart||null,
+        unitEnd:unitMappings?.[i]?.unitEnd||null,
+        outlineId:unitMappings?outline.id:"",
+        dueDate,
         chapterStart:String(entry.chapterStart||"").slice(0,100),
         chapterEnd:String(entry.chapterEnd||"").slice(0,100),
         notes:String(entry.notes||"").slice(0,500)});
     }
     if(payload.bookTitle && String(payload.bookTitle).trim().toLowerCase()!==book.title.toLowerCase())
       warnings.push("AI result names a different book. Confirm before applying.");
-    if(!sessions.some(x=>x.pageStart||x.pageEnd))
+    if(unitCoverage?.omitted)
+      warnings.push(unitCoverage.omitted+" EPUB reading units were not assigned. Review whether Claude intentionally skipped front matter.");
+    if(!unitMappings&&!sessions.some(x=>x.pageStart||x.pageEnd))
       warnings.push("No page ranges supplied. You'll track by reading session instead.");
-    return {bookId:book.id,title:String(payload.planTitle||"Imported reading plan").trim().slice(0,120),sessions,warnings};
+    return {bookId:book.id,title:String(payload.planTitle||"Imported reading plan").trim().slice(0,120),
+      outlineId:unitMappings?outline.id:"",unitCount:outline?.units?.length||0,
+      sessions,warnings};
   }
   function nextSession(book){
     return schedule?.nextSession(book,currentDay())?.session ||
@@ -314,9 +335,11 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     </section>`;
   }
   function previewHtml(item){
-    return `<div class="books-preview"><h3>${esc(item.title)}</h3><p>${item.sessions.length} proposed sessions</p>
+    return `<div class="books-preview"><h3>${esc(item.title)}</h3>
+      <p>${item.sessions.length} proposed sessions${item.unitCount?" · Automatically mapped from "+item.unitCount+" real EPUB units":""}</p>
       ${item.warnings.map(w=>`<p class="books-warning">⚠ ${esc(w)}</p>`).join("")}
-      <ol>${item.sessions.slice(0,8).map(s=>`<li>${esc(s.label)}${s.pageStart?" · pp. "+s.pageStart+(s.pageEnd?"–"+s.pageEnd:""):""}</li>`).join("")}</ol>
+      <ol>${item.sessions.slice(0,8).map(s=>`<li>${esc(s.label)}${s.unitStart?" · EPUB units "+s.unitStart+"–"+s.unitEnd:
+        s.pageStart?" · pp. "+s.pageStart+(s.pageEnd?"–"+s.pageEnd:""):""}</li>`).join("")}</ol>
       ${item.sessions.length>8?"… plus "+(item.sessions.length-8)+" more.":""}
       <p>Nothing will change until you confirm. Existing completed sessions are preserved when IDs and labels match.</p>
       <button type="button" class="btn primary" data-book-action="apply">Confirm and update plan</button></div>`;
@@ -404,7 +427,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         for(const item of proposed.sessions) {
           if(old.get(item.id)?.label===item.label&&prior[item.id])progress[item.id]=prior[item.id];
         }
-        b.plan={title:proposed.title,sessions:proposed.sessions};
+        b.plan={title:proposed.title,outlineId:proposed.outlineId||"",sessions:proposed.sessions};
         b.planVersion=(b.planVersion||1)+1;
         b.completed=kept;b.sessionProgress=progress;b.updatedAt=stamp();
       });
