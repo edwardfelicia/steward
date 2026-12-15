@@ -278,7 +278,8 @@
   function missingTranslation(code,record,file=null) {
     const publicText=PUBLIC.has(code);
     statusHost.textContent=publicText?"Public-domain text not fully downloaded.":
-      file?"Personal EPUB/PDF ready on this device (general reader, not verse-mapped).":
+      file?.navigation?.format==="crossway-esv-verses-v1"?"Personal ESV EPUB installed for automatic Scripture navigation.":
+      file?"Personal EPUB/PDF ready on this device (general reader).":
       "Online reading or your own licensed local text is needed.";
     referenceHost.textContent=`${current.book} ${current.chapter}`;
     textHost.innerHTML=`<div class="bible-empty">
@@ -286,7 +287,8 @@
       <h3>${escapeHtml(label(code))}</h3>
       <p>${publicText?
         "This public-domain translation is not installed. BSB is available as a fallback.":
-        file?"Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's book reader. It is not automatically mapped to individual verses.":
+        file?.navigation?.format==="crossway-esv-verses-v1"?"Your ESV EPUB is locally indexed by chapter and verse. Open any Scripture plan passage to navigate directly there.":
+        file?"Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's general book reader. This edition is not yet verse-mapped.":
         "This copyrighted translation is not bundled. Use the licensed online reader or import your own lawfully usable, DRM-free EPUB/PDF or structured JSON."}</p>
       ${record?'<p>Partial structured JSON import: this chapter is not included.</p>':''}
       <div class="worship-actions">
@@ -312,16 +314,37 @@
       index=await loadManifest();
       if(ticket!==readerTicket)return;
       updateOptions(index);
-      let book=null, stored=null;
+      let book=null,stored=null,personal=null,mapped=false,navigationError=null;
       if(code==="BSB")book=await loadBsbBook(current.book,index);
       else if(code==="WEB")book=await loadWebBook(current.book);
       else {
-        stored=await getImport(code);
-        book=stored?.books?.find(b=>b.name===current.book)||null;
+        personal=await getPersonalFile(code);
+        if(code==="ESV"&&personal?.kind==="epub"&&
+           personal.navigation?.format==="crossway-esv-verses-v1"){
+          try {
+            const bookIndex=index.books.findIndex(b=>b.name===current.book);
+            if(bookIndex<0)throw new Error("Bible book is not recognized.");
+            const chapter=Number(current.chapter);
+            const verses=await window.StewardLocalReader.readBibleChapter(
+              personal.blob,bookIndex+1,chapter);
+            const chapters=[];
+            chapters[chapter-1]=verses;
+            book={chapters};mapped=true;
+          }catch(error){navigationError=error;}
+        }
+        if(!mapped){
+          stored=await getImport(code);
+          book=stored?.books?.find(b=>b.name===current.book)||null;
+        }
       }
       if(ticket!==readerTicket)return;
-      if(book)showVerses(book,code);
-      else missingTranslation(code,stored,await getPersonalFile(code));
+      if(book)showVerses(book,code,{focus:mapped});
+      else {
+        missingTranslation(code,stored,personal);
+        if(navigationError)statusHost.textContent=
+          "Could not open this passage automatically: "+navigationError.message+
+          ". You can use the general EPUB reader or reimport the correct ESV file.";
+      }
     } catch(error) {
       if(ticket!==readerTicket)return;
       if(code==="WEB"){
