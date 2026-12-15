@@ -75,3 +75,44 @@
   .work-window-card .text-action { margin-left: 0; }
   .worship-today-compact .worship-actions { width: 100%; }
 }
+
+/* Guided worship: a simple session, with separate preparation and public-safe presentation. */
+.worship-flow-track{display:block;margin:4px 0 15px;padding:10px 14px;border:1px solid var(--line);
+  border-radius:12px;background:var(--soft-2);color:var(--muted);font-size:12px;line-height:1.6}
+.worship-undo-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:9px;padding:10px 14px;margin:0 0 15px;border-radius:11px;
+  background:var(--soft);color:var(--ink);font-size:13px}
+.worship-undo-banner .btn{min-height:38px}
+.worship-study-guide{display:grid;gap:10px;margin:14px 0;padding:14px 16px;
+  border-radius:12px;background:var(--soft-2)}
+.worship-study-guide p{margin:0;font-size:13px;line-height:1.65}
+.worship-finish{display:flex;justify-content:space-between;align-items:center;gap:15px}
+.worship-finish .worship-eyebrow{margin:0}
+.worship-confession-optional{background:var(--paper);border:1px solid var(--line);
+  border-radius:14px;padding:15px 20px;margin-bottom:20px}
+.family-flow-reference{font:500 clamp(24px,4vw,34px) Georgia,serif!important;
+  color:var(--ink)!important;margin:12px 0 6px!important}
+.family-flow-home .worship-actions{margin:20px 0 14px}
+.family-flow-practice{padding:14px 20px;border:1px solid var(--line);border-radius:14px;
+  margin-bottom:15px;background:var(--paper)}
+.family-flow-practice>.worship-card{margin-top:13px}
+.family-flow-prep form{margin-top:20px}
+.family-flow-prep textarea{line-height:1.6}
+.family-flow-steps{display:flex;flex-wrap:wrap;gap:5px;padding:10px 0;border-top:1px solid var(--line)}
+.family-flow-steps span{font-size:11px;padding:7px 10px;border-radius:7px;color:var(--muted);background:var(--soft-2)}
+.family-flow-steps span.current{font-weight:800;color:var(--accent-dark);background:var(--soft)}
+.family-flow-stage{min-height:225px;padding:18px 0 25px;border-top:1px solid var(--line)}
+.family-flow-stage h2{font-size:clamp(25px,4vw,33px);margin:0 0 20px}
+.family-flow-stage .family-reading-title{color:var(--ink);font:500 clamp(21px,3.8vw,28px)/1.4 Georgia,serif;
+  margin:10px 0}
+.family-flow-stage .worship-actions{margin:15px 0}
+.family-questions{padding-left:22px;line-height:1.8;font-size:16px}
+.family-questions li{padding:7px 0}
+.family-primary-actions{padding-top:10px}
+.family-primary-actions .btn{min-height:46px}
+@media(max-width:560px){.worship-flow-track{font-size:11px}
+  .family-flow-steps span{font-size:10px;flex:1;text-align:center;padding:7px 4px}
+  .family-flow-stage{min-height:195px}
+  .worship-finish{flex-direction:column;align-items:flex-start}
+  .worship-finish .btn{width:100%}
+}

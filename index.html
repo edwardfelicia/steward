@@ -356,6 +356,21 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   .cloud-invite-actions { padding-left: 0; }
   .cloud-invite-actions .btn { flex: 1; }
 }
+/* Six clear destinations including the quick Bible, without overflow on a folded phone. */
+@media(min-width:761px) and (max-width:1050px){
+  .topbar{gap:9px}
+  .brand{min-width:140px}
+  .main-nav{gap:2px;padding:4px}
+  .main-nav .nav-btn{padding:7px 8px;gap:4px;font-size:12px}
+  .nav-symbol{font-size:16px}
+  .topbar-account{gap:5px}
+  .topbar-status{font-size:10px}
+}
+@media(max-width:760px){
+  .main-nav{gap:0;padding:7px 4px calc(7px + env(safe-area-inset-bottom))}
+  .main-nav .nav-btn{padding:5px 3px;min-width:0;gap:4px;font-size:10px;max-width:none}
+  .main-nav .nav-symbol{font-size:19px}
+}
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 
   .priority-row { grid-template-columns: 40px minmax(0,1fr) auto; }
@@ -385,9 +400,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <link rel="stylesheet" href="./bible-reader.css" />
   <link rel="stylesheet" href="./books.css" />
   <link rel="stylesheet" href="./discipleship.css" />
+  <link rel="stylesheet" href="./public-family.css" />
   <title>Steward — Make room for what matters</title>
 </head>
 <body>
+  <section id="public-family-view" hidden aria-label="Public family worship outline"></section>
   <a href="#app-main" class="skip-link">Skip to content</a>
   <div class="app-shell">
     <header class="topbar">
@@ -400,6 +417,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <nav class="main-nav" aria-label="Main navigation">
         <button type="button" class="nav-btn active" data-tab="today" aria-current="page"><span class="nav-symbol" aria-hidden="true">◉</span> Today</button>
         <button type="button" class="nav-btn" data-tab="worship"><span class="nav-symbol" aria-hidden="true">✦</span> Worship</button>
+         <button type="button" class="nav-btn" data-open-bible="true"><span class="nav-symbol" aria-hidden="true">✝</span> Bible</button>
         <button type="button" class="nav-btn" data-tab="books"><span class="nav-symbol" aria-hidden="true">▣</span> Books</button>
         <button type="button" class="nav-btn" data-tab="later"><span class="nav-symbol" aria-hidden="true">▤</span> Later</button>
         <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
@@ -591,7 +609,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <dialog id="bible-dialog" class="bible-dialog" aria-labelledby="bible-dialog-title">
     <div class="bible-dialog-bar">
       <div><span class="worship-eyebrow">BIBLE READER</span><h2 id="bible-dialog-title">Scripture</h2></div>
-      <button type="button" class="bible-close-btn" data-bible-action="close" aria-label="Close Bible reader">×</button>
+      <div class="bible-dialog-actions">
+         <button type="button" class="bible-theme-btn" data-bible-action="theme" aria-label="Switch Bible reader theme">☾ Night</button>
+         <button type="button" class="bible-theme-btn" id="bible-note-toggle" data-bible-action="notes" aria-controls="bible-note-pane" aria-expanded="false" hidden>Notes</button>
+         <button type="button" class="bible-close-btn" data-bible-action="close" aria-label="Close Bible reader">×</button>
+       </div>
     </div>
     <div class="bible-reader-tools">
       <div class="bible-translation-slot"><label for="bible-reader-translation">Translation</label>
@@ -607,7 +629,17 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     </div>
     <p id="bible-reader-status" class="bible-reader-progress" role="status" aria-live="polite">Opening Scripture…</p>
     <p class="bible-reference-row" id="bible-reader-reference"></p>
-    <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
+    <div class="bible-reader-workspace" id="bible-reader-workspace">
+       <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
+       <aside id="bible-note-pane" class="bible-note-pane" hidden>
+         <div class="bible-note-pane-heading"><strong id="bible-note-reference">My observations</strong>
+           <button type="button" class="btn text" data-bible-action="notes">Hide notes</button></div>
+         <p class="bible-note-help">Tap a verse number to insert its reference into your notes.</p>
+         <textarea id="bible-note-text" maxlength="8000" aria-label="Scripture study notes"
+           placeholder="What do I observe in this passage?"></textarea>
+         <small id="bible-note-status" role="status">Saved with your passage</small>
+       </aside>
+     </div>
     <div class="bible-reader-footer">
       <div class="bible-paging">
         <button class="btn secondary" type="button" data-bible-action="prev" aria-label="Previous chapter">← Previous</button>
@@ -616,6 +648,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
     </div>
   </dialog>
+  <dialog id="public-family-share-dialog" class="public-family-share-dialog" aria-label="Preview public worship share"></dialog>
   <input type="file" id="bible-import-input" accept=".json,.epub,.pdf,application/json,application/epub+zip,application/pdf" hidden aria-label="Import an authorized Bible JSON, EPUB or PDF file" />
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="./shift-utils.js"></script>
@@ -736,6 +769,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         };
       }
     }
+    const familyPrep={};
+    for(const [key,item] of Object.entries(raw.familyPrep||{}).slice(0,350)){
+      if(!validId.test(key)||!item||typeof item!=="object")continue;
+      familyPrep[key]={
+        hymnId:safeText(item.hymnId,90),
+        catechism:Number.isInteger(Number(item.catechism))&&Number(item.catechism)>=1&&Number(item.catechism)<=114?Number(item.catechism):1,
+        questions:safeText(item.questions,1300),explanation:safeText(item.explanation,2500),
+        prayerCue:safeText(item.prayerCue,600),updatedAt:safeText(item.updatedAt,40)
+      };
+    }
     const opt = raw.options && typeof raw.options === 'object' ? raw.options : {};
     const clockPattern = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
     const timeValue = (v) => clockPattern.test(String(v||'')) ? String(v) : '';
@@ -744,7 +787,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       : [1,2,3,4,5];
     return {
       schema: 2,
-      plans, activePlanId, planProgress,
+      plans, activePlanId, planProgress, familyPrep,
+      familyFocusId:validId.test(raw.familyFocusId||"")?raw.familyFocusId:"",
       read: cleanStamps(raw.read),
       prepared: cleanStamps(raw.prepared),
       taught: cleanStamps(raw.taught),
@@ -810,11 +854,25 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       hymnStates[id]={status:choose(entry.status,["introduced","learning","comfortable","review"],"introduced"),
         updatedAt:stamp(entry.updatedAt)};
     }
+    // Distinct days per item, with lifetime totals and a bounded Undo window.
+    const practiceLog=(source,isValid)=>{
+      const result={};
+      for(const [key,item] of Object.entries(source||{}).slice(0,160)){
+        if(!isValid(key)||!item||typeof item!=="object")continue;
+        const days=[...new Set((Array.isArray(item.days)?item.days:[])
+          .filter(date))].sort().slice(-370);
+        const total=Number(item.total);
+        result[key]={days,total:Number.isSafeInteger(total)&&total>=days.length&&total<=100000?
+          total:days.length};
+      }
+      return result;
+    };
+    const hymnPractice=practiceLog(raw.hymns?.practice,id=>/^hymn-[a-z0-9_-]{2,90}$/i.test(id));
     const history=(Array.isArray(raw.hymns?.history)?raw.hymns.history:[])
       .slice(-36).map(item=>({month:date(item?.month+"-01")?str(item.month,7):"",
         id:str(item?.id,90)})).filter(item=>item.month&&item.id);
     const catechism={edition:"baptist-1695-114",current:Math.max(1,Math.min(114,Number(raw.catechism?.current)||1)),
-      states:{}};
+      states:{},practice:practiceLog(raw.catechism?.practice,id=>/^\d{1,3}$/.test(id)&&Number(id)>=1&&Number(id)<=114)};
     for(const [id,entry] of Object.entries(raw.catechism?.states||{}).slice(0,114)){
       if(!/^\d{1,3}$/.test(id)||Number(id)<1||Number(id)>114||!entry)continue;
       catechism.states[Number(id)]={status:choose(entry.status,["new","learning","recite","review"],"new"),
@@ -843,7 +901,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     return {schema:1,modules,prayers:requests,prayerLogs:logs,
       hymns:{custom:customHymns,currentId:str(raw.hymns?.currentId,90),
         month:/^\d{4}-\d{2}$/.test(raw.hymns?.month||"")?raw.hymns.month:"",
-        states:hymnStates,history},
+        states:hymnStates,practice:hymnPractice,history},
       catechism,confession,presence};
   }
   function cleanBooks(input) {
@@ -1417,6 +1475,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   function bindEvents() {
     document.addEventListener('click', e => {
+      if(e.target.closest('[data-open-bible]')){
+        window.StewardBible?.openQuick?.();return;
+      }
       if(e.target.closest('#header-theme-toggle')){
         const option=state.settings.theme;
         const systemDark=window.matchMedia?.("(prefers-color-scheme: dark)").matches===true;
@@ -1576,11 +1637,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./discipleship-catechism.js" defer></script>
   <script src="./discipleship-confession.js" defer></script>
   <script src="./discipleship-presence.js" defer></script>
+  <script src="./family-flow.js" defer></script>
   <script src="./worship.js" defer></script>
   <script src="./books.js" defer></script>
   <script src="./epub-outline.js" defer></script>
   <script src="./local-reader.js" defer></script>
   <script src="./books-files.js" defer></script>
+  <script src="./public-family.js" defer></script>
   <script src="./install.js" defer></script>
 </body>
 </html>

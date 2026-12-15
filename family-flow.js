@@ -1,0 +1,217 @@
+/* Guided family preparation and worship, with explicit public-safe sharing. */
+(function(){
+"use strict";
+const bridge=window.StewardBridge,root=document.getElementById("worship-content");
+if(!bridge?.updateWorship||!root)return;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const text=(v,n)=>String(v??"").trim().slice(0,n);
+const notify=s=>bridge.notice?.(s);
+const disciple=()=>window.StewardDiscipleship||{};
+let mode="overview",step=0,chosenId="",current=null,available=[];
+const steps=["Hymn","Word","Questions","Catechism","Prayer"];
+function passage(){return available.find(p=>p.id===chosenId)||current;}
+function snapshot(){return bridge.snapshot();}
+function prepared(p){return snapshot().worship.familyPrep?.[p.id]||{};}
+function choices(p){
+ const d=snapshot().discipleship,prep=prepared(p);
+ const hymns=disciple().hymnLibrary?.()||[];
+ const currentHymn=hymns.find(h=>h.id===prep.hymnId)||hymns.find(h=>h.id===d.hymns.currentId)||hymns[0]||null;
+ const number=prep.catechism||d.catechism.current||1;
+ const question=disciple().catechismItem?.(number)||null;
+ return {hymns,currentHymn,number,question,prep,d};
+}
+function questions(p){return text(prepared(p).questions||"",1300).split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,8);}
+function overview(p){
+ const options=choices(p);
+ return '<section class="worship-card main family-flow-home">'+
+   '<span class="worship-eyebrow">FAMILY WORSHIP</span><h2>Ready to worship together?</h2>'+
+   '<p class="family-flow-reference">'+esc(p.ref)+'</p>'+
+   '<p class="ds-hint">'+esc(options.currentHymn?.title||"Select a hymn")+
+   ' · Baptist Catechism Q'+options.number+'</p>'+
+   '<div class="worship-actions family-primary-actions">'+
+     '<button type="button" class="btn primary" data-family-flow="start">Begin family worship →</button>'+
+     '<button type="button" class="btn secondary" data-family-flow="prepare">Prepare session</button>'+
+     '<button type="button" class="btn secondary" data-family-flow="share">Share public view ↗</button>'+
+   '</div><p class="ds-hint">Hymn → Word → Questions → Catechism → Prayer</p>'+
+   '</section>'+
+   '<details class="worship-detail family-flow-practice"><summary>Practice more hymns or catechism questions</summary>'+
+     (disciple().hymn?.()||"")+(disciple().catechism?.()||"")+
+   '</details>'+
+   '<details class="worship-detail family-flow-practice"><summary>Family prayer requests</summary>'+
+     (disciple().prayer?.("family")||"")+
+   '</details>';
+}
+function prepare(p){
+ const opt=choices(p);
+ const hymnOptions=opt.hymns.map(h=>'<option value="'+esc(h.id)+'"'+
+   (opt.currentHymn?.id===h.id?' selected':'')+'>'+esc(h.title)+'</option>').join("");
+ const catOptions=(disciple().catechismItems?.()||[]).map(q=>
+   '<option value="'+q.number+'"'+(q.number===opt.number?' selected':'')+'>'+
+   q.number+'. '+esc(q.question)+'</option>').join("");
+ const bookOptions=available.map(x=>'<option value="'+esc(x.id)+'"'+
+   (x.id===p.id?' selected':'')+'>'+esc(x.ref)+'</option>').join("");
+ return '<section class="worship-card main family-flow-prep">'+
+   '<span class="worship-eyebrow">PRIVATE · LEADER PREPARATION</span><h2>Prepare family worship</h2>'+
+   '<p class="ds-hint">Only approved questions and selections may appear in a public link. Your explanation and prayer notes stay private.</p>'+
+   '<form id="family-flow-prep" class="ds-form">'+
+   '<label>1 · Hymn<select name="hymnId">'+hymnOptions+'</select></label>'+
+   '<label>2 · Scripture<select name="passageId">'+bookOptions+'</select></label>'+
+   '<label>3 · Optional brief explanation (leader only)<textarea name="explanation" rows="3" maxlength="2500"'+
+     ' placeholder="My own short explanation; never included in the public share">'+
+      esc(opt.prep.explanation||"")+'</textarea></label>'+
+   '<label>4 · Questions for the family (optional, one per line)<textarea name="questions" rows="4" maxlength="1300"'+
+     ' placeholder="A question that helps us understand what the passage says">'+
+     esc(opt.prep.questions||"")+'</textarea></label>'+
+   '<label>5 · Catechism question<select name="catechism">'+catOptions+'</select></label>'+
+   '<label>6 · Private prayer preparation (optional)<textarea name="prayerCue" rows="2" maxlength="600"'+
+     ' placeholder="People or matters I want to remember; not shared">'+esc(opt.prep.prayerCue||"")+'</textarea></label>'+
+   '<div class="worship-actions"><button type="submit" class="btn primary" name="after" value="start">Save & begin worship →</button>'+
+   '<button type="submit" class="btn secondary" name="after" value="back">Save preparation</button>'+
+   '<button type="button" class="btn text" data-family-flow="back">Back</button></div></form>'+
+   '</section>';
+}
+function stageContent(p){
+ const opt=choices(p),q=questions(p),n=step;
+ if(n===0)return '<h2>Sing together.</h2><p class="family-reading-title">'+esc(opt.currentHymn?.title||"Choose a hymn")+
+   '</p><p>'+esc(opt.currentHymn?.author||"")+'</p>'+
+   '<div class="worship-actions"><button class="btn secondary" type="button" data-family-flow="hymn-previous">← Hymn</button>'+
+   '<button class="btn secondary" type="button" data-family-flow="hymn-next">Next hymn →</button>'+
+   '<button class="btn secondary" type="button" data-family-flow="practice-hymn">'+
+    (opt.currentHymn&&opt.d.hymns.practice?.[opt.currentHymn.id]?.days?.includes(bridge.dayKey())?
+       "Undo today's hymn practice ✓":"Practiced hymn today ✓")+'</button></div>';
+ if(n===1)return '<h2>Read the Word.</h2><p class="family-reading-title">'+esc(p.ref)+'</p>'+
+   '<button type="button" class="btn primary" data-worship-action="read-bible" data-id="'+esc(p.id)+'">Open Scripture →</button>'+
+   (opt.prep.explanation?'<details class="worship-detail"><summary>My leader notes · private</summary>'+
+     '<p class="ds-reading">'+esc(opt.prep.explanation)+'</p></details>':"");
+ if(n===2)return '<h2>Talk about the passage.</h2>'+
+   (q.length?'<ol class="family-questions">'+q.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol>':
+     '<p class="ds-hint">No prepared questions. You can discuss what you have read together.</p>');
+ if(n===3)return '<h2>Practice the Catechism.</h2><span class="ds-status">QUESTION '+opt.number+' OF 114</span>'+
+   '<p class="family-reading-title">'+esc(opt.question?.question||"Loading catechism question…")+'</p>'+
+   '<details class="worship-detail"><summary>Show answer</summary><p class="ds-reading">'+esc(opt.question?.answer||"")+'</p></details>'+
+   '<div class="worship-actions"><button type="button" class="btn secondary" data-family-flow="catechism-previous">← Question</button>'+
+   '<button type="button" class="btn secondary" data-family-flow="catechism-next">Next question →</button>'+
+   '<button type="button" class="btn secondary" data-family-flow="practice-catechism">'+
+      (opt.d.catechism.practice?.[opt.number]?.days?.includes(bridge.dayKey())?
+        "Undo today's practice ✓":"Practiced question today ✓")+'</button></div>';
+ return '<h2>Pray together.</h2>'+
+   (opt.prep.prayerCue?'<details class="worship-detail"><summary>My prayer preparation · private</summary>'+
+     '<p class="ds-reading">'+esc(opt.prep.prayerCue)+'</p></details>':"")+
+   '<details class="worship-detail"><summary>Family-safe prayer requests</summary>'+
+     (disciple().prayer?.("family")||"")+'</details>';
+}
+function presentation(p){
+ const isLast=step===steps.length-1;
+ return '<section class="worship-card main family-flow-present">'+
+   '<span class="worship-eyebrow">FAMILY WORSHIP · '+(step+1)+' OF '+steps.length+'</span>'+
+   '<div class="family-flow-steps">'+steps.map((name,i)=>
+     '<span class="'+(i===step?'current':'')+'">'+esc(name)+'</span>').join("")+'</div>'+
+   '<div class="family-flow-stage">'+stageContent(p)+'</div>'+
+   '<div class="worship-actions family-primary-actions">'+
+     (step>0?'<button class="btn secondary" type="button" data-family-flow="previous">← Back</button>':
+       '<button class="btn text" type="button" data-family-flow="back">Exit session</button>')+
+     (isLast?'<button class="btn primary" type="button" data-family-flow="finish">Finish worship → Today</button>':
+       '<button class="btn primary" type="button" data-family-flow="next">Next: '+esc(steps[step+1])+' →</button>')+
+     '<button class="btn text" type="button" data-family-flow="share">Share public outline ↗</button>'+
+   '</div></section>';
+}
+function render({passage,passages=[]}={}){
+ if(!passage)return '<section class="worship-card"><p>No current family Scripture reading.</p></section>';
+ current=passage;available=passages;
+ if(!chosenId){
+   const saved=bridge.snapshot().worship.familyFocusId;
+   if(saved&&available.some(p=>p.id===saved))chosenId=saved;
+ }
+ const p=passageForDisplay();
+ if(mode==="prepare")return prepare(p);
+ if(mode==="present")return presentation(p);
+ return overview(p);
+}
+function passageForDisplay(){return passage()||current;}
+function updateHymn(p,delta){
+ const api=disciple(),items=api.hymnLibrary?.()||[],opt=choices(p);
+ if(!items.length)return;
+ const i=items.findIndex(x=>x.id===opt.currentHymn?.id);
+ const next=items[(i+delta+items.length)%items.length];
+ api.chooseHymn?.(next.id);
+ bridge.updateWorship(w=>{
+   w.familyPrep ||= {};
+   w.familyPrep[p.id]={...w.familyPrep[p.id],hymnId:next.id,
+     catechism:w.familyPrep[p.id]?.catechism||snapshot().discipleship.catechism.current||1,
+     updatedAt:new Date().toISOString()};
+ });
+}
+function updateCatechism(p,delta){
+ const old=choices(p).number,target=Math.max(1,Math.min(114,old+delta));
+ if(target===old)return;
+ bridge.updateDiscipleship(d=>{d.catechism.current=target;});
+ bridge.updateWorship(w=>{
+   w.familyPrep ||= {};
+   w.familyPrep[p.id]={...w.familyPrep[p.id],
+     hymnId:w.familyPrep[p.id]?.hymnId||snapshot().discipleship.hymns.currentId,
+     catechism:target,updatedAt:new Date().toISOString()};
+ });
+}
+function publicShare(p){
+ const opt=choices(p);
+ if(opt.d.modules.catechism&&!opt.question){
+   notify("The catechism is still loading. Open Family Worship again before sharing.");return;
+ }
+ const payload={hymn:opt.currentHymn?{
+     title:opt.currentHymn.title,author:opt.currentHymn.author,tune:opt.currentHymn.tune}:{},
+   word:p.ref,questions:questions(p),catechism:opt.d.modules.catechism&&opt.question?
+     {number:opt.number,question:opt.question.question,answer:opt.question.answer}:{}};
+ try{window.StewardPublicWorship?.preview(payload);}
+ catch(error){notify("Could not prepare the public link: "+error.message);}
+}
+root.addEventListener("click",event=>{
+ const button=event.target.closest("[data-family-flow]");if(!button)return;
+ const action=button.dataset.familyFlow,p=passageForDisplay();
+ if(!p)return;
+ if(action==="prepare"){mode="prepare";}
+ else if(action==="back"){mode="overview";}
+ else if(action==="start"){mode="present";step=0;}
+ else if(action==="next"){step=Math.min(steps.length-1,step+1);}
+ else if(action==="previous"){step=Math.max(0,step-1);}
+ else if(action==="share"){publicShare(p);return;}
+ else if(action==="hymn-next"||action==="hymn-previous"){updateHymn(p,action==="hymn-next"?1:-1);return;}
+ else if(action==="catechism-next"||action==="catechism-previous"){updateCatechism(p,action==="catechism-next"?1:-1);return;}
+ else if(action==="practice-hymn"){const id=choices(p).currentHymn?.id;
+   if(id)disciple().toggleHymnPractice?.(id);return;}
+ else if(action==="practice-catechism"){disciple().toggleQuestionPractice?.(choices(p).number);return;}
+ else if(action==="finish"){
+   const completed=window.StewardWorship?.completeFamilyPassage?.(p.id);
+   if(!completed)return;
+   mode="overview";step=0;chosenId="";
+   document.querySelector('[data-tab="today"]')?.click();return;
+ }else return;
+ window.StewardWorship?.refresh?.();
+});
+root.addEventListener("submit",event=>{
+ if(event.target.id!=="family-flow-prep")return;
+ event.preventDefault();const fd=new FormData(event.target);
+ const id=text(fd.get("passageId"),80),p=available.find(x=>x.id===id);
+ if(!p)return;
+ const all=disciple().hymnLibrary?.()||[];
+ const selected=text(fd.get("hymnId"),90),hymnId=all.some(h=>h.id===selected)?selected:"";
+ const number=Math.max(1,Math.min(114,Number(fd.get("catechism"))||1));
+ const questionsText=text(fd.get("questions"),1300);
+ const explanation=text(fd.get("explanation"),2500),prayerCue=text(fd.get("prayerCue"),600);
+ const ok=bridge.updateWorship(w=>{
+   w.familyPrep ||= {};
+   w.familyPrep[id]={hymnId,catechism:number,questions:questionsText,
+     explanation,prayerCue,updatedAt:new Date().toISOString()};
+   w.familyFocusId=id;
+ });
+ if(!ok){notify("Unable to save family worship preparation.");return;}
+ if(hymnId)disciple().chooseHymn?.(hymnId);
+ bridge.updateDiscipleship(d=>{d.catechism.current=number;});
+ chosenId=id;
+ mode=event.submitter?.value==="start"?"present":"overview";step=0;
+ notify("Family worship preparation saved.");
+ window.StewardWorship?.refresh?.();
+});
+const api={render,reset(){mode="overview";step=0;chosenId="";},
+  mode:()=>mode};
+window.StewardFamilyFlow=Object.freeze(api);
+})();
