@@ -38,7 +38,7 @@ const book={id:"book-epub1",type:"epub",title:"Sample EPUB",author:"Test Author"
 const prompt=context.window.StewardBooks.aiPrompt(book,outline);
 assert.match(prompt,/Copy the latest generated prompt|Steward will validate|EPUB source outline ID/);
 assert.ok(prompt.includes(outline.id));
-assert.match(prompt,/1 \\| \\d+ words/);
+assert.ok(prompt.includes("1 | "+outline.units[0].words+" words"));
 assert.ok(!prompt.includes("SECRET PRIVATE BOOK BODY"));
 const payload={schemaVersion:3,outlineId:outline.id,bookTitle:book.title,
   planTitle:"My units",sessions};
