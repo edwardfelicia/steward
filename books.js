@@ -212,6 +212,26 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
           </div>`;
         }).join("")||"<p>No reading sessions yet.</p>"}</div>
       </details>
+      ${all.length&&book.type!=="physical"?`<details class="books-detail-toggle" id="books-digital-ranges">
+        <summary>Match PDF pages or EPUB sections to your plan · set up once</summary>
+        <p class="books-hint">Use verified pages from your PDF or section numbers shown when opening your EPUB.
+          You can map the whole plan here instead of setting a range every reading day.
+          Leave a field empty to clear an earlier mapping.</p>
+        <form id="books-map-plan-form">
+          <div class="books-mapping-grid">
+            ${all.map((item,index)=>`<div class="books-mapping-row">
+              <strong>${index+1}. ${esc(item.label)}</strong>
+              <div class="books-mapping-inputs">
+                <label>PDF from<input type="number" min="1" max="100000" name="pf-${esc(item.id)}" value="${item.pageStart||""}"></label>
+                <label>PDF to<input type="number" min="1" max="100000" name="pt-${esc(item.id)}" value="${item.pageEnd||""}"></label>
+                <label>EPUB from<input type="number" min="1" max="1500" name="ef-${esc(item.id)}" value="${item.epubStart||""}"></label>
+                <label>EPUB to<input type="number" min="1" max="1500" name="et-${esc(item.id)}" value="${item.epubEnd||""}"></label>
+              </div>
+            </div>`).join("")}
+          </div>
+          <button type="submit" class="btn primary">Save all reading ranges</button>
+        </form>
+      </details>`:""}
       <details class="books-detail-toggle"><summary>Add a session manually</summary>
         <form id="books-session-form" class="books-stack">
           <label>Session or chapter title<input type="text" name="label" maxlength="200" required placeholder="Chapter 1"></label>
@@ -365,7 +385,7 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
   function submit(event){
     const form=event.target;
     if(!["books-add-form","books-session-form","books-progress-form",
-      "books-schedule-form","books-session-progress-form"].includes(form.id))return;
+      "books-schedule-form","books-session-progress-form","books-map-plan-form"].includes(form.id))return;
     event.preventDefault();
     const fd=new FormData(form),book=selected();
     if(form.id==="books-add-form"){
@@ -404,6 +424,28 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
         b.plan.title ||= "My reading plan";b.updatedAt=stamp();
       });
       render();notice("Reading session added.");
+    }else if(form.id==="books-map-plan-form"){
+      const updates=[];
+      for(const item of book.plan.sessions){
+        const pf=cleanPage(fd.get("pf-"+item.id)),pt=cleanPage(fd.get("pt-"+item.id));
+        const ef=cleanPage(fd.get("ef-"+item.id)),et=cleanPage(fd.get("et-"+item.id));
+        if(pf&&pt&&pt<pf||ef&&et&&et<ef||
+          book.totalPages&&(pf>book.totalPages||pt>book.totalPages)||
+          ef>1500||et>1500){
+          notice("Invalid range in "+item.label+". Check start and end.");return;
+        }
+        updates.push({id:item.id,pageStart:pf,pageEnd:pt,epubStart:ef,epubEnd:et});
+      }
+      if(!window.confirm("Save the PDF/EPUB ranges for all "+updates.length+
+        " sessions? This keeps your checkmarks, notes and partial reading progress."))return;
+      modify(all=>{
+        const b=all.find(x=>x.id===book.id);
+        if(!b)return;
+        const lookup=new Map(updates.map(x=>[x.id,x]));
+        for(const item of b.plan.sessions)Object.assign(item,lookup.get(item.id)||{});
+        b.updatedAt=stamp();
+      });
+      render();notice("Reading ranges saved for the entire plan.");
     }else if(form.id==="books-schedule-form"){
       const days=fd.getAll("readingDay").map(Number).filter(n=>n>=1&&n<=6);
       const startDate=String(fd.get("startDate")||"");
