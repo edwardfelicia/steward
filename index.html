@@ -402,6 +402,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <nav class="main-nav" aria-label="Main navigation">
         <button type="button" class="nav-btn active" data-tab="today" aria-current="page"><span class="nav-symbol" aria-hidden="true">◉</span> Today</button>
         <button type="button" class="nav-btn" data-tab="worship"><span class="nav-symbol" aria-hidden="true">✦</span> Worship</button>
+         <button type="button" class="nav-btn" data-open-bible="true"><span class="nav-symbol" aria-hidden="true">✝</span> Bible</button>
         <button type="button" class="nav-btn" data-tab="books"><span class="nav-symbol" aria-hidden="true">▣</span> Books</button>
         <button type="button" class="nav-btn" data-tab="later"><span class="nav-symbol" aria-hidden="true">▤</span> Later</button>
         <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
@@ -593,7 +594,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <dialog id="bible-dialog" class="bible-dialog" aria-labelledby="bible-dialog-title">
     <div class="bible-dialog-bar">
       <div><span class="worship-eyebrow">BIBLE READER</span><h2 id="bible-dialog-title">Scripture</h2></div>
-      <button type="button" class="bible-close-btn" data-bible-action="close" aria-label="Close Bible reader">×</button>
+      <div class="bible-dialog-actions">
+         <button type="button" class="bible-theme-btn" data-bible-action="theme" aria-label="Switch Bible reader theme">☾ Night</button>
+         <button type="button" class="bible-close-btn" data-bible-action="close" aria-label="Close Bible reader">×</button>
+       </div>
     </div>
     <div class="bible-reader-tools">
       <div class="bible-translation-slot"><label for="bible-reader-translation">Translation</label>
@@ -1444,6 +1448,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   function bindEvents() {
     document.addEventListener('click', e => {
+      if(e.target.closest('[data-open-bible]')){
+        window.StewardBible?.openQuick?.();return;
+      }
       if(e.target.closest('#header-theme-toggle')){
         const option=state.settings.theme;
         const systemDark=window.matchMedia?.("(prefers-color-scheme: dark)").matches===true;
