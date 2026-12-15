@@ -1,0 +1,452 @@
+/* Steward Bible: offline public-domain BSB; licensed translation selection and device-only imports. */
+(function stewardBibleReader() {
+  "use strict";
+  const bridge = window.StewardBridge;
+  const dialog = document.getElementById("bible-dialog");
+  const settings = document.getElementById("bible-preferences-panel");
+  const textHost = document.getElementById("bible-text");
+  const statusHost = document.getElementById("bible-reader-status");
+  const bookSelect = document.getElementById("bible-reader-book");
+  const chapterSelect = document.getElementById("bible-reader-chapter");
+  const translationSelect = document.getElementById("bible-reader-translation");
+  const referenceHost = document.getElementById("bible-reader-reference");
+  const onlineLink = document.getElementById("bible-online-link");
+  const fileInput = document.getElementById("bible-import-input");
+  if (!bridge?.updateWorship || !dialog || !settings || !textHost || !bookSelect ||
+      !chapterSelect || !translationSelect || !statusHost || !fileInput) return;
+
+  const VALID = ["BSB", "ESV", "LSB", "NASB"];
+  const NAMES = {
+    BSB:"BSB · Berean Standard Bible",
+    ESV:"ESV · English Standard Version",
+    LSB:"LSB · Legacy Standard Bible",
+    NASB:"NASB · 1995 Edition"
+  };
+  const SHELL_CACHE = "steward-shell-v4";
+  const DB_NAME = "steward.local-bibles.v1";
+  const DB_STORE = "translations";
+  let manifestPromise;
+  const chunkCache = new Map();
+  const localBibleCache = new Map();
+  let current = {book:"Mark",chapter:1,from:1,to:8,selection:"Mark 1:1-8"};
+  let readerTicket = 0;
+  let offlineStatusTicket = 0;
+  const $ = id => document.getElementById(id);
+  const escapeHtml = value => String(value??"").replace(/[&<>"']/g,
+    c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
+  const url = path => new URL("./" + path, window.location.href).toString();
+  const preference = () => {
+    const value = bridge.snapshot().worship?.options?.translation;
+    return VALID.includes(value) ? value : "ESV";
+  };
+  const label = code => NAMES[code] || code;
+
+  function openDatabase() {
+    return new Promise((resolve,reject)=>{
+      if (!window.indexedDB) { reject(new Error("Local Bible storage is unavailable in this browser.")); return; }
+      const req = window.indexedDB.open(DB_NAME,1);
+      req.onupgradeneeded=()=>{
+        if (!req.result.objectStoreNames.contains(DB_STORE)) req.result.createObjectStore(DB_STORE,{keyPath:"id"});
+      };
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error || new Error("Local Bible storage failed."));
+    });
+  }
+  async function getImport(code) {
+    if (localBibleCache.has(code)) return localBibleCache.get(code);
+    if (code === "BSB") return null;
+    try {
+      const db=await openDatabase();
+      const record=await new Promise((resolve,reject)=>{
+        const tx=db.transaction(DB_STORE,"readonly");
+        const req=tx.objectStore(DB_STORE).get(code);
+        req.onsuccess=()=>resolve(req.result||null);
+        req.onerror=()=>reject(req.error);
+      });
+      db.close();
+      localBibleCache.set(code,record);
+      return record;
+    } catch (error) {
+      console.warn("Could not read private local translation:",error);
+      return null;
+    }
+  }
+  async function putImport(record) {
+    const db=await openDatabase();
+    try {
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(DB_STORE,"readwrite");
+        tx.objectStore(DB_STORE).put(record);
+        tx.oncomplete=()=>resolve();
+        tx.onerror=()=>reject(tx.error||new Error("Cannot save Bible offline."));
+        tx.onabort=()=>reject(tx.error||new Error("Bible import cancelled."));
+      });
+      localBibleCache.set(record.id,record);
+    } finally { db.close(); }
+  }
+  async function removeImport(code) {
+    const db=await openDatabase();
+    try {
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(DB_STORE,"readwrite");
+        tx.objectStore(DB_STORE).delete(code);
+        tx.oncomplete=()=>resolve();
+        tx.onerror=()=>reject(tx.error||new Error("Cannot delete saved Bible."));
+      });
+      localBibleCache.delete(code);
+    } finally {db.close();}
+  }
+  async function loadManifest() {
+    if (!manifestPromise) {
+      manifestPromise = fetch(url("assets/bibles/manifest.json"))
+        .then(r=>{if(!r.ok)throw new Error("Bible index unavailable (HTTP "+r.status+").");return r.json();})
+        .then(data=>{
+          if (!data?.books || data.books.length!==66 || data.code!=="BSB")
+            throw new Error("Incomplete offline BSB index.");
+          return data;
+        }).catch(e=>{manifestPromise=undefined;throw e;});
+    }
+    return manifestPromise;
+  }
+  async function loadBsbBook(bookName,manifest) {
+    const entry=manifest.books.find(b=>b.name===bookName);
+    if (!entry) return null;
+    let pending=chunkCache.get(entry.file);
+    if(!pending) {
+      pending=fetch(url(entry.file))
+        .then(r=>{if(!r.ok)throw new Error("Bible text is not yet cached for offline use.");return r.json();})
+        .then(data=>{
+          if (data?.id!=="BSB" || !Array.isArray(data.books)) throw new Error("Invalid BSB Bible data.");
+          return data.books;
+        }).catch(e=>{chunkCache.delete(entry.file);throw e;});
+      chunkCache.set(entry.file,pending);
+    }
+    const books=await pending;
+    return books.find(b=>b.name===bookName)||null;
+  }
+
+  function parseRef(raw) {
+    const m=String(raw||"").match(/^\s*(.+?)\s+(\d+)(?:\s*:\s*(\d+)(?:\s*[-–]\s*(\d+))?)?\s*$/);
+    return m ? {book:m[1].trim(),chapter:Number(m[2]),from:m[3]?Number(m[3]):null,
+      to:m[4]?Number(m[4]):m[3]?Number(m[3]):null,selection:String(raw)} :
+      {book:"Mark",chapter:1,from:null,to:null,selection:"Mark 1"};
+  }
+  function externalLink(code,ref) {
+    const search=encodeURIComponent(ref);
+    switch(code){
+      case "ESV": return "https://www.esv.org/" + String(ref).trim().replace(/\s+/g,"+").replace(/:/g,"%3A") + "/";
+      case "LSB": return "https://read.lsbible.org/";
+      case "NASB": return "https://www.biblegateway.com/passage/?search=" + search + "&version=NASB1995";
+      default: return "https://berean.bible/";
+    }
+  }
+  function setPreferred(code) {
+    if (!VALID.includes(code)) return;
+    if (preference()!==code) bridge.updateWorship(w=>{w.options.translation=code;});
+    renderSettings();
+    if (dialog.open) render();
+  }
+  function updateOptions(manifest) {
+    if (!manifest) return;
+    if (!manifest.books.find(b=>b.name===current.book)) current.book="Mark";
+    const idx=manifest.books.find(b=>b.name===current.book);
+    if (!Number.isInteger(current.chapter) || current.chapter<1 || current.chapter>idx.chapters) current.chapter=1;
+    bookSelect.innerHTML=manifest.books.map(b=>
+      `<option value="${escapeHtml(b.name)}"${b.name===current.book?" selected":""}>${escapeHtml(b.name)}</option>`).join("");
+    chapterSelect.innerHTML=Array.from({length:idx.chapters},(_,i)=>
+      `<option value="${i+1}"${i+1===current.chapter?" selected":""}>${i+1}</option>`).join("");
+  }
+  function showVerses(book,code) {
+    const chapters=book?.chapters;
+    const verses=chapters?.[current.chapter-1];
+    if (!Array.isArray(verses) || !verses.length) {
+      textHost.innerHTML=`<div class="bible-empty"><strong>No text for ${escapeHtml(current.book)} ${current.chapter}.</strong>
+        <p>This translation may be a partial import. Try another book or translation.</p></div>`;
+      return;
+    }
+    const haveRange=Number.isInteger(current.from)&&Number.isInteger(current.to);
+    const selected=haveRange?`${current.book} ${current.chapter}:${current.from}–${current.to}`:`${current.book} ${current.chapter}`;
+    referenceHost.textContent=selected;
+    textHost.innerHTML=`<div class="bible-reading-header"><span>${escapeHtml(label(code))}</span>
+        <h3>${escapeHtml(current.book)} ${current.chapter}</h3>
+        ${haveRange?`<p>The highlighted verses match your reading plan.</p>`:""}
+      </div>
+      <div class="bible-verse-list">${verses.map((value,i)=>{
+        if(value==null || value==="")return "";
+        const highlighted=haveRange&&(i+1>=current.from&&i+1<=current.to);
+        return `<p class="bible-verse${highlighted?" highlighted":""}" id="bible-verse-${i+1}">
+          <span class="bible-verse-num">${i+1}</span><span>${escapeHtml(value)}</span></p>`;
+      }).join("")}</div>
+      <div class="bible-attribution">${code==="BSB" ? "Berean Standard Bible · Public Domain · BSB Publishing, LLC" :
+        "Imported personal copy · Kept only on this device"}</div>`;
+    statusHost.textContent= code==="BSB" ?
+      "Complete BSB available offline after app download." :
+      "Reading your locally imported copy; the file stays on this device.";
+    if(haveRange) {
+      const first=$("bible-verse-"+current.from);
+      if(first) first.scrollIntoView({block:"nearest"});
+    }
+  }
+  function missingTranslation(code,record) {
+    const name=label(code);
+    statusHost.textContent="Online access or your own authorized local file is needed.";
+    referenceHost.textContent=`${current.book} ${current.chapter}`;
+    textHost.innerHTML=`<div class="bible-empty">
+      <span class="worship-eyebrow">NOT STORED OFFLINE</span>
+      <h3>${escapeHtml(name)}</h3>
+      <p>The full ${escapeHtml(code)} is copyrighted and isn't bundled from unofficial GitHub repositories.</p>
+      <p>Read it through an authorized website when connected, or import a JSON copy you're allowed to store for personal offline reading.</p>
+      ${record?`<p>This device has a partial import without this chapter.</p>`:""}
+      <div class="worship-actions">
+        <a class="worship-link" href="${escapeHtml(externalLink(code,current.selection))}" target="_blank" rel="noopener noreferrer">Read online ↗</a>
+        <button type="button" class="btn secondary" data-bible-action="import">Import my copy</button>
+        <button type="button" class="btn text" data-bible-action="switch-bsb">Use offline BSB</button>
+      </div>
+      <p class="bible-footnote">Imports are device-only and never uploaded to your Firebase account.</p>
+    </div>`;
+  }
+  async function render() {
+    const ticket=++readerTicket;
+    const code=preference();
+    translationSelect.value=code;
+    onlineLink.href=externalLink(code,current.selection||current.book+" "+current.chapter);
+    onlineLink.textContent=code==="LSB"?"Official LSB reader ↗":`Read ${code} online ↗`;
+    statusHost.textContent="Loading Scripture…";
+    textHost.innerHTML=`<div class="bible-empty">Opening ${escapeHtml(label(code))}…</div>`;
+    let index;
+    try {
+      index=await loadManifest();
+      if(ticket!==readerTicket)return;
+      updateOptions(index);
+      let book=null, stored=null;
+      if(code==="BSB")book=await loadBsbBook(current.book,index);
+      else {
+        stored=await getImport(code);
+        book=stored?.books?.find(b=>b.name===current.book)||null;
+      }
+      if(ticket!==readerTicket)return;
+      if(book)showVerses(book,code);
+      else missingTranslation(code,stored);
+    } catch(error) {
+      if(ticket!==readerTicket)return;
+      statusHost.textContent="Bible reader could not load.";
+      textHost.innerHTML=`<div class="bible-empty"><h3>Not available yet</h3>
+        <p>${escapeHtml(error.message)}</p>
+        <p>Open Steward online once to download the public-domain BSB for offline use.</p>
+        <div class="worship-actions"><button class="btn secondary" type="button" data-bible-action="retry">Try again</button></div></div>`;
+    }
+  }
+  function open(ref) {
+    current=parseRef(ref||"Mark 1");
+    if (typeof dialog.showModal === "function")dialog.showModal();
+    else dialog.setAttribute("open","");
+    render();
+  }
+  function close() {
+    ++readerTicket;
+    if(typeof dialog.close==="function")dialog.close();
+    else dialog.removeAttribute("open");
+  }
+  async function changeChapter(steps) {
+    try{
+      const m=await loadManifest();
+      const i=m.books.findIndex(b=>b.name===current.book);
+      if(i<0)return;
+      const wanted=current.chapter+steps;
+      if(wanted>=1 && wanted<=m.books[i].chapters){current.chapter=wanted;}
+      else if(wanted<1 && i>0){
+        current.book=m.books[i-1].name;current.chapter=m.books[i-1].chapters;
+      }else if(wanted>m.books[i].chapters && i+1<m.books.length){
+        current.book=m.books[i+1].name;current.chapter=1;
+      }else return;
+      current.from=null;current.to=null;
+      current.selection=current.book+" "+current.chapter;
+      render();
+      textHost.scrollTop=0;
+    }catch(error){statusHost.textContent=error.message;}
+  }
+  function normalizedBooks(raw,manifest) {
+    const candidates = Array.isArray(raw?.books) ? raw.books :
+      raw && typeof raw==="object" ? Object.entries(raw).map(([name,chapters])=>({name,chapters})) : [];
+    const accepted=new Map(manifest.books.map(b=>[b.name.toLowerCase(),b]));
+    const books=[], seen=new Set();
+    for(const rawBook of candidates) {
+      const name=String(rawBook?.name||"").trim();
+      const match=accepted.get(name.toLowerCase());
+      if(!match || seen.has(match.name))continue;
+      const rawChapters=rawBook.chapters;
+      const chapterArray=Array.isArray(rawChapters) ? rawChapters :
+        rawChapters && typeof rawChapters==="object" ? Array.from({length:match.chapters},(_,i)=>rawChapters[String(i+1)]) : [];
+      if(!chapterArray.length)continue;
+      const parsed=[];
+      for(let i=0;i<Math.min(match.chapters,chapterArray.length);i++){
+        const c=chapterArray[i];
+        let verses=[];
+        if(Array.isArray(c)) verses=c.map(v=>typeof v==="string"?v:String(v?.text||""));
+        else if(c && typeof c==="object"){
+          const entries=Object.entries(c).filter(([k])=>/^[1-9][0-9]*$/.test(k)).sort((a,b)=>Number(a[0])-Number(b[0]));
+          for(const [v,text] of entries) if(Number(v)<=190)verses[Number(v)-1]=typeof text==="string"?text:String(text?.text||"");
+        }
+        parsed.push(verses.slice(0,190).map(v=>String(v||"").slice(0,5000)));
+      }
+      if(parsed.some(v=>v.some(Boolean))){books.push({name:match.name,chapters:parsed});seen.add(match.name);}
+    }
+    return books;
+  }
+  async function importFile(file) {
+    if(!file)return;
+    const code=preference();
+    if(code==="BSB"){statusHost.textContent="BSB is already bundled with Steward.";return;}
+    if(file.size>20000000)throw new Error("Choose a JSON Bible file under 20 MB.");
+    const m=await loadManifest();
+    let parsed;
+    try{parsed=JSON.parse(await file.text());}
+    catch{throw new Error("File must be valid JSON. Plain EPUB and PDF files aren't supported.");}
+    const books=normalizedBooks(parsed,m);
+    if(!books.length)throw new Error("No recognized Bible books found. Use a JSON with books/chapters/verses.");
+    const detected=String(parsed?.id||parsed?.abbrev||"").toUpperCase();
+    if(VALID.includes(detected)&&detected!==code)throw new Error("This file identifies itself as "+detected+". Select that translation before importing.");
+    // Only this device stores imported copyrighted text; cloud sync stores preferences and reading status only.
+    await putImport({id:code,displayName:label(code),books,storedAt:new Date().toISOString()});
+    renderSettings();
+    if(dialog.open)render();
+    bridge.notice?.(`${code} saved on this device (${books.length} books).`);
+  }
+  async function verifyOffline() {
+    if(!window.caches)return false;
+    const m=await loadManifest();
+    const paths=["assets/bibles/manifest.json",...new Set(m.books.map(b=>b.file))];
+    const found=await Promise.all(paths.map(x=>window.caches.match(url(x))));
+    return found.every(Boolean);
+  }
+  async function ensureOffline() {
+    const button=$("bible-save-offline");
+    if(button)button.disabled=true;
+    const line=$("bible-offline-status");
+    try {
+      if(!window.caches)throw new Error("Offline caching isn't supported in this browser.");
+      const m=await loadManifest();
+      const files=["assets/bibles/manifest.json",...new Set(m.books.map(b=>b.file))];
+      const cache=await window.caches.open(SHELL_CACHE);
+      for(let i=0;i<files.length;i++){
+        const target=url(files[i]);
+        if(line)line.textContent="Saving BSB for offline reading… "+(i+1)+"/"+files.length;
+        if(await cache.match(target))continue;
+        const response=await fetch(target);
+        if(!response.ok)throw new Error("Could not download "+files[i]);
+        await cache.put(target,response);
+      }
+      if(!await verifyOffline())throw new Error("Offline download could not be verified.");
+      if(line)line.textContent="✓ Entire BSB ready offline on this device (66 books).";
+    }catch(e){
+      if(line)line.textContent="Offline download incomplete: "+e.message;
+    }finally{
+      if(button)button.disabled=false;
+      renderSettings();
+    }
+  }
+  function selectHtml(id) {
+    const value=preference();
+    return `<select id="${id}" aria-label="Preferred Bible translation">
+      ${VALID.map(code=>`<option value="${code}"${code===value?" selected":""}>${escapeHtml(label(code))}</option>`).join("")}
+    </select>`;
+  }
+  function renderSettings() {
+    const code=preference();
+    const id=++offlineStatusTicket;
+    settings.innerHTML=`<div class="section-top"><div>
+        <h2>Bible translation</h2><p>One reading plan, your preferred translation.</p>
+      </div></div>
+      <div class="bible-settings-form"><label for="bible-default-translation">Default translation</label>
+        ${selectHtml("bible-default-translation")}
+      </div>
+      <div class="bible-storage-row"><span class="bible-storage-icon" aria-hidden="true">↓</span><div>
+        <strong>BSB · Complete offline Bible</strong>
+        <p id="bible-offline-status">Checking offline availability…</p>
+        <button type="button" class="btn secondary" id="bible-save-offline">Save BSB offline</button>
+      </div></div>
+      <div class="bible-storage-row"><span class="bible-storage-icon" aria-hidden="true">◇</span><div>
+        <strong>${escapeHtml(code==="BSB"?"Other translations":label(code))}</strong>
+        <p id="bible-import-status">${code==="BSB"?"ESV, LSB and NASB can be selected above.":"Checking locally stored copy…"}</p>
+        ${code!=="BSB"?`<button type="button" class="btn secondary" id="bible-import-button">Import authorized JSON file</button>
+          <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button>`:""}
+      </div></div>
+      <p class="bible-footnote">Only public-domain BSB is included. ESV, LSB and NASB are copyrighted, so Steward links to their authorized online readers unless you import a file you have permission to store. Imported text stays on this device, never in Firebase.</p>`;
+    verifyOffline().then(yes=>{
+      if(id!==offlineStatusTicket)return;
+      const e=$("bible-offline-status");
+      if(e)e.textContent=yes?"✓ All 66 BSB books available offline.":"Not downloaded completely yet. Tap Save BSB offline while connected.";
+    }).catch(()=>{
+      if(id!==offlineStatusTicket)return;
+      const e=$("bible-offline-status");if(e)e.textContent="Check offline status after opening Steward online.";
+    });
+    if(code!=="BSB")getImport(code).then(record=>{
+      if(id!==offlineStatusTicket)return;
+      const line=$("bible-import-status");
+      if(line)line.textContent=record?`✓ ${record.books.length} books saved offline on this device.`:
+        "Not stored offline. The authorized online reader remains available.";
+      const remove=$("bible-remove-import");if(remove)remove.hidden=!record;
+    });
+  }
+  async function handleSettings(event) {
+    const select=event.target.closest("#bible-default-translation");
+    if(event.type==="change"&&select){setPreferred(select.value);return;}
+    if(event.type!=="click")return;
+    if(event.target.closest("#bible-import-button")){fileInput.click();return;}
+    if(event.target.closest("#bible-save-offline")){await ensureOffline();return;}
+    if(event.target.closest("#bible-remove-import")){
+      const code=preference();
+      if(code==="BSB")return;
+      if(!window.confirm(`Remove your locally imported ${code} file from this device?`))return;
+      try{await removeImport(code);renderSettings();bridge.notice?.(code+" local copy removed.");}
+      catch(e){bridge.notice?.(e.message);}
+    }
+  }
+  async function handleReader(event) {
+    const target=event.target;
+    if(event.type==="change"){
+      if(target===translationSelect){setPreferred(target.value);return;}
+      if(target===bookSelect){current.book=target.value;current.chapter=1;current.from=null;current.to=null;}
+      if(target===chapterSelect){current.chapter=Number(target.value);current.from=null;current.to=null;}
+      if(target===bookSelect || target===chapterSelect){
+        current.selection=current.book+" "+current.chapter;
+        render();textHost.scrollTop=0;
+      }
+      return;
+    }
+    if(event.type!=="click")return;
+    const a=target.closest("[data-bible-action]")?.dataset.bibleAction;
+    if(!a)return;
+    if(a==="close"){close();return;}
+    if(a==="prev"){changeChapter(-1);return;}
+    if(a==="next"){changeChapter(1);return;}
+    if(a==="import"){fileInput.click();return;}
+    if(a==="switch-bsb"){setPreferred("BSB");return;}
+    if(a==="retry"){render();return;}
+  }
+  fileInput.addEventListener("change",async()=>{
+    const file=fileInput.files?.[0];
+    fileInput.value="";
+    if(!file)return;
+    try{await importFile(file);}
+    catch(e){
+      if(dialog.open) statusHost.textContent=e.message;
+      bridge.notice?.("Bible import failed: "+e.message);
+    }
+  });
+  settings.addEventListener("change",handleSettings);
+  settings.addEventListener("click",handleSettings);
+  dialog.addEventListener("change",handleReader);
+  dialog.addEventListener("click",handleReader);
+  dialog.addEventListener("close",()=>{readerTicket++;});
+  window.addEventListener("steward:worship-updated",()=>{
+    renderSettings();
+    if(dialog.open)render();
+  });
+  window.addEventListener("steward:data-updated",()=>{
+    renderSettings();
+    if(dialog.open)render();
+  });
+  window.StewardBible=Object.freeze({open,preferred:preference,renderSettings,ensureOffline});
+  renderSettings();
+})();
