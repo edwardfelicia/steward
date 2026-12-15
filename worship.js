@@ -172,6 +172,29 @@
     </div>`;
   }
 
+  // This library is used by both Private and Family Worship. Never delete it
+  // when replacing the notes editor: the missing helper blanked Private Worship.
+  function passageList(w) {
+    const p = position(w).privateNext || position(w).familyNext || passages[0];
+    const place = Math.max(0,passages.findIndex(x=>x.id===p?.id));
+    const around = passages.slice(Math.max(0,place-3),Math.min(passages.length,place+12));
+    return `<details class="worship-detail" id="worship-library-details">
+      <summary>Browse ${escapeText(activePlan(worship()).title)} · ${passages.length} readings</summary>
+      <div class="worship-actions">
+        <label for="worship-jump" class="worship-small-copy">Jump to any passage</label>
+        <select id="worship-jump" aria-label="Choose a passage">
+          ${passages.map(item=>`<option value="${escapeText(item.id)}" ${item.id===p?.id?'selected':''}>${escapeText(item.ref)}</option>`).join("")}
+        </select>
+        <button type="button" class="btn secondary" data-worship-action="jump-passage">Open selected</button>
+      </div>
+      <div class="worship-passage-list" role="list" aria-label="Nearby reading passages">
+        ${around.map(item=>`<button type="button" role="listitem" data-worship-action="open-passage" data-id="${escapeText(item.id)}">
+          ${escapeText(item.ref)} ${w.taught[item.id]?'✓ taught':w.prepared[item.id]?'✓ prepared':w.read[item.id]?'✓ read':''}
+        </button>`).join("")}
+      </div>
+    </details>`;
+  }
+
   function privatePanel(w) {
     const pos = position(w);
     const p = opened || pos.privateNext || passages.at(-1);
