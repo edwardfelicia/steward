@@ -2,6 +2,20 @@
 
 Steward is a calm, local-first personal planning and Scripture-preparation app. It protects ordinary paid work and professional development, while helping a father systematically study Scripture and teach his family from passages he has already prepared. Steward preserves the existing Today, Later, reflection, Google sign-in and cross-device sync workflows.
 
+## Phase 1 proposal: full-Bible reading plans (feature branch, not yet deployed)
+
+This branch adds a canonical 66-book / 1,189-chapter reading plan catalog based on the existing public-domain BSB manifest, while retaining the original curated 64-passage Mark study as a selectable legacy plan.
+
+- On **Worship → Private / Family**, choose **Change reading plan**, then use **Settings → Bible reading plans** to select, create, or edit a saved plan.
+- Presets: **Whole Bible** (Genesis through Revelation), **One book**, and **Custom book order** (enter exact canonical book names, comma- or newline-separated). Each plan has its own starting book/chapter and suggested reading days per week. Plans read by complete chapter; a custom range-of-verses planner is **not** implemented in this initial phase.
+- Whole-Bible plans wrap around to the original starting chapter so that all 1,189 chapters remain in the sequence, even if you begin in the middle. Existing Mark history is preserved in its original plan and is *not* silently represented as completed whole-Bible chapters.
+- Each saved plan stores **separate** private read/prepared progress, family taught progress, and private notes. Switching plans keeps other plans intact. Explicit confirmations and Undo are retained.
+- The new plan catalog uses **Scripture references only**. It does not add copyrighted Bible text. The existing reader still supports navigating all 66 books in BSB, and online ESV/LSB/NASB with existing permissions.
+- Sunday still prompts **corporate worship only**. Reading plans remain accessible voluntarily, but there is no forced calendar-driven advancement or streak scoring.
+- **Known limitations:** whole-chapter plan steps (not user-specified verse spans), suggested pace is metadata rather than scheduled notifications, and progress remains in the existing monolithic Firebase document. Avoid simultaneously changing plans on different devices until per-item sync lands. The editor supports up to 12 plans; users with exceptionally large note libraries should back up often and watch Firestore's 1 MiB document limit.
+
+**Validation:** run `node tests/reading-plan.test.cjs` for canonical book-order, plan-rotation, and legacy-Mark preservation tests. Before release, manually check on desktop and Samsung Fold: create a whole-Bible plan, start at Mark 2, create a Jude plan, create custom Psalms/Romans plan, switch to the original Mark plan, mark/undo a passage in private and family, reload, export/import a backup, test Sunday, test offline BSB, sign in on the second device and confirm history remains intact. Do **not** deploy to production until owner sign-off.
+
 ## Live site
 
 After GitHub Pages has been enabled under **Settings → Pages → Source: GitHub Actions**:
