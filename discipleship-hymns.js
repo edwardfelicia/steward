@@ -31,6 +31,25 @@ function chooseHymn(id){
    d.hymns.states[id] ||= {status:"introduced",updatedAt:stamp()};
  });
 }
+function toggleHymnPractice(id){
+ if(!hymns().some(x=>x.id===id))return false;
+ const already=practice(id).days.includes(day());
+ const changed=bridge.updateDiscipleship(state=>{
+   state.hymns.currentId=id;state.hymns.month ||= day().slice(0,7);
+   state.hymns.practice ||= {};
+   const log=state.hymns.practice[id]||{days:[],total:0};
+   if(already){
+     log.days=log.days.filter(x=>x!==day());
+     log.total=Math.max(0,log.total-1);
+   }else if(!log.days.includes(day())){
+     log.days=[...log.days,day()].sort().slice(-370);
+     log.total=(log.total||0)+1;
+   }
+   state.hymns.practice[id]=log;
+ });
+ if(changed)notice(already?"Today's practice undone.":"Hymn practice day recorded.");
+ return changed;
+}
 function hymn(){
  const d=snap();if(!d.modules.hymn)return "";
  const current=currentHymn();
@@ -88,23 +107,7 @@ root.addEventListener("click",event=>{
    const next=list[(i+(action==="next"?1:-1)+list.length)%list.length];
    chooseHymn(next.id);notice("Current hymn: "+next.title);return;
  }
- if(action==="practice"){
-   const already=practice(current.id).days.includes(day());
-   bridge.updateDiscipleship(state=>{
-     state.hymns.currentId=current.id;state.hymns.month ||= day().slice(0,7);
-     state.hymns.practice ||= {};
-     const log=state.hymns.practice[current.id]||{days:[],total:0};
-     if(already){
-       log.days=log.days.filter(x=>x!==day());
-       log.total=Math.max(0,log.total-1);
-     }else if(!log.days.includes(day())){
-       log.days=[...log.days,day()].sort().slice(-370);
-       log.total=(log.total||0)+1;
-     }
-     state.hymns.practice[current.id]=log;
-   });
-   notice(already?"Today's practice undone.":"Hymn practice day recorded.");return;
- }
+ if(action==="practice"){toggleHymnPractice(current.id);return;}
  if(action!=="status")return;
  const key=button.dataset.value,id=current.id;
  if(!Object.hasOwn(statuses,key))return;
@@ -134,5 +137,5 @@ root.addEventListener("submit",event=>{
    sourceUrl:url.slice(0,400),rights:String(fd.get("rights")||"").slice(0,100)}));
  notice("Hymn saved. Choose it from the current hymn list.");
 });
-Object.assign(window.StewardDiscipleship||{}, {hymn,hymnLibrary:hymns,hymnInfo:id=>hymns().find(x=>x.id===id)||null});
+Object.assign(window.StewardDiscipleship||{}, {hymn,hymnLibrary:hymns,hymnInfo:id=>hymns().find(x=>x.id===id)||null,chooseHymn,toggleHymnPractice});
 })();
