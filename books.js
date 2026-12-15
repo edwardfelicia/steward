@@ -246,7 +246,7 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
     }else if(kind==="delete"){
       if(!window.confirm("Remove this book and its reading history? Export your backup first if needed."))return;
       modify(all=>{const index=all.findIndex(x=>x.id===book.id);if(index>=0)all.splice(index,1);});
-      window.StewardBookFiles?.remove?.(book.id).catch(()=>{});
+      Promise.resolve(window.StewardBookFiles?.remove?.(book.id)).catch(()=>{});
       selectedId=null;preview=null;render();notice("Book removed.");
     }
   }
