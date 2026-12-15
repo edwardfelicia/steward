@@ -22,6 +22,7 @@ jobs:
           node tests/reading-plan.test.cjs
           node test/books.cjs
           node test/scheduled-reading.cjs
+          node test/reader-focus.cjs
           node test/settings-scroll.cjs
       - name: Verify optional WEB pack
         run: |
