@@ -2,6 +2,28 @@
 
 Steward is a calm, local-first personal planning and Scripture-preparation app. It protects ordinary paid work and professional development, while helping a father systematically study Scripture and teach his family from passages he has already prepared. Steward preserves the existing Today, Later, reflection, Google sign-in and cross-device sync workflows.
 
+## Steward discipleship modules: prayer, hymn, catechism, confession, presence
+
+This release adds five optional, account-private modules without replacing Scripture plans, Today, Later or Books.
+
+**Unified prayer (Worship → Private or Family):** Add people and requests once, with category, optional details and a **Private only** / **Also in family worship** visibility choice per record. A private request is never rendered in the Family view. The user can separately tap **Prayed privately today** or **Prayed with family today** and Undo each context. Requests stay active until intentionally answered or archived (both reversible); optional answered-prayer notes and **Follow up → Later** are included. No prayer data is shared with other accounts or sent to AI.
+
+**Family hymn (Worship → Family):** Choose one hymn of the month from a small historic starter catalog or add your own hymn metadata. Select Introduced, Learning, Comfortable or Review later. Steward never automatically changes the monthly choice. Publisher lyrics, modern arrangements, recordings and scores are not bundled; the app links to externally licensed searches or a user-supplied lawful source.
+
+**Baptist Catechism (Worship → Family):** Practice one question at a time from the **bundled historical 1695 Baptist Catechism, 114 questions**. Reveal the exact historical answer and Scripture proof references on request. Mark New, Learning, Can recite or Review later, keep an original parent-authored explanation and navigate to the next or a suggested due-for-review question. Suggested spaced reviews are gentle, never mandatory. Do not mix this edition with 118-question alternatives.
+
+**1689 London Baptist Confession (Worship → Private):** Study the 32 sourced historical chapters at your own pace. Open paragraphs when needed, bookmark a specific paragraph, save personal notes and choose Not started, Reading, Studied or Review later. No daily quotas; the notes are private to the signed-in user's account.
+
+**Family presence (Today, weekdays):** One curated idea for spouse, older child, younger child or family. Choose **Try another**, **Save for Later** or **Mark done today / Undo**. Suggestions are optional, offline-capable and do not appear in Sunday's corporate-worship-only Today view.
+
+Under **Settings → Worship sections**, toggle these modules individually without losing saved history. All personal records are validated and bounded before being stored in Steward's existing owner-private cloud document. Existing sync still uses a single Firestore document and may conflict under simultaneous multi-device edits. Export backups and check the experience on your actual Fold 7; no destructive migration or Firestore rule change is part of this release.
+
+### Next: invitation-driven book study (designed, not launched)
+
+A host will be able to publish an invitation to a book study. A link should first display a **public, intentionally shareable preview** of the book's title/author/edition, host-approved description, reading cadence, upcoming session dates and meeting details chosen for publication. People can inspect this preview without registering. The prominent action is **Join Steward to participate**, followed by Google sign-in, acceptance of the specific invitation and private member access. Existing Steward accounts skip the generic signup step and proceed to accept. Hosts control membership, revocation and whether members can share another invitation link. Attendees may later schedule book-study meetings with optional RSVP and calendar files.
+
+Security is essential: public previews must never contain prayer notes, family information, private member records, personal EPUB/PDF bytes or paid Bible translations. Members acquire/import their own lawful copies unless a verified sharing license permits redistribution. Invitation tokens must be unpredictable/revocable; access requires group-scoped Firestore rules, explicit invitation acceptance and secure role checks. This sharing feature is **future scope** until a safe backend and privacy review are implemented.
+
 ## Personal ESV EPUB: automatic navigation from the Bible reading plan
 
 If you already acquired the **Crossway ESV Classic Reference Bible EPUB** and are permitted to keep a local app copy, you no longer have to scroll through its table of contents or manually find each passage. Go to **Settings → Bible translation → ESV**, and import the DRM-free EPUB. Steward detects the Crossway book/chapter/verse anchor structure locally, then on **Worship → Private / Family → Read Bible** it opens the exact assigned passage automatically. When a reading is a specific verse range, only those verses appear. For chapter-sized readings, the entire chapter opens. The 66-book Bible navigator stays available for optional browsing.
