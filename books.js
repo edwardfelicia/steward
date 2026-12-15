@@ -140,44 +140,100 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     return all?`${done} of ${all} sessions read`:"No reading plan yet";
   }
   function renderBook(book){
-    const current=nextSession(book),all=book.plan.sessions,done=all.length-all.filter(s=>!book.completed[s.id]).length;
+    const entry=currentReading(book);
+    const current=entry?.session||null, all=book.plan.sessions;
+    const today=currentDay(),due=Boolean(entry?.date&&entry.date<=today);
+    const progress=current?progressOf(book,current):0;
+    const progressData=current?(book.sessionProgress?.[current.id]||{}):{};
+    const done=all.filter(session=>book.completed[session.id]).length;
+    const days=new Set(schedule?.daysOf(book)||[]);
     return `<section class="panel books-detail">
-      <div class="section-top"><div><span class="eyebrow dark">${esc(book.type==="physical"?"PHYSICAL BOOK":"DIGITAL BOOK")}</span>
-        <h2>${esc(book.title)}</h2><p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
+      <div class="section-top"><div>
+        <span class="eyebrow dark">${esc(book.type==="physical"?"PRINTED BOOK":book.type.toUpperCase()+" BOOK")}</span>
+        <h2>${esc(book.title)}</h2>
+        <p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
       </div><button type="button" class="btn text" data-book-action="delete">Remove book</button></div>
-      <div class="books-progress">${esc(readingStatus(book))}${book.currentPage?" · Page "+book.currentPage:""}</div>
-      ${current?`<div class="books-current"><span class="worship-eyebrow">NEXT READING</span>
+      <div class="books-progress">${esc(readingStatus(book))}
+        ${book.currentPage?" · Last recorded page "+book.currentPage:""}</div>
+      ${current?`<div class="books-current" id="books-current-session">
+        <div class="books-session-eyebrow">${due?(entry.carried?"CARRIED FORWARD · STILL YOUR NEXT READING":"SCHEDULED FOR TODAY"):
+          "COMING UP · "+esc(readableDate(entry.date))}</div>
         <h3>${esc(current.label)}</h3>
-        ${current.pageStart?`<p>Pages ${current.pageStart}${current.pageEnd?"–"+current.pageEnd:""}</p>`:""}
-        <button class="btn primary" type="button" data-book-action="mark" data-session="${esc(current.id)}">Mark session read ✓</button></div>`:
-        all.length?`<div class="books-current"><strong>Plan complete.</strong><p>Review any session or start another plan when ready.</p></div>`:
-        `<div class="books-current"><strong>No plan yet.</strong><p>Add a session manually or copy an AI prompt.</p></div>`}
-      <details class="books-detail-toggle"><summary>Reading sessions (${done}/${all.length})</summary>
-        <div class="books-sessions">${all.map(session=>`<div class="books-session">
-          <span>${book.completed[session.id]?"✓":"○"} ${esc(session.label)}</span>
-          <button type="button" class="btn text" data-book-action="${book.completed[session.id]?"undo":"mark"}"
-            data-session="${esc(session.id)}">${book.completed[session.id]?"Undo":"Mark read"}</button>
-        </div>`).join("")||"<p>No sessions added.</p>"}</div>
+        <p>${current.pageStart?"Pages "+current.pageStart+(current.pageEnd?"–"+current.pageEnd:""):
+          current.chapterStart?esc(current.chapterStart)+(current.chapterEnd&&current.chapterEnd!==current.chapterStart?" through "+esc(current.chapterEnd):""):
+          "One planned reading session"}</p>
+        <div class="books-progress-line">
+          <span>Progress on this session</span><strong>${progress}%</strong>
+        </div>
+        <div class="books-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+          aria-valuenow="${progress}" aria-label="Progress on assigned reading">
+          <span style="width:${progress}%"></span>
+        </div>
+        <div class="worship-actions books-reading-actions">
+          <button type="button" class="btn primary" data-book-action="read-session"
+            data-session="${esc(current.id)}">${book.type==="physical"?"Track this reading":"Read this session"} →</button>
+          <button type="button" class="btn secondary" data-book-action="mark"
+            data-session="${esc(current.id)}">Mark finished ✓</button>
+        </div>
+        <form id="books-session-progress-form" class="books-session-progress">
+          <label for="books-progress-page">Page reached
+            <input id="books-progress-page" name="page" type="number" min="0" max="100000"
+              value="${progressData.page||""}" placeholder="${current.pageStart||"Page number"}"></label>
+          <label for="books-progress-percent">Progress (%)
+            <input id="books-progress-percent" name="percent" type="number" min="0" max="99"
+              value="${progress}" placeholder="0"></label>
+          <button class="btn secondary" type="submit">Save my place</button>
+        </form>
+        <p class="books-hint">Stop anytime. This stays your next reading until you explicitly finish it.</p>
+      </div>`:
+      all.length?`<div class="books-current"><strong>Plan complete.</strong>
+        <p>Your checkmarks are saved. Revisit your sessions anytime.</p></div>`:
+      `<div class="books-current"><strong>No plan yet.</strong><p>Add a session or import a plan once.</p></div>`}
+      <details class="books-detail-toggle" id="books-schedule-details">
+        <summary>Reading days and schedule · ${esc((book.startDate||today))}
+          · ${[...days].filter(n=>n!==0).length} days/week</summary>
+        <form id="books-schedule-form" class="books-stack">
+          <label>Start date <input type="date" name="startDate" value="${esc(book.startDate||today)}" required></label>
+          <fieldset class="books-weekday-fieldset"><legend>Read on these days</legend>
+            <div class="books-weekdays">${weekdays.map(([label,n])=>`<label><input type="checkbox" name="readingDay" value="${n}" ${days.has(n)?"checked":""}>${label}</label>`).join("")}</div>
+          </fieldset>
+          <p class="books-hint">Only scheduled readings appear in Today, except Sunday which stays reserved for corporate worship.
+            Unfinished readings continue to appear until complete. Adjust this schedule once; it applies to the entire book.</p>
+          <button class="btn secondary" type="submit">Save reading schedule</button>
+        </form>
       </details>
-      <details class="books-detail-toggle"><summary>Add a reading session manually</summary>
+      <details class="books-detail-toggle"><summary>Reading sessions (${done}/${all.length})</summary>
+        <div class="books-sessions">${(schedule?.planDates(book,today)||[]).map(entry=>{
+          const item=entry.session,marked=Boolean(book.completed[item.id]);
+          return `<div class="books-session"><span>${marked?"✓":"○"} ${esc(item.label)}
+            <small>· ${esc(entry.date)}</small></span>
+            <button type="button" class="btn text" data-book-action="${marked?"undo":"mark"}"
+              data-session="${esc(item.id)}">${marked?"Undo":"Mark read"}</button>
+          </div>`;
+        }).join("")||"<p>No reading sessions yet.</p>"}</div>
+      </details>
+      <details class="books-detail-toggle"><summary>Add a session manually</summary>
         <form id="books-session-form" class="books-stack">
-          <label>Session or chapter title<input type="text" name="label" maxlength="200" placeholder="Chapter 1 or pages 1–20" required></label>
-          <label>From page (optional)<input type="number" name="from" min="1" max="100000"></label>
-          <label>To page (optional)<input type="number" name="to" min="1" max="100000"></label>
+          <label>Session or chapter title<input type="text" name="label" maxlength="200" required placeholder="Chapter 1"></label>
+          <label>From printed page <input type="number" name="from" min="1" max="100000"></label>
+          <label>To printed page <input type="number" name="to" min="1" max="100000"></label>
+          <label>EPUB section from (if known)<input type="number" name="epubFrom" min="1" max="1500"></label>
+          <label>EPUB section to (if known)<input type="number" name="epubTo" min="1" max="1500"></label>
           <button class="btn secondary" type="submit">Add session</button>
         </form>
       </details>
-      <details class="books-detail-toggle"><summary>Reading notes and current page</summary>
+      <details class="books-detail-toggle"><summary>Personal notes</summary>
         <form id="books-progress-form" class="books-stack">
-          <label>Page reached <input type="number" name="page" min="0" max="100000" value="${book.currentPage||0}"></label>
+          <label>Book page reached <input type="number" name="page" min="0" max="100000" value="${book.currentPage||0}"></label>
           <label>Private note <textarea name="note" maxlength="2000" rows="3">${esc(book.note)}</textarea></label>
-          <button class="btn secondary" type="submit">Save my place</button>
+          <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="books-detail-toggle" open><summary>Generate or import reading plan with AI</summary>
-        <p class="books-hint">Copy a prompt for ChatGPT or Claude. AI isn't called from Steward and no private text is sent automatically.</p>
+      <details class="books-detail-toggle" id="books-ai-import"><summary>AI reading plan · set up once</summary>
+        <p class="books-hint">Copy a tailored prompt for your AI, then paste its result or upload JSON/TXT/Markdown.
+          No book text or account data is sent automatically. Only assigned sections will open in the reader.</p>
         <button type="button" class="btn secondary" data-book-action="prompt">Copy AI reading-plan prompt</button>
-        <label for="books-import-text">Paste the AI result (JSON or numbered sessions)</label>
+        <label for="books-import-text">Paste the AI result</label>
         <textarea id="books-import-text" rows="5" placeholder="Paste JSON or numbered sessions here…"></textarea>
         <div class="worship-actions">
           <button type="button" class="btn secondary" data-book-action="preview">Preview plan</button>
