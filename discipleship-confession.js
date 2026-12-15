@@ -7,9 +7,9 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const data=()=>bridge.snapshot().discipleship;
 const stamp=()=>new Date().toISOString(),notice=s=>bridge.notice?.(s);
 const statuses={"not-started":"Not started",reading:"Reading",studied:"Studied",review:"Review later"};
-let catalog=null,error="",loading=false;
+let catalog=null,error="",loading=false,attempted=false;
 function load(){
- if(catalog||loading)return;loading=true;
+ if(catalog||loading||attempted)return;loading=true;attempted=true;
  fetch("./assets/lbcf-1689.json").then(r=>{
    if(!r.ok)throw Error("Could not access the 1689 text.");return r.json();
  }).then(entry=>{
@@ -74,7 +74,7 @@ function confession(){
 root.addEventListener("click",event=>{
  const button=event.target.closest("[data-confession]");if(!button)return;
  const action=button.dataset.confession,d=data(),number=d.confession.current;
- if(action==="retry"){error="";load();return;}
+ if(action==="retry"){error="";attempted=false;load();return;}
  if(action==="status"){
    const key=button.dataset.status;if(!Object.hasOwn(statuses,key))return;
    bridge.updateDiscipleship(state=>{
