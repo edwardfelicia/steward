@@ -1,20 +1,30 @@
-# Steward — Worship & Work (v1.1 — phases 1 and 2)
+# Steward — Worship & Work (phases 1–5)
 
 Steward is a calm, local-first personal planning and Scripture-preparation app. It protects ordinary paid work and professional development, while helping a father systematically study Scripture and teach his family from passages he has already prepared. Steward preserves the existing Today, Later, reflection, Google sign-in and cross-device sync workflows.
 
-## Phase 1 proposal: full-Bible reading plans (feature branch, not yet deployed)
+## New worship and reading features (phases 1 through 5)
 
-This branch adds a canonical 66-book / 1,189-chapter reading plan catalog based on the existing public-domain BSB manifest, while retaining the original curated 64-passage Mark study as a selectable legacy plan.
+This release includes Bible plan customization and a private personal-book library. The legacy curated **64-passage Mark plan remains available**, including previously recorded read/prepare/teach dates and notes.
 
-- On **Worship → Private / Family**, choose **Change reading plan**, then use **Settings → Bible reading plans** to select, create, or edit a saved plan.
-- Presets: **Whole Bible** (Genesis through Revelation), **One book**, and **Custom book order** (enter exact canonical book names, comma- or newline-separated). Each plan has its own starting book/chapter and suggested reading days per week. Plans read by complete chapter; a custom range-of-verses planner is **not** implemented in this initial phase.
-- Whole-Bible plans wrap around to the original starting chapter so that all 1,189 chapters remain in the sequence, even if you begin in the middle. Existing Mark history is preserved in its original plan and is *not* silently represented as completed whole-Bible chapters.
-- Each saved plan stores **separate** private read/prepared progress, family taught progress, and private notes. Switching plans keeps other plans intact. Explicit confirmations and Undo are retained.
-- The new plan catalog uses **Scripture references only**. It does not add copyrighted Bible text. The existing reader still supports navigating all 66 books in BSB, and online ESV/LSB/NASB with existing permissions.
-- Sunday still prompts **corporate worship only**. Reading plans remain accessible voluntarily, but there is no forced calendar-driven advancement or streak scoring.
-- **Known limitations:** whole-chapter plan steps (not user-specified verse spans), suggested pace is metadata rather than scheduled notifications, and progress remains in the existing monolithic Firebase document. Avoid simultaneously changing plans on different devices until per-item sync lands. The editor supports up to 12 plans; users with exceptionally large note libraries should back up often and watch Firestore's 1 MiB document limit.
+**Phase 1: Whole-Bible reading plans.** Worship → Private/Family → Change reading plan opens Settings. Create a whole-Bible plan (all 66 books and 1,189 chapters), a one-book plan or a custom book-order plan, with a starting chapter and optional days-per-week preference. Plans advance by chapter, not date; explicit read/teach confirmation and Undo are preserved. Individual plans keep private read, prepared, family taught and notes separately. Unfinished reading remains next, and Sunday does not impose new obligations. Full custom verse-span scheduling is not yet implemented.
 
-**Validation:** run `node tests/reading-plan.test.cjs` for canonical book-order, plan-rotation, and legacy-Mark preservation tests. Before release, manually check on desktop and Samsung Fold: create a whole-Bible plan, start at Mark 2, create a Jude plan, create custom Psalms/Romans plan, switch to the original Mark plan, mark/undo a passage in private and family, reload, export/import a backup, test Sunday, test offline BSB, sign in on the second device and confirm history remains intact. Do **not** deploy to production until owner sign-off.
+**Phase 2: Eight Bible translations.** ESV, LSB, NASB 1995, NASB 2020, CSB, NKJV, BSB and WEB Updated are selectable; they have different availability badges. The six copyrighted editions link to lawful online readers and cannot be automatically downloaded by Steward. The BSB is built in offline.
+
+**Phase 3: WEB Updated offline pack.** Settings → Bible translation → Save WEB Updated offline downloads the verified 66-book Protestant subset of the publisher's `engwebu` public-domain text. It is built from eBible.org's official USFX edition during deployment and is not pre-cached (to avoid unnecessary storage). It is versioned by source SHA-256 in `assets/bibles/webu-manifest.json`. If offline WEB is not installed, use the BSB fallback. WEB has 31,098 nonempty verse entries in this edition. Source: https://ebible.org/Scriptures/details.php?id=engwebu .
+
+**Phase 4A: Physical books.** A new Books tab lets you register printed books, keep a current session/page, mark and undo completed readings, add notes and build a plan manually. **Copy AI reading-plan prompt** does not call AI; paste the result or upload .json/.txt/.md, review and explicitly confirm before replacing the plan. Reimport saves old completion history and keeps matched sessions' checkmarks. No automatic skips, streaks or mandatory pace.
+
+**Phase 4B: Personal EPUB/PDF reader.** In Books, upload an authorized DRM-free EPUB (reflowed chapter text) or PDF (embedded browser view where supported, with open-in-browser fallback). Files are stored in IndexedDB **only on the current device**, never in the GitHub repository or Firestore. Reading position and book metadata can sync through the existing account data. Large files have size limits; some browsers do not support EPUB raw-deflate decompression or embedded PDFs. Steward sanitizes EPUB markup and never loads active scripts or remote media. Keep your own copy: browsers can evict offline files.
+
+**Phase 5: Owned Bible files.** After choosing ESV, LSB, NASB 1995/2020, CSB or NKJV, you can import an authorized EPUB/PDF (up to 40 MB) and read it inside the same offline reader. Imported EPUB/PDF contents are **not automatically verse-mapped**, and reading them does not auto-complete Scripture plans. Structured JSON imports remain supported for personally licensed book/chapter/verse data. The app does not break DRM, redistribute files to invitees or claim that a purchased file is necessarily exportable.
+
+**After phase 5:** Invitation-based book/plan sharing belongs to Phase 6 and is not yet implemented. Uploaded copyrighted book files must not be shared automatically. The current Firestore single-document synchronization still uses last-write-wins; avoid simultaneous changes from different devices and export regular backups.
+
+### Verification and rollback
+
+PR verification runs the existing smoke, BSB, shift and reader checks plus the 66-book plan tests, AI-plan parser checks and publisher-source WEB validation. The GitHub Pages production deployment repeats the core tests before publication. Real-device offline storage, long EPUB/PDF files and cross-device conflict behavior still need hands-on acceptance checks.
+
+Every feature phase was implemented in **separately labeled Git commits** (`Phase 1` through `Phase 5`) on the feature branch. For rollback, prefer GitHub's **Revert pull request** option for the complete release. For surgical reversions, revert commit groups in reverse dependency order (5 → 4B → 4A → 3 → 2 → 1); do not revert an earlier phase while later dependent modules remain active. Preserve JSON backups and current Firestore data before any rollback. No destructive migration or Firebase security-rule change is part of this release.
 
 ## Live site
 
@@ -24,7 +34,7 @@ https://edwardfelicia.github.io/steward/
 
 The workflow in `.github/workflows/deploy-pages.yml` publishes updates from `main`.
 
-## What's available in v1.1
+## Original v1.1 features retained
 
 - **Today:** Important paid-work tasks and optional career/certification steps appear ahead of optional ministry and church follow-up. Keep optional commitments in **Later** until you have capacity. In **Settings → Protect my work time**, set work start/end times and the weekdays on which shifts **start**. Overnight shifts such as Monday 9 PM–Tuesday 2 AM belong to Monday until Tuesday 2 AM, so the checklist doesn't unexpectedly reset at midnight. Work protection highlights the shift but does not modify your employer's schedule or silence notifications.
 - **Worship → Private:** A curated 64-passage reading plan through the Gospel of Mark (each segment is a coherent portion of a chapter); explicit confirmed **Mark as read**, separate **Ready to teach**, passage notes with local autosave, and a copyable passage-reference-only AI study prompt. Missing a date does not skip the passage. Read and preparation checks can be undone.
