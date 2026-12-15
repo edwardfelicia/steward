@@ -11,6 +11,9 @@ async function main(){
   listeners:{},addEventListener(type,handler){this.listeners[type]=handler},
   showModal(){this.open=true},close(){this.open=false},scrollIntoView(){},click(){}
  }]));
+ nodes["bible-dialog"].dataset={};
+ const themeButton={textContent:"",setAttribute(){}};
+ nodes["bible-dialog"].querySelector=()=>themeButton;
  const state={worship:{options:{translation:'BSB'}}};
  const events={};
  const win={
@@ -23,7 +26,7 @@ async function main(){
    notice(){}
   }
  };
- const document={getElementById:id=>nodes[id]||null};
+ const document={getElementById:id=>nodes[id]||null,documentElement:{dataset:{theme:'light'}}};
  const fetch=async request=>{
   const path=new URL(request).pathname.replace('/steward/','');
   const name=path.startsWith('./')?path.slice(2):path;
@@ -38,6 +41,14 @@ async function main(){
  const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve))};
  await flush();
  assert.equal(nodes['bible-dialog'].open,true,'Reader should open');
+ const beforeTheme=nodes['bible-text'].innerHTML;
+ const themeClick=nodes['bible-dialog'].listeners.click;
+ await themeClick({type:'click',target:{closest(){
+   return {dataset:{bibleAction:'theme'}};
+ }}});
+ assert.equal(nodes['bible-dialog'].open,true,'Theme change must not close Bible');
+ assert.equal(nodes['bible-dialog'].dataset.readerTheme,'dark');
+ assert.equal(nodes['bible-text'].innerHTML,beforeTheme,'Theme does not reset the passage');
  assert.match(nodes['bible-text'].innerHTML,/beginning of the gospel/i,'BSB Scripture must render');
  assert.match(nodes['bible-text'].innerHTML,/highlighted/,'Passage selection highlighted');
  assert.match(nodes['bible-reader-book'].innerHTML,/Genesis/,'Book navigator should show all books');
