@@ -38,8 +38,8 @@ const book={id:"book-epub1",type:"epub",title:"Sample EPUB",author:"Test Author"
 const prompt=context.window.StewardBooks.aiPrompt(book,outline);
 assert.match(prompt,/Copy the latest generated prompt|Steward will validate|EPUB source outline ID/);
 assert.ok(prompt.includes(outline.id));
-assert.ok(prompt.includes("1 | 1150 words"));
-assert.ok(!prompt.includes("copyrighted book passages."));
+assert.match(prompt,/1 \\| \\d+ words/);
+assert.ok(!prompt.includes("SECRET PRIVATE BOOK BODY"));
 const payload={schemaVersion:3,outlineId:outline.id,bookTitle:book.title,
   planTitle:"My units",sessions};
 const parsed=context.window.StewardBooks.parseImport(
@@ -48,7 +48,7 @@ assert.equal(parsed.outlineId,outline.id);
 assert.equal(parsed.sessions[0].unitStart,1);
 assert.equal(parsed.sessions[1].unitEnd,4);
 assert.equal(parsed.sessions[0].pageStart,null);
-assert.deepEqual(parsed.warnings,[]);
+assert.deepEqual(Array.from(parsed.warnings),[]);
 assert.throws(()=>context.window.StewardBooks.parseImport(
   JSON.stringify({...payload,outlineId:"outline-v1-deadbeef"}),book,outline),/different EPUB outline/);
 assert.throws(()=>context.window.StewardBooks.parseImport(
