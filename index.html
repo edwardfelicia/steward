@@ -383,6 +383,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   </style>
   <link rel="stylesheet" href="./worship.css" />
   <link rel="stylesheet" href="./bible-reader.css" />
+  <link rel="stylesheet" href="./books.css" />
   <title>Steward — Make room for what matters</title>
 </head>
 <body>
@@ -398,6 +399,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <nav class="main-nav" aria-label="Main navigation">
         <button type="button" class="nav-btn active" data-tab="today" aria-current="page"><span class="nav-symbol" aria-hidden="true">◉</span> Today</button>
         <button type="button" class="nav-btn" data-tab="worship"><span class="nav-symbol" aria-hidden="true">✦</span> Worship</button>
+        <button type="button" class="nav-btn" data-tab="books"><span class="nav-symbol" aria-hidden="true">▣</span> Books</button>
         <button type="button" class="nav-btn" data-tab="later"><span class="nav-symbol" aria-hidden="true">▤</span> Later</button>
         <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
       </nav>
@@ -462,6 +464,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <div id="worship-content" class="worship-content" role="tabpanel" aria-live="off"></div>
       </section>
 
+      <section id="screen-books" class="screen" aria-labelledby="books-title" hidden>
+        <div class="page-heading"><div><div class="eyebrow dark">READ · REFLECT · RESUME</div>
+          <h1 id="books-title">My reading library.</h1>
+          <p>Physical books and digital copies, at a pace that serves you.</p></div></div>
+        <div id="books-root" aria-live="off"><p>Opening your library…</p></div>
+      </section>
       <section id="screen-later" class="screen" aria-labelledby="later-title" hidden>
         <div class="page-heading"><div><div class="eyebrow dark">SPACE FOR LATER</div><h1 id="later-title">Park it. Keep your peace.</h1><p>Capture a responsibility without letting it take over today.</p></div><div class="heading-icon" aria-hidden="true">↗</div></div>
         <div class="split-stack">
@@ -604,7 +612,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
     </div>
   </dialog>
-  <input type="file" id="bible-import-input" accept=".json,application/json" hidden aria-label="Import an authorized Bible JSON file" />
+  <input type="file" id="bible-import-input" accept=".json,.epub,.pdf,application/json,application/epub+zip,application/pdf" hidden aria-label="Import an authorized Bible JSON, EPUB or PDF file" />
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="./shift-utils.js"></script>
 <script>
@@ -633,7 +641,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   const defaults = () => ({
     version: VERSION, profileReady: false,
     settings: { name: '', growth: '', workHours: 6, theme: 'system', personalRhythm: true, familyRhythm: true, presenceRhythm: true },
-    days: {}, later: [], worship: cleanWorship({})
+    days: {}, later: [], books: [], worship: cleanWorship({})
   });
   const safeText = (val, max = 180) => String(val == null ? '' : val).slice(0, max);
   const escapeHtml = (val) => safeText(val, 1000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -665,13 +673,27 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       presenceRhythm: input.presenceRhythm !== false
     };
   }
+  function cleanReadingPlan(value) {
+    const p = value && typeof value === 'object' ? value : {};
+    const mode = ['mark','whole','book','custom'].includes(p.mode) ? p.mode : 'mark';
+    const title = safeText(p.title,80).trim() || (mode === 'mark' ? 'Mark (original plan)' : 'My reading plan');
+    const books = Array.isArray(p.books) ? [...new Set(p.books.slice(0,66).map(x=>safeText(x,40).trim()).filter(Boolean))] : [];
+    const candidateId = safeText(p.id,70);
+    return {
+      id: /^plan-[a-z0-9-]{4,64}$/i.test(candidateId) ? candidateId : 'mark',
+      title, mode, books,
+      startBook: safeText(p.startBook,40),
+      startChapter: Math.max(1,Math.min(150,Number.isInteger(Number(p.startChapter)) ? Number(p.startChapter) : 1)),
+      daysPerWeek: [1,2,3,4,5,6,7].includes(Number(p.daysPerWeek)) ? Number(p.daysPerWeek) : 6
+    };
+  }
   function cleanWorship(input = {}) {
     const raw = input && typeof input === 'object' ? input : {};
-    const validId = new RegExp('^mark-[0-9]{1,2}-[0-9]{1,2}-[0-9]{1,2}$');
+    const validId = /^(?:mark-\d{1,2}-\d{1,2}-\d{1,2}|chapter-\d{1,2}-\d{1,3})$/;
     const cleanStamps = (value) => {
       const result = {};
       if (!value || typeof value !== 'object') return result;
-      for (const [id, at] of Object.entries(value).slice(0,250)) {
+      for (const [id, at] of Object.entries(value).slice(0,1500)) {
         if (!validId.test(id)) continue;
         if (at) result[id] = safeText(at,40);
       }
@@ -679,10 +701,35 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     };
     const notes = {};
     const rawNotes = raw.notes && typeof raw.notes === 'object' ? raw.notes : {};
-    for (const [id, entry] of Object.entries(rawNotes).slice(0,250)) {
+    for (const [id, entry] of Object.entries(rawNotes).slice(0,1200)) {
       if (!validId.test(id)) continue;
       const value = typeof entry === 'string' ? entry : entry?.text;
       if (value) notes[id] = { text: safeText(value,8000), updatedAt: safeText(entry?.updatedAt,40) };
+    }
+    const original = {id:'mark',title:'Mark (original plan)',mode:'mark',books:['Mark'],startBook:'Mark',startChapter:1,daysPerWeek:6};
+    const plans = [original];
+    for (const item of Array.isArray(raw.plans) ? raw.plans.slice(0,12) : []) {
+      const plan = cleanReadingPlan(item);
+      if (plan.id !== 'mark' && !plans.some(p=>p.id === plan.id)) plans.push(plan);
+    }
+    const activePlanId = plans.some(p=>p.id === raw.activePlanId) ? raw.activePlanId : 'mark';
+    const planProgress = Object.create(null);
+    if (raw.planProgress && typeof raw.planProgress === 'object') {
+      for (const plan of plans) {
+        if (plan.id === 'mark') continue;
+        const entry = raw.planProgress[plan.id];
+        if (!entry || typeof entry !== 'object') continue;
+        const savedNotes = {};
+        for (const [key, note] of Object.entries(entry.notes || {}).slice(0,1200)) {
+          if (!validId.test(key)) continue;
+          const value = typeof note === 'string' ? note : note?.text;
+          if (value) savedNotes[key] = {text:safeText(value,8000),updatedAt:safeText(note?.updatedAt,40)};
+        }
+        planProgress[plan.id] = {
+          read:cleanStamps(entry.read),prepared:cleanStamps(entry.prepared),
+          taught:cleanStamps(entry.taught),notes:savedNotes
+        };
+      }
     }
     const opt = raw.options && typeof raw.options === 'object' ? raw.options : {};
     const clockPattern = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
@@ -691,7 +738,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       ? [...new Set(opt.workDays.map(Number).filter(n => Number.isInteger(n)&&n>=0&&n<=6))]
       : [1,2,3,4,5];
     return {
-      schema: 1,
+      schema: 2,
+      plans, activePlanId, planProgress,
       read: cleanStamps(raw.read),
       prepared: cleanStamps(raw.prepared),
       taught: cleanStamps(raw.taught),
@@ -699,7 +747,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       options: {
         privateEnabled: opt.privateEnabled !== false,
         familyEnabled: opt.familyEnabled !== false,
-        translation: ['BSB','ESV','LSB','NASB'].includes(opt.translation) ? opt.translation : 'ESV',
+        translation: ['ESV','LSB','NASB','NASB2020','CSB','NKJV','BSB','WEB'].includes(opt.translation) ? opt.translation : 'ESV',
         studyLead: [1,2,3,4,5,6,7,8,9,10,12].includes(Number(opt.studyLead)) ? Number(opt.studyLead) : 6,
         workStart: timeValue(opt.workStart),
         workEnd: timeValue(opt.workEnd),
@@ -707,6 +755,49 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         workProtection: opt.workProtection !== false
       }
     };
+  }
+  function cleanBooks(input) {
+    if(!Array.isArray(input))return [];
+    const text=(x,n)=>safeText(x,n).trim();
+    return input.slice(0,35).map(raw=>{
+      if(!raw||typeof raw!=="object")return null;
+      const title=text(raw.title,180);
+      if(!title)return null;
+      const id=/^book-[a-zA-Z0-9_-]{5,100}$/.test(raw.id||"")?raw.id:"book-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,9);
+      const type=["physical","epub","pdf"].includes(raw.type)?raw.type:"physical";
+      const sessions=(Array.isArray(raw.plan?.sessions)?raw.plan.sessions:[]).slice(0,250).map((entry,index)=>{
+        if(!entry||typeof entry!=="object")return null;
+        const label=text(entry.label,200);
+        if(!label)return null;
+        const cleanPage=(value)=>value===null||value===undefined||value===""?null:
+          Number.isInteger(Number(value))&&Number(value)>=1&&Number(value)<=100000?Number(value):null;
+        return {
+          id:/^[a-zA-Z0-9_-]{1,80}$/.test(entry.id||"")?entry.id:"session-"+(index+1),
+          order:index+1,label,
+          pageStart:cleanPage(entry.pageStart),pageEnd:cleanPage(entry.pageEnd),
+          chapterStart:text(entry.chapterStart,100),chapterEnd:text(entry.chapterEnd,100),
+          notes:text(entry.notes,500)
+        };
+      }).filter(Boolean);
+      const completed={};
+      const ids=new Set(sessions.map(x=>x.id));
+      for(const [key,when] of Object.entries(raw.completed||{}).slice(0,250))
+        if(ids.has(key)&&when)completed[key]=text(when,40);
+      const history=Array.isArray(raw.history)?raw.history.slice(-350).map(x=>({
+        id:text(x.id,85),label:text(x.label,200),at:text(x.at,40),kind:text(x.kind,25)
+      })): [];
+      return {
+        id,type,title,author:text(raw.author,150),edition:text(raw.edition,100),
+        totalPages:Number.isInteger(Number(raw.totalPages))&&Number(raw.totalPages)>0?
+          Math.min(100000,Number(raw.totalPages)):null,
+        toc:text(raw.toc,5000),daysPerWeek:[1,2,3,4,5,6,7].includes(Number(raw.daysPerWeek))?Number(raw.daysPerWeek):5,
+        plan:{title:text(raw.plan?.title,120),sessions},planVersion:Math.max(1,Math.min(10000,Number(raw.planVersion)||1)),
+        completed,history,
+        currentPage:Math.max(0,Math.min(100000,Number(raw.currentPage)||0)),
+        lastPosition:text(raw.lastPosition,500),note:text(raw.note,2000),updatedAt:text(raw.updatedAt,40),
+        mediaSize:Math.max(0,Math.min(100000000,Number(raw.mediaSize)||0))
+      };
+    }).filter(Boolean);
   }
   function cleanTask(x) {
     if (!x || typeof x !== 'object') return null;
@@ -726,6 +817,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     base.profileReady = parsed.profileReady === true;
     base.settings = cleanSettings(parsed.settings || {});
     base.later = Array.isArray(parsed.later) ? parsed.later.slice(0,500).map(cleanLater).filter(Boolean) : [];
+    base.books = cleanBooks(parsed.books);
     base.worship = cleanWorship(parsed.worship);
     const days = parsed.days && typeof parsed.days === 'object' ? parsed.days : {};
     for (const date of Object.keys(days).filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-400)) {
@@ -780,7 +872,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (meta) meta.content = value === 'dark' ? '#111e19' : '#f7f8f4';
   }
   function switchTab(name) {
-    activeTab = ['today','worship','later','settings'].includes(name) ? name : 'today';
+    activeTab = ['today','worship','books','later','settings'].includes(name) ? name : 'today';
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
       const on = b.dataset.tab === activeTab;
@@ -789,6 +881,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     });
     if (activeTab === 'settings') renderSettings();
     if (activeTab === 'later') renderLater();
+    if (activeTab === 'books') window.StewardBooks?.render?.();
     if (activeTab === 'today') renderToday();
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
@@ -1201,6 +1294,19 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     snapshot: () => JSON.parse(JSON.stringify(state)),
     dayKey: () => currentKey,
     workContext: () => window.StewardShift.context(state.worship.options),
+    updateBooks: (mutator) => {
+      if(typeof mutator!=="function")return false;
+      const draft=JSON.parse(JSON.stringify(state.books));
+      mutator(draft);
+      const next=cleanBooks(draft);
+      if(JSON.stringify(next)===JSON.stringify(state.books))return true;
+      const candidate=JSON.stringify({...state,books:next});
+      if(candidate.length>800000){toast("Reading library is approaching the cloud record limit. Export a backup and reduce notes.");return false;}
+      state.books=next;
+      const saved=save();
+      if(saved)window.dispatchEvent(new CustomEvent('steward:books-updated'));
+      return saved;
+    },
     updateWorship: (mutator) => {
       if (typeof mutator !== 'function') return false;
       const draft = JSON.parse(JSON.stringify(state.worship));
@@ -1259,8 +1365,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./firebase-config.js"></script>
   <script src="./cloud-sync.js" defer></script>
   <script src="./reading-data.js" defer></script>
+  <script src="./reading-plan.js" defer></script>
   <script src="./bible-reader.js" defer></script>
   <script src="./worship.js" defer></script>
+  <script src="./books.js" defer></script>
+  <script src="./local-reader.js" defer></script>
+  <script src="./books-files.js" defer></script>
   <script src="./install.js" defer></script>
 </body>
 </html>

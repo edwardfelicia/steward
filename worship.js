@@ -3,7 +3,32 @@
   "use strict";
 
   const bridge = window.StewardBridge;
-  const passages = window.STEWARD_PASSAGES || [];
+  let passages = window.STEWARD_PASSAGES || [];
+  const catalog = window.STEWARD_CANON || [];
+  function activePlan(w) {
+    return w.plans?.find(p=>p.id === w.activePlanId) || w.plans?.[0] ||
+      {id:'mark',title:'Mark (original plan)',mode:'mark'};
+  }
+  function refreshPassages(w) {
+    passages = window.StewardReadingPlan?.build(activePlan(w)) || window.STEWARD_PASSAGES || [];
+  }
+  function progressFor(w) {
+    const id = activePlan(w).id;
+    if (id === 'mark') return w;
+    return w.planProgress?.[id] || {read:{},prepared:{},taught:{},notes:{}};
+  }
+  function viewState(w) { return {...w,...progressFor(w)}; }
+  function modifyProgress(change) {
+    modify(w=>{
+      const id = activePlan(w).id;
+      if (id === 'mark') change(w);
+      else {
+        w.planProgress ||= {};
+        w.planProgress[id] ||= {read:{},prepared:{},taught:{},notes:{}};
+        change(w.planProgress[id]);
+      }
+    });
+  }
   const root = document.getElementById("worship-content");
   const header = document.getElementById("worship-subtitle");
   const privateTab = document.getElementById("worship-private-tab");
@@ -132,13 +157,22 @@
   }
 
   function passageList(w) {
-    const chosen = opened ? opened.id : "";
+    const p = position(w).privateNext || position(w).familyNext || passages[0];
+    const place = Math.max(0,passages.findIndex(x=>x.id===p?.id));
+    const around = passages.slice(Math.max(0,place-3),Math.min(passages.length,place+12));
     return `<details class="worship-detail" id="worship-library-details">
-      <summary>Browse the reading plan · ${passages.length} passages</summary>
-      <div class="worship-passage-list" role="list" aria-label="Gospel of Mark passages">
-      ${passages.map((p) => `<button type="button" role="listitem" data-worship-action="open-passage" data-id="${escapeText(p.id)}">
-        ${escapeText(p.ref)} ${w.taught[p.id] ? "✓ taught" : w.prepared[p.id] ? "✓ prepared" : w.read[p.id] ? "✓ read" : ""}${chosen === p.id ? " · Open" : ""}
-      </button>`).join("")}
+      <summary>Browse ${escapeText(activePlan(worship()).title)} · ${passages.length} readings</summary>
+      <div class="worship-actions">
+        <label for="worship-jump" class="worship-small-copy">Jump to any passage</label>
+        <select id="worship-jump" aria-label="Choose a passage">
+          ${passages.map(item=>`<option value="${escapeText(item.id)}" ${item.id===p?.id?'selected':''}>${escapeText(item.ref)}</option>`).join("")}
+        </select>
+        <button type="button" class="btn secondary" data-worship-action="jump-passage">Open selected</button>
+      </div>
+      <div class="worship-passage-list" role="list" aria-label="Nearby reading passages">
+        ${around.map(item=>`<button type="button" role="listitem" data-worship-action="open-passage" data-id="${escapeText(item.id)}">
+          ${escapeText(item.ref)} ${w.taught[item.id]?'✓ taught':w.prepared[item.id]?'✓ prepared':w.read[item.id]?'✓ read':''}
+        </button>`).join("")}
       </div>
     </details>`;
   }
@@ -153,6 +187,11 @@
     return `<div class="worship-progress" aria-label="Passage progress">
       <span>Reading ${pos.privateRead} of ${passages.length}</span>
       <span>·</span><span>${pos.privatePrepared} prepared for family</span>
+    </div>
+    <div class="worship-actions" style="margin:0 0 14px">
+      <button class="btn text" type="button" data-worship-action="go-plan-settings">
+        ${escapeText(activePlan(worship()).title)} · Change reading plan →
+      </button>
     </div>
     <section class="worship-card main" aria-labelledby="private-reading-heading">
       <div class="worship-card-header"><div>
@@ -192,6 +231,11 @@
       <span>${pos.familyTaught} passages taught</span><span>·</span>
       <span>${ahead} prepared ahead</span>
     </div>
+    <div class="worship-actions" style="margin:0 0 14px">
+      <button class="btn text" type="button" data-worship-action="go-plan-settings">
+        ${escapeText(activePlan(worship()).title)} · Change reading plan →
+      </button>
+    </div>
     <section class="worship-card main">
       <span class="worship-eyebrow">${opened ? "OPEN FAMILY PASSAGE" : "NEXT FAMILY SCRIPTURE"} · ${escapeText(w.options.translation || "ESV")}</span>
       <div class="worship-card-header"><div><h2>${escapeText(p.ref)}</h2>
@@ -230,10 +274,54 @@
     <div class="worship-card-placeholder">Your notes remain available when you choose to open them during the week.</div>`;
   }
 
+  function planSettings(w) {
+    const active=activePlan(w);
+    const original=active.id==="mark";
+    const draft=original?{mode:"whole",title:"",books:[],startBook:"Genesis",startChapter:1,daysPerWeek:6}:active;
+    const books=(selected)=>catalog.map(b=>`<option value="${escapeText(b.name)}" ${b.name===selected?"selected":""}>${escapeText(b.name)}</option>`).join("");
+    return `<div class="section-top"><div><h2>Bible reading plans</h2>
+      <p>Start anywhere. Private and family checkmarks stay separate, with no automatic skips.</p></div></div>
+      <form id="reading-plan-switch" class="worship-setting-form">
+        <label for="reading-active-plan">Current reading plan</label>
+        <select name="activePlan" id="reading-active-plan">
+          ${w.plans.map(p=>`<option value="${escapeText(p.id)}" ${p.id===active.id?"selected":""}>${escapeText(p.title)}</option>`).join("")}
+        </select>
+        <button class="btn secondary" type="submit">Open selected plan</button>
+      </form>
+      <details class="worship-detail">
+        <summary>${original?"Create reading plan":"Create or edit reading plan"}</summary>
+        <form id="reading-plan-form" class="worship-setting-form">
+          <label for="reading-title">Plan name</label>
+          <input id="reading-title" name="title" type="text" maxlength="80" value="${escapeText(draft.title||"")}" placeholder="My Bible reading">
+          <label for="reading-mode">Plan type</label>
+          <select id="reading-mode" name="mode">
+            ${[["whole","Whole Bible (66 books)"],["book","One book"],["custom","Custom book order"]].map(([id,label])=>`<option value="${id}" ${draft.mode===id?"selected":""}>${label}</option>`).join("")}
+          </select>
+          <label for="reading-single">Book for a one-book plan</label>
+          <select id="reading-single" name="singleBook">${books(draft.books?.[0]||"Mark")}</select>
+          <label for="reading-custom">Custom books in reading order (comma or line separated)</label>
+          <textarea id="reading-custom" name="customBooks" rows="3" placeholder="Genesis, Exodus, Psalms, Matthew">${escapeText(draft.mode==="custom"?draft.books.join(", "):"")}</textarea>
+          <label for="reading-start-book">Starting book for whole Bible or custom plans</label>
+          <select id="reading-start-book" name="startBook">${books(draft.startBook||"Genesis")}</select>
+          <label for="reading-start-chapter">Starting chapter</label>
+          <input id="reading-start-chapter" name="startChapter" type="number" min="1" max="150" value="${draft.startChapter||1}">
+          <label for="reading-days">Suggested reading days per week</label>
+          <select id="reading-days" name="daysPerWeek">
+            ${[1,2,3,4,5,6,7].map(n=>`<option value="${n}" ${draft.daysPerWeek===n?"selected":""}>${n} ${n===1?"day":"days"}</option>`).join("")}
+          </select>
+          <p class="worship-small-copy">New plans advance by chapter, not by date. Changing plans preserves the original Mark passage history. Every plan keeps its own private reading, family teaching and notes.</p>
+          <div class="worship-actions">
+            ${original?"":`<button class="btn secondary" type="submit" name="planAction" value="edit">Update current plan</button>`}
+            <button class="btn primary" type="submit" name="planAction" value="create">Save as new plan</button>
+          </div>
+        </form>
+      </details><div style="height:20px"></div>`;
+  }
+
   function renderWorshipSettings(w) {
     const o = w.options;
     const leads = [3,4,5,6,7,8,10,12];
-    worshipSettings.innerHTML = `<div class="section-top"><div>
+    worshipSettings.innerHTML = planSettings(w) + `<div class="section-top"><div>
       <h2>Worship preferences</h2>
       <p>Only show the modules you use. These settings belong to your account.</p>
       </div></div>
@@ -288,7 +376,9 @@
   }
 
   function renderTodaySummary() {
-    const w = worship();
+    const raw = worship();
+    refreshPassages(raw);
+    const w = viewState(raw);
     if (isLordsDay() || !current().profileReady) {
       summary.hidden = true;
       workBanner.hidden = true;
@@ -321,7 +411,9 @@
   }
 
   function render() {
-    const w=worship();
+    const raw = worship();
+    refreshPassages(raw);
+    const w=viewState(raw);
     privateTab.hidden = !w.options.privateEnabled;
     familyTab.hidden = !w.options.familyEnabled;
     if (view === "private" && !w.options.privateEnabled && w.options.familyEnabled) view="family";
@@ -361,12 +453,12 @@
     if (node && node.dataset.passage) saveNotes(node.dataset.passage,node.value);
   }
   function saveNotes(id,text) {
-    const currentText=worship().notes[id]?.text||"";
+    const currentText=progressFor(worship()).notes[id]?.text||"";
     const normalized=String(text||"").slice(0,8000);
     if (currentText===normalized) return;
     savingNotes=true;
     try {
-      modify((w)=>{
+      modifyProgress((w)=>{
         if(!normalized.trim()) delete w.notes[id];
         else w.notes[id]={text:normalized,updatedAt:new Date().toISOString()};
       });
@@ -384,7 +476,7 @@
     const button=event.target.closest("[data-worship-action]");
     if(!button) return;
     const a=button.dataset.worshipAction,id=button.dataset.id;
-    const p=getPassage(id),w=worship();
+    const p=getPassage(id),w=viewState(worship());
     if(a==="open-sunday-library"){sundayBrowse=true;opened=null;render();return;}
     if(a==="read-bible"&&p){
       flushNotes();
@@ -395,9 +487,20 @@
     if(a==="go-private") { goWorship("private");return; }
     if(a==="go-family") { goWorship("family");return; }
     if(a==="go-today") { document.querySelector('[data-tab="today"]')?.click();return; }
+    if(a==="go-plan-settings"){
+      flushNotes();
+      document.querySelector('[data-tab="settings"]')?.click();
+      setTimeout(()=>worshipSettings.scrollIntoView({block:"start",behavior:"smooth"}),10);
+      return;
+    }
     if(a==="go-settings"||a==="work-settings"){
       document.querySelector('[data-tab="settings"]')?.click();
       setTimeout(()=>workSettings.scrollIntoView({block:"center",behavior:"smooth"}),10);
+      return;
+    }
+    if(a==="jump-passage") {
+      const chosen=getPassage(byId("worship-jump")?.value);
+      if (chosen) {flushNotes();opened=chosen;render();root.scrollIntoView({block:"start"});}
       return;
     }
     if(a==="open-passage"&&p) {flushNotes();opened=p;render();root.scrollIntoView({block:"start"});return;}
@@ -420,27 +523,27 @@
       if(alreadyRead) return;
       if(!window.confirm(`Finished reading ${p.ref}? This will advance only your private reading queue.`))return;
       flushNotes();
-      modify((next)=>{next.read[id]=new Date().toISOString();});
+      modifyProgress((next)=>{next.read[id]=new Date().toISOString();});
       if(opened?.id===id)opened=null;
       render();showToast(p.ref+" marked as read.");return;
     }
     if(a==="undo-read"){
       if(!alreadyRead || !window.confirm(`Undo the reading checkmark for ${p.ref}?`))return;
       flushNotes();
-      modify((next)=>{delete next.read[id];delete next.prepared[id];});
+      modifyProgress((next)=>{delete next.read[id];delete next.prepared[id];});
       opened=p;render();showToast("Reading checkmark removed.");return;
     }
     if(a==="mark-prepared"){
       if(prepared || !alreadyRead)return;
       if(!window.confirm(`Mark ${p.ref} prepared for family teaching?`))return;
       flushNotes();
-      modify((next)=>{next.prepared[id]=new Date().toISOString();});
+      modifyProgress((next)=>{next.prepared[id]=new Date().toISOString();});
       render();showToast("Passage ready for family worship.");return;
     }
     if(a==="undo-prepared"){
       if(!prepared || !window.confirm(`Undo your preparation checkmark for ${p.ref}?`))return;
       flushNotes();
-      modify((next)=>{delete next.prepared[id];});
+      modifyProgress((next)=>{delete next.prepared[id];});
       render();return;
     }
     if(a==="mark-taught"){
@@ -451,16 +554,75 @@
         : `Did you teach ${p.ref} with your family?`;
       if(!window.confirm(message))return;
       flushNotes();
-      modify((next)=>{next.taught[id]=new Date().toISOString();});
+      modifyProgress((next)=>{next.taught[id]=new Date().toISOString();});
       if(opened?.id===id)opened=null;
       render();showToast("Family teaching recorded.");return;
     }
     if(a==="undo-taught"){
       if(!taught||!window.confirm(`Undo family teaching for ${p.ref}?`))return;
       flushNotes();
-      modify((next)=>{delete next.taught[id];});
+      modifyProgress((next)=>{delete next.taught[id];});
       opened=p;render();return;
     }
+  }
+
+  function switchReadingPlan(event) {
+    if(event.target.id!=="reading-plan-switch")return;
+    event.preventDefault();
+    const selected=String(new FormData(event.target).get("activePlan")||"mark");
+    const w=worship();
+    if(selected===w.activePlanId||!w.plans.some(p=>p.id===selected))return;
+    flushNotes();
+    modify(next=>{next.activePlanId=selected;});
+    opened=null;renderWorshipSettings(worship());render();
+    showToast("Reading plan changed. Your earlier progress remains saved.");
+  }
+  function saveReadingPlan(event) {
+    if(event.target.id!=="reading-plan-form")return;
+    event.preventDefault();
+    const form=new FormData(event.target);
+    const mode=String(form.get("mode")||"whole");
+    if(!["whole","book","custom"].includes(mode))return;
+    const bookNames=new Set(catalog.map(x=>x.name));
+    const one=String(form.get("singleBook")||"Mark");
+    const custom=String(form.get("customBooks")||"").split(/[,\n]+/).map(x=>x.trim()).filter(Boolean);
+    if(mode==="book"&&!bookNames.has(one)){showToast("Select a valid book.");return;}
+    if(mode==="custom"&&(!custom.length||custom.some(x=>!bookNames.has(x))||new Set(custom).size!==custom.length)){
+      showToast("Enter unique, exact canonical book names for a custom plan.");return;
+    }
+    const selected=mode==="whole"?catalog.map(b=>b.name):mode==="book"?[one]:custom;
+    const requested=String(form.get("startBook")||"");
+    const startBook=mode==="book"?one:(selected.includes(requested)?requested:selected[0]);
+    const maxChapter=catalog.find(b=>b.name===startBook)?.chapters||1;
+    const startChapter=Number(form.get("startChapter"));
+    if(!Number.isInteger(startChapter)||startChapter<1||startChapter>maxChapter){
+      showToast("Starting chapter for "+startBook+" must be 1 to "+maxChapter+".");return;
+    }
+    const title=String(form.get("title")||"").trim().slice(0,80)||
+      (mode==="whole"?"Whole Bible":mode==="book"?one:"Custom reading");
+    const daysPerWeek=Math.max(1,Math.min(7,Number(form.get("daysPerWeek"))||6));
+    const currentPlan=activePlan(worship());
+    const editing=event.submitter?.value==="edit"&&currentPlan.id!=="mark";
+    if(!editing&&worship().plans.length>=12){showToast("Maximum 12 saved plans.");return;}
+    const question=editing?
+      "Update the current plan? Existing checkmarks and notes will remain, including those for removed readings.":
+      "Create a separate plan? Your existing plan and progress will be preserved.";
+    if(!window.confirm(question))return;
+    flushNotes();
+    const id=editing?currentPlan.id:"plan-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+    const plan={id,title,mode,books:mode==="whole"?[]:selected,startBook,startChapter,daysPerWeek};
+    modify(next=>{
+      if(editing) {
+        const index=next.plans.findIndex(p=>p.id===id);
+        if(index>=0)next.plans[index]=plan;
+      } else {
+        next.plans.push(plan);
+        next.planProgress[id]={read:{},prepared:{},taught:{},notes:{}};
+      }
+      next.activePlanId=id;
+    });
+    opened=null;renderWorshipSettings(worship());render();
+    showToast(editing?"Reading plan updated.":"Reading plan saved.");
   }
 
   function saveWorshipSettings(event) {
@@ -505,6 +667,8 @@
   workSettings.addEventListener("submit",saveWorkSettings);
   workSettings.addEventListener("input",previewOvernightWork);
   worshipSettings.addEventListener("submit",saveWorshipSettings);
+  worshipSettings.addEventListener("submit",switchReadingPlan);
+  worshipSettings.addEventListener("submit",saveReadingPlan);
   privateTab.addEventListener("click",()=>setView("private"));
   familyTab.addEventListener("click",()=>setView("family"));
   window.addEventListener("steward:worship-updated",()=>{if(!savingNotes){render();renderWorkSettings(worship());renderWorshipSettings(worship());}else{renderTodaySummary();}});

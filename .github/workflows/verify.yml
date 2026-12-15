@@ -1,0 +1,42 @@
+name: Verify Steward feature changes
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and validate official WEB Updated source
+        run: python3 scripts/build_webu.py
+      - name: Validate code and data
+        run: |
+          node test/smoke.cjs
+          node test/shift.cjs
+          node test/bible.cjs
+          node test/reader.cjs
+          node tests/reading-plan.test.cjs
+          node test/books.cjs
+      - name: Verify optional WEB pack
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          m=json.loads(Path("assets/bibles/webu-manifest.json").read_text())
+          assert len(m["books"]) == 66
+          assert sum(b["chapters"] for b in m["books"]) == 1189
+          data={}
+          for f in set(b["file"] for b in m["books"]):
+              volume=json.loads(Path(f).read_text())
+              assert volume["id"]=="WEB"
+              for book in volume["books"]:
+                  data[book["name"]]=book
+          assert len(data)==66
+          assert "beginning" in data["Genesis"]["chapters"][0][0].lower()
+          assert len(data["Revelation"]["chapters"][21])>=20
+          print("WEB Updated: 66 books and 1,189 chapters verified.")
+          PY
