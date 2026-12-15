@@ -32,6 +32,7 @@ jobs:
           node test/bible.cjs
           node test/reader.cjs
           node tests/reading-plan.test.cjs
+          node test/books.cjs
       - name: Stage site
         run: |
           mkdir -p _site/assets/bibles
