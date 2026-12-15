@@ -19,7 +19,7 @@ const requiredIds=['screen-today','screen-worship','screen-later','screen-settin
 for(const id of requiredIds) assert(html.includes('id="'+id+'"'),id+' missing');
 const requiredScripts=['reading-data.js','shift-utils.js','bible-reader.js','bible-reader.css','worship.js','worship.css'];
 for(const path of requiredScripts) assert(html.includes(path),path+' not linked');
-assert(html.includes("activeTab = ['today','worship','later','settings']"),'Worship not navigable');
+assert(html.includes("activeTab = ['today','worship','books','later','settings']"),'Worship not navigable');
 assert(html.includes("base.worship = cleanWorship(parsed.worship)"),'Cloud data sanitizer must preserve worship');
 assert(html.includes("updateWorship: (mutator)"),'Worship sync bridge missing');
 assert(html.includes("if (sunday) {\n      // Sunday has one simple worship reminder"),'Sunday must remain corporate worship only');
