@@ -483,9 +483,16 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       modify(all=>{
         const b=all.find(x=>x.id===book.id);if(!b)return;
         const old=new Map(b.plan.sessions.map(x=>[x.id,x]));
+        // A title/ID alone does not prove that a new AI assignment covers the
+        // same text. Only carry completion forward for identical ranges.
+        const sameReading=(earlier,item)=>earlier&&earlier.label===item.label&&
+          earlier.unitStart===item.unitStart&&earlier.unitEnd===item.unitEnd&&
+          (earlier.outlineId||"")===(item.outlineId||"")&&
+          earlier.pageStart===item.pageStart&&earlier.pageEnd===item.pageEnd&&
+          earlier.epubStart===item.epubStart&&earlier.epubEnd===item.epubEnd;
         const kept={};
         for(const item of proposed.sessions){
-          if(b.completed[item.id]&&old.get(item.id)?.label===item.label)
+          if(b.completed[item.id]&&sameReading(old.get(item.id),item))
             kept[item.id]=b.completed[item.id];
         }
         for(const session of b.plan.sessions){
@@ -496,7 +503,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         b.history=b.history.slice(-350);
         const prior=b.sessionProgress||{},progress={};
         for(const item of proposed.sessions) {
-          if(old.get(item.id)?.label===item.label&&prior[item.id])progress[item.id]=prior[item.id];
+          if(sameReading(old.get(item.id),item)&&prior[item.id])progress[item.id]=prior[item.id];
         }
         b.plan={title:proposed.title,outlineId:proposed.outlineId||"",sessions:proposed.sessions};
         b.planVersion=(b.planVersion||1)+1;
