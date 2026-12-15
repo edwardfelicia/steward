@@ -425,7 +425,10 @@
       const yes=await savePersonalFile(code,file);
       if(yes){
         renderSettings();if(dialog.open)render();
-        bridge.notice?.(label(code)+" EPUB/PDF saved privately on this device.");
+        const storedFile=await getPersonalFile(code);
+        bridge.notice?.(storedFile?.navigation?.format==="crossway-esv-verses-v1"?
+          "ESV ready! Open your next Scripture passage in Worship; Steward will navigate there automatically offline.":
+          label(code)+" saved on this device. This EPUB/PDF uses the general reader.");
       }
       return;
     }
@@ -556,6 +559,7 @@
         <p id="bible-import-status">${PUBLIC.has(code)?
           code==="BSB"?"Bundled public-domain translation.":"Use Save WEB Updated offline above.":
           "Checking whether this device has an authorized personal copy…"}</p>
+        ${code==="ESV"?'<p class="bible-footnote">Import your authorized DRM-free Crossway ESV EPUB once, then use Worship → Read Bible. Steward will open the assigned chapter and verses automatically.</p>':""}
         ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import my licensed EPUB/PDF/JSON</button>
           <button type="button" class="btn secondary" id="bible-read-owned" hidden>Read imported EPUB/PDF</button>
           <button type="button" class="btn text" id="bible-remove-owned" hidden>Remove EPUB/PDF</button>
@@ -596,7 +600,13 @@
         if(open)open.hidden=!file;
         if(remove)remove.hidden=!file;
         const line=$("bible-import-status");
-        if(line&&file)line.textContent=`✓ ${file.kind.toUpperCase()} stored locally (${(file.size/1048576).toFixed(1)} MB). Opens in general book reader, not verse-mapped.`;
+        if(line&&file)line.textContent=
+          file.navigation?.format==="crossway-esv-verses-v1"?
+            "✓ ESV EPUB ready offline · 66 books · Automatically opens your Scripture reading.":
+            `✓ ${file.kind.toUpperCase()} stored locally (${(file.size/1048576).toFixed(1)} MB). This edition uses the general reader.`;
+        if(open&&file)open.textContent=
+          file.navigation?.format==="crossway-esv-verses-v1"?
+            "Open auto-navigating ESV Bible":"Read imported EPUB/PDF";
       });
       getImport(code).then(record=>{
       if(id!==offlineStatusTicket)return;
