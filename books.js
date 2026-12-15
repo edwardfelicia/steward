@@ -50,7 +50,7 @@ Return ordered, manageable reading SESSIONS. Steward calculates the actual days
 from the start date and weekdays I set in Books. Do not set rigid deadlines;
 unfinished sessions carry forward until I explicitly finish them.
 Only include supplied or verifiable chapter names and page ranges.
-Never invent page numbers, chapter titles, EPUB section indexes or copyrighted text.
+DO NOT invent page numbers, chapter titles, EPUB section indexes or copyrighted text.
 If a value is unknown use null (or empty string for a chapter label).
 Keep sessions meaningful and suited for opening ONLY that session in the reader.
 For PDFs, precise pageStart and pageEnd matter when known.
@@ -58,7 +58,7 @@ For EPUBs, numbered epubStart and epubEnd may ONLY be specified if I explicitly
 provide verified section indexes. Otherwise leave them null; I can map them
 inside Steward using the actual uploaded book.
 
-Reply with JSON in a fenced code block, without commentary inside the JSON:
+Return valid JSON in a fenced code block, without commentary inside the JSON:
 {
   "schemaVersion": 2,
   "bookTitle": "${book.title.replace(/"/g,"'")}",
