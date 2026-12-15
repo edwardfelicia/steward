@@ -596,6 +596,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <div><span class="worship-eyebrow">BIBLE READER</span><h2 id="bible-dialog-title">Scripture</h2></div>
       <div class="bible-dialog-actions">
          <button type="button" class="bible-theme-btn" data-bible-action="theme" aria-label="Switch Bible reader theme">☾ Night</button>
+         <button type="button" class="bible-theme-btn" id="bible-note-toggle" data-bible-action="notes" aria-controls="bible-note-pane" aria-expanded="false" hidden>Notes</button>
          <button type="button" class="bible-close-btn" data-bible-action="close" aria-label="Close Bible reader">×</button>
        </div>
     </div>
@@ -613,7 +614,17 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     </div>
     <p id="bible-reader-status" class="bible-reader-progress" role="status" aria-live="polite">Opening Scripture…</p>
     <p class="bible-reference-row" id="bible-reader-reference"></p>
-    <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
+    <div class="bible-reader-workspace" id="bible-reader-workspace">
+       <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
+       <aside id="bible-note-pane" class="bible-note-pane" hidden>
+         <div class="bible-note-pane-heading"><strong id="bible-note-reference">My observations</strong>
+           <button type="button" class="btn text" data-bible-action="notes">Hide notes</button></div>
+         <p class="bible-note-help">Select a verse to insert its reference into your notes.</p>
+         <textarea id="bible-note-text" maxlength="8000" aria-label="Scripture study notes"
+           placeholder="What do I observe in this passage?"></textarea>
+         <small id="bible-note-status" role="status">Saved with your passage</small>
+       </aside>
+     </div>
     <div class="bible-reader-footer">
       <div class="bible-paging">
         <button class="btn secondary" type="button" data-bible-action="prev" aria-label="Previous chapter">← Previous</button>
