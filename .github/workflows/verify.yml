@@ -29,6 +29,7 @@ jobs:
           node test/worship-workflow.cjs
           node test/private-worship-render.cjs
           node test/public-family-reading.cjs
+          node test/hymn-library.cjs
           node test/settings-scroll.cjs
       - name: Verify optional WEB pack
         run: |

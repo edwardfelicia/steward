@@ -9,7 +9,8 @@ const short=(v,n)=>String(v??"").trim().slice(0,n);
 function normalize(raw){
  if(!raw||typeof raw!=="object")throw Error("This shared worship link is invalid.");
  const h=raw.hymn||{},c=raw.catechism||{};
- const out={v:1,hymn:{title:short(h.title,140),author:short(h.author,100),tune:short(h.tune,100),
+ const out={v:1,hymn:{id:/^hymn-[a-z0-9-]{2,90}$/i.test(h.id||"")?short(h.id,90):"",
+     title:short(h.title,140),author:short(h.author,100),tune:short(h.tune,100),
      sourceUrl:short(h.sourceUrl,400)},
    word:short(raw.word,130),questions:(Array.isArray(raw.questions)?raw.questions:[])
      .slice(0,8).map(x=>short(x,220)).filter(Boolean),
@@ -50,11 +51,16 @@ function pieces(p){
  const label=name=>String(++step).padStart(2,"0")+" · "+name;
  if(p.hymn.title){
    const hymnLink=safeHymnUrl(p.hymn.sourceUrl,p.hymn.title);
+   // Built-in public-domain words load from the app's public static catalog.
+   // Older snapshots without a hymn ID resolve the verified title instead.
+   // Custom hymns without bundled words keep the existing external link.
+   const lyrics=window.StewardHymnLibrary?.render?.(p.hymn)||"";
    html+='<section><span class="public-family-step">'+label("HYMN")+'</span><h2>'+
      esc(p.hymn.title)+'</h2><p>'+
      esc([p.hymn.author,p.hymn.tune].filter(Boolean).join(" · "))+'</p>'+
+     lyrics+
      '<a class="btn secondary public-family-hymn-link" target="_blank" rel="noopener noreferrer" href="'+
-     esc(hymnLink)+'">'+(p.hymn.sourceUrl?"Open hymn / lyrics ↗":"Find hymn lyrics ↗")+'</a></section>';
+     esc(hymnLink)+'">'+(lyrics?"Hymn resources / tune ↗":p.hymn.sourceUrl?"Open hymn / lyrics ↗":"Find hymn lyrics ↗")+'</a></section>';
  }
  html+='<section><span class="public-family-step">'+label("THE WORD")+'</span><h2>'+
    esc(p.word)+'</h2><div class="public-family-scripture-slot" data-reference="'+

@@ -114,3 +114,15 @@
   .bible-note-pane{border-left:0;border-top:1px solid var(--line);padding:12px 15px}
   .bible-note-pane textarea{min-height:100px}
 }
+
+/* A one-time acquisition guide only when ESV is selected in Settings. */
+.bible-esv-guide{margin:12px 0 16px;padding:15px 17px;border:1px solid var(--line-strong);
+ border-radius:12px;background:var(--soft-2);color:var(--ink)}
+.bible-esv-guide summary{cursor:pointer;color:var(--accent-dark);font-size:14px;
+ font-weight:700;line-height:1.5}
+.bible-esv-guide ol{padding-left:22px;margin:13px 0;display:grid;gap:10px}
+.bible-esv-guide li{font-size:13px;line-height:1.7}
+.bible-esv-guide p{margin:10px 0 0;font-size:12px;line-height:1.65}
+.bible-esv-guide a{color:var(--accent-dark);font-weight:700;text-underline-offset:2px}
+.bible-esv-guide a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+@media(max-width:600px){.bible-esv-guide{padding:13px}.bible-esv-guide li{font-size:12px}}

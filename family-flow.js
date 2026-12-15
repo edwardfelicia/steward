@@ -20,6 +20,16 @@ function choices(p){
  const question=disciple().catechismItem?.(number)||null;
  return {hymns,currentHymn,number,question,prep,d};
 }
+function hymnMarkup(h,{compact=false}={}){
+ if(!h)return '<p class="ds-hint">Choose a hymn to begin.</p>';
+ const words=window.StewardHymnLibrary?.render?.({id:h.id,title:h.title},{compact})||"";
+ let link=h.sourceUrl||"";
+ if(!/^https:\/\/[^\s]+$/i.test(link))
+   link="https://hymnary.org/search?qu="+encodeURIComponent(h.title||"hymn");
+ const external='<a class="worship-link" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">'+
+   (words?"Hymn tune / source ↗":"Find hymn lyrics ↗")+'</a>';
+ return words+external;
+}
 function questions(p){return text(prepared(p).questions||"",1300).split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,8);}
 function overview(p){
  const options=choices(p);
@@ -55,6 +65,8 @@ function prepare(p){
    '<p class="ds-hint">Only approved questions and selections may appear in a public link. Your explanation and prayer notes stay private.</p>'+
    '<form id="family-flow-prep" class="ds-form">'+
    '<label>1 · Hymn<select name="hymnId">'+hymnOptions+'</select></label>'+
+   '<details class="family-prep-lyrics-panel" id="family-prep-lyrics" open><summary>Preview hymn lyrics</summary>'+
+   hymnMarkup(opt.currentHymn,{compact:true})+'</details>'+
    '<label>2 · Scripture<select name="passageId">'+bookOptions+'</select></label>'+
    '<label>3 · Optional brief explanation (leader only)<textarea name="explanation" rows="3" maxlength="2500"'+
      ' placeholder="My own short explanation; never included in the public share">'+
@@ -74,6 +86,7 @@ function stageContent(p){
  const opt=choices(p),q=questions(p),n=step;
  if(n===0)return '<h2>Sing together.</h2><p class="family-reading-title">'+esc(opt.currentHymn?.title||"Choose a hymn")+
    '</p><p>'+esc(opt.currentHymn?.author||"")+'</p>'+
+   '<div class="family-hymn-words">'+hymnMarkup(opt.currentHymn)+'</div>'+
    '<div class="worship-actions"><button class="btn secondary" type="button" data-family-flow="hymn-previous">← Hymn</button>'+
    '<button class="btn secondary" type="button" data-family-flow="hymn-next">Next hymn →</button>'+
    '<button class="btn secondary" type="button" data-family-flow="practice-hymn">'+
@@ -158,6 +171,7 @@ function publicShare(p){
    notify("The catechism is still loading. Open Family Worship again before sharing.");return;
  }
  const payload={hymn:opt.currentHymn?{
+     id:window.StewardHymnLibrary?.get?.(opt.currentHymn.id)?opt.currentHymn.id:"",
      title:opt.currentHymn.title,author:opt.currentHymn.author,tune:opt.currentHymn.tune,
      sourceUrl:opt.currentHymn.sourceUrl||""}:{},
    word:p.ref,questions:questions(p),catechism:opt.d.modules.catechism&&opt.question?
@@ -165,6 +179,15 @@ function publicShare(p){
  try{window.StewardPublicWorship?.preview(payload);}
  catch(error){notify("Could not prepare the public link: "+error.message);}
 }
+root.addEventListener("change",event=>{
+ const select=event.target.closest?.('#family-flow-prep select[name="hymnId"]');
+ if(!select)return;
+ const found=(disciple().hymnLibrary?.()||[]).find(x=>x.id===select.value);
+ const details=document.getElementById("family-prep-lyrics");
+ if(!details)return;
+ details.innerHTML='<summary>Preview hymn lyrics</summary>'+hymnMarkup(found,{compact:true});
+ details.open=true; // Update the preview only, preserving other unsaved preparation.
+});
 root.addEventListener("click",event=>{
  const button=event.target.closest("[data-family-flow]");if(!button)return;
  const action=button.dataset.familyFlow,p=passageForDisplay();
