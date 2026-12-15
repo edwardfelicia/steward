@@ -363,6 +363,8 @@
   }
   function renderWorkSettings(w) {
     const host = workSettings;
+    const settingsVisible = document.getElementById("screen-settings")?.hidden === false;
+    const scrollPosition = settingsVisible ? window.scrollY : null;
     const o = w.options;
     const days=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6],["Sun",0]];
     host.innerHTML = `<div class="section-top"><div>
@@ -382,6 +384,7 @@
       </form>
       <p class="worship-small-copy">For overnight shifts, Today keeps the starting day’s plan until your shift ends, even after midnight. This does not silence phone notifications.</p><p class="worship-small-copy">You can configure a certification or career skill in Personalize.</p>`;
     previewOvernightWork();
+    if (scrollPosition !== null) window.scrollTo({ top: scrollPosition, behavior: "instant" });
   }
 
   function renderTodaySummary() {
