@@ -68,6 +68,33 @@ async function main(){
  win.StewardBridge.updateWorship(w=>{w.options.translation='BSB'});
  await flush();
  assert.match(nodes['bible-text'].innerHTML,/beginning of the gospel/i);
+ // Simulate a user-owned, already indexed Crossway EPUB stored only on this device.
+ win.StewardBookFiles={
+   async get(id){
+     return id==='personal-bible-ESV'?{
+       id,kind:'epub',size:1000,blob:{},navigation:{
+         format:'crossway-esv-verses-v1',books:66
+       },navigationCheckedAt:'2026-12-15T00:00:00Z'
+     }:null;
+   },
+   async put(){}
+ };
+ win.StewardLocalReader={
+   async readBibleChapter(_file,bookNumber,chapter){
+     assert.equal(bookNumber,41);
+     assert.equal(chapter,1);
+     return ['Local verse one','Local verse two','Local verse three'];
+   }
+ };
+ win.StewardBridge.updateWorship(w=>{w.options.translation='ESV'});
+ win.StewardBible.open('Mark 1:2-3');
+ await flush();
+ assert.match(nodes['bible-text'].innerHTML,/Local verse two/);
+ assert.match(nodes['bible-text'].innerHTML,/Local verse three/);
+ assert.doesNotMatch(nodes['bible-text'].innerHTML,/Local verse one/);
+ assert.match(nodes['bible-reader-status'].textContent,/automatically/);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='BSB'});
+ await flush();
  const evt=nodes['bible-dialog'].listeners.change;
  nodes['bible-reader-book'].value='Genesis';
  evt({type:'change',target:nodes['bible-reader-book']});
