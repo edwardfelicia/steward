@@ -1,0 +1,77 @@
+/* Steward v1.1: worship and protected work focus. Reuses the original palette. */
+.worship-head { margin: 16px 0 18px; }
+.worship-head h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(31px,4.6vw,43px); font-weight: 500; line-height: 1.18; letter-spacing: -.6px; margin: 8px 0 5px; }
+.worship-head p { color: var(--muted); font-size: 13px; margin: 0; }
+.worship-switch { display: inline-flex; gap: 5px; padding: 5px; background: var(--paper); border: 1px solid var(--line); border-radius: 13px; margin-bottom: 18px; }
+.worship-switch button { appearance: none; border: 0; border-radius: 9px; padding: 10px 22px; font-size: 13px; font-weight: 750; background: transparent; color: var(--muted); min-height: 42px; }
+.worship-switch button[aria-selected="true"] { background: var(--soft); color: var(--accent-dark); }
+.worship-content { max-width: 890px; }
+.worship-card { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 23px 26px; margin-bottom: 15px; }
+.worship-card.main { border-color: var(--line-strong); }
+.worship-eyebrow { display: block; text-transform: uppercase; letter-spacing: 1.15px; font-size: 10px; font-weight: 800; color: var(--accent); margin-bottom: 9px; }
+.worship-card h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 500; font-size: clamp(23px,3.3vw,31px); letter-spacing: -.3px; margin: 0 0 8px; line-height: 1.24; }
+.worship-card h3 { font-size: 16px; margin: 0 0 5px; }
+.worship-card p { color: var(--muted); font-size: 12px; margin: 4px 0 12px; }
+.worship-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.worship-card-header > div { min-width: 0; }
+.worship-card .worship-card-sub { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.worship-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 14px; }
+.worship-actions .btn { min-height: 43px; }
+.worship-link { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 11px; min-height: 42px; padding: 9px 14px; text-decoration: none; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 750; }
+.worship-link:hover { background: var(--soft); }
+.worship-status { display: inline-flex; align-items: center; border-radius: 100px; padding: 5px 10px; font-size: 11px; font-weight: 700; background: var(--soft); color: var(--accent-dark); white-space: nowrap; }
+.worship-status.muted { background: var(--soft-2); color: var(--muted); }
+.worship-checklist-note { font-size: 11px; color: var(--muted); margin: 10px 0 0; }
+.worship-note-editor { margin-top: 18px; padding-top: 17px; border-top: 1px solid var(--line); }
+.worship-note-editor label { display: block; font-weight: 750; margin-bottom: 8px; }
+.worship-note-editor textarea { min-height: 165px; max-height: 340px; font-size: 14px; line-height: 1.7; }
+.worship-note-editor .field-hint { margin: 8px 0 0; }
+.worship-detail { padding: 17px 0 0; border-top: 1px solid var(--line); }
+.worship-detail summary { list-style: revert; cursor: pointer; font-weight: 700; font-size: 12px; color: var(--accent); }
+.worship-passage-list { margin: 14px 0 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; max-height: 350px; overflow-y: auto; }
+.worship-passage-list button { border: 1px solid var(--line); background: var(--paper); border-radius: 9px; padding: 9px 10px; text-align: left; font-size: 12px; color: var(--ink); }
+.worship-passage-list button:hover, .worship-passage-list button:focus-visible { background: var(--soft); border-color: var(--accent); }
+.worship-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; font-size: 11px; color: var(--muted); margin: 6px 0 16px; }
+.worship-progress span { display: inline-flex; align-items: center; gap: 4px; }
+.worship-private-note { background: var(--soft-2); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; padding: 12px 14px; color: var(--ink); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 290px; overflow: auto; }
+.worship-lead-notice { background: var(--soft-2); color: var(--muted); font-size: 12px; border-radius: 11px; padding: 10px 13px; margin: 12px 0; }
+.worship-card-placeholder { border: 1px dashed var(--line-strong); padding: 19px 22px; border-radius: 16px; color: var(--muted); font-size: 13px; margin-bottom: 15px; background: var(--paper); }
+.worship-card-placeholder strong { color: var(--ink); display: block; margin-bottom: 5px; }
+.work-window-card { display: flex; align-items: center; gap: 14px; padding: 13px 16px; background: var(--soft-2); border: 1px solid var(--line); border-radius: 13px; margin-bottom: 18px; }
+.work-window-card[data-onshift="true"] { border-color: var(--accent); background: var(--soft); }
+.work-window-card > span { font-size: 24px; color: var(--accent); }
+.work-window-card strong { font-size: 13px; display: block; }
+.work-window-card p { font-size: 11px; color: var(--muted); margin: 2px 0 0; }
+.work-window-card .text-action { margin-left: auto; white-space: nowrap; font-size: 12px; }
+.worship-today-link { padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); margin: 12px 0; }
+.worship-today-link h2 { font-size: 21px; font-family: Georgia,serif; font-weight: 500; margin: 3px 0 5px; }
+.worship-today-link p { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+.worship-today-link .btn { margin-right: 6px; margin-bottom: 4px; }
+.worship-setting-form .work-time-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.worship-setting-form label { margin: 10px 0 5px; }
+.worship-setting-form input[type="time"] { display: block; width: 100%; padding: 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); color: var(--ink); min-height: 42px; }
+.worship-setting-form .weekday-picker { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 12px; }
+.worship-setting-form .weekday-picker label { border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 9px; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; margin: 0; cursor: pointer; }
+.worship-setting-form .weekday-picker input { accent-color: var(--accent); width: 15px; height: 15px; }
+.worship-setting-form .small-toggle { display: flex; align-items: center; gap: 9px; margin: 12px 0; font-size: 12px; }
+.worship-setting-form .small-toggle input { accent-color: var(--accent); height: 18px; width: 18px; }
+.worship-today-compact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 13px; }
+.worship-today-compact > div { flex: 1; min-width: 160px; }
+.worship-today-compact h2 { margin-bottom: 3px; }
+.worship-today-compact .worship-actions { margin: 0; }
+.worship-small-copy { font-size: 11px; color: var(--muted); margin-top: 12px; }
+@media (max-width: 720px) {
+  .worship-card { padding: 21px 18px; }
+  .worship-switch { width: 100%; display: flex; }
+  .worship-switch button { flex: 1; }
+  .worship-passage-list { grid-template-columns: 1fr 1fr; }
+  .work-window-card { flex-wrap: wrap; }
+  .work-window-card .text-action { margin-left: auto; }
+}
+@media (max-width: 440px) {
+  .worship-actions .btn, .worship-actions .worship-link { flex: 1; min-width: 130px; }
+  .worship-card-header { gap: 8px; }
+  .worship-passage-list { grid-template-columns: 1fr; }
+  .work-window-card .text-action { margin-left: 0; }
+  .worship-today-compact .worship-actions { width: 100%; }
+}
