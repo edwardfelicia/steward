@@ -28,7 +28,7 @@ const bridge={
  notice(x){calls.push(x);}
 };
 const shared=[];
-const win={StewardBridge:bridge,StewardWorship:{refresh(){},completeFamilyPassage(){return true}},
+const win={StewardBridge:bridge,StewardDiscipleship:{},StewardWorship:{refresh(){},completeFamilyPassage(){return true}},
  StewardPublicWorship:{preview:data=>shared.push(data)},
  location:{hash:"",origin:"https://edwardfelicia.github.io",pathname:"/steward/"},
  addEventListener(type,fn){events[type]=fn;}
