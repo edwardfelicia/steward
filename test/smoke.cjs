@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const html=fs.readFileSync('index.html','utf8');
 const css=fs.readFileSync('worship.css','utf8');
-const appScripts=['cloud-sync.js','reading-data.js','worship.js','install.js','sw.js'];
+const appScripts=['cloud-sync.js','reading-data.js','shift-utils.js','worship.js','install.js','sw.js'];
 for(const path of appScripts){
  const source=fs.readFileSync(path,'utf8');
  new Function(source);
@@ -17,7 +17,7 @@ const requiredIds=['screen-today','screen-worship','screen-later','screen-settin
 'worship-private-tab','worship-family-tab','worship-content','worship-today-summary',
 'work-window-banner','work-protection-panel','cloud-sign-in','sync-indicator'];
 for(const id of requiredIds) assert(html.includes('id="'+id+'"'),id+' missing');
-const requiredScripts=['reading-data.js','worship.js','worship.css'];
+const requiredScripts=['reading-data.js','shift-utils.js','worship.js','worship.css'];
 for(const path of requiredScripts) assert(html.includes(path),path+' not linked');
 assert(html.includes("activeTab = ['today','worship','later','settings']"),'Worship not navigable');
 assert(html.includes("base.worship = cleanWorship(parsed.worship)"),'Cloud data sanitizer must preserve worship');
@@ -25,6 +25,9 @@ assert(html.includes("updateWorship: (mutator)"),'Worship sync bridge missing');
 assert(html.includes("if (sunday) {\n      // Sunday has one simple worship reminder"),'Sunday must remain corporate worship only');
 assert(html.includes("if (!d && sunday) { startPlan(); return; }"),'Sunday should not require energy check-in');
 assert(html.includes("work: { label: 'Work', rank: 1 }"),'Paid work needs protected priority');
+assert(html.includes("currentKey = nowDayKey();"),'Planning day initialized from shift context');
+assert(html.includes("window.StewardShift.context(state.worship.options)"),'Night shift date calculation missing');
+assert(html.includes("new Date(currentKey + 'T12:00:00').getDay()"),'Sunday needs planning-date context');
 assert(css.includes('.worship-card')&&css.includes('@media (max-width: 720px)'), 'Mobile worship CSS');
 const marker=fs.readFileSync('reading-data.js','utf8');
 const planCount=(marker.match(/"id": "mark-/g)||[]).length;
