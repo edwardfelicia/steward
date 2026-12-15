@@ -18,29 +18,51 @@ const starters=[
 ];
 const statuses={introduced:"Introduced",learning:"Learning",comfortable:"Comfortable",review:"Review later"};
 const hymns=()=>starters.concat(snap().hymns.custom);
+const currentHymn=()=>hymns().find(x=>x.id===snap().hymns.currentId)||hymns()[0];
+const practice=id=>snap().hymns.practice?.[id]||{days:[],total:0};
+const day=()=>bridge.dayKey();
+function chooseHymn(id){
+ if(!hymns().some(x=>x.id===id))return false;
+ return bridge.updateDiscipleship(d=>{
+   const month=day().slice(0,7);
+   if(d.hymns.currentId&&d.hymns.currentId!==id&&d.hymns.month&&d.hymns.month!==month)
+     d.hymns.history.push({month:d.hymns.month,id:d.hymns.currentId});
+   d.hymns.currentId=id;d.hymns.month=month;
+   d.hymns.states[id] ||= {status:"introduced",updatedAt:stamp()};
+ });
+}
 function hymn(){
  const d=snap();if(!d.modules.hymn)return "";
- const current=hymns().find(x=>x.id===d.hymns.currentId);
+ const current=currentHymn();
+ const selected=d.hymns.currentId===current.id;
+ const count=practice(current.id);
+ const practiced=count.days.includes(day());
  const status=d.hymns.states[current?.id]?.status||"introduced";
  const month=new Date().toLocaleDateString("en-PH",{month:"long",year:"numeric"});
  const link=current?.sourceUrl||"https://hymnary.org/search?qu="+encodeURIComponent(current?.title||"hymn");
  return `<section class="worship-card ds-hymns" aria-label="Family hymn">
    <span class="worship-eyebrow">FAMILY WORSHIP · HYMN</span>
-   <h2>Sing and learn together.</h2><p>One hymn at a time. Repeat it until you're ready to choose another.</p>
-   ${current?`<div class="ds-callout"><span class="ds-status">OUR HYMN · ${esc(d.hymns.month||"Selected without a month")}</span>
+   <h2>${selected?"Current hymn":"Choose a hymn"}</h2>
+   ${current?`<div class="ds-callout"><span class="ds-status">${selected?"LAST CHOSEN · SAVED":"SUGGESTED HYMN"}</span>
        <strong>${esc(current.title)}</strong>
        <p>${esc(current.author)} · Tune: ${esc(current.tune||"Not recorded")}</p>
-       <a class="worship-link" target="_blank" rel="noopener noreferrer" href="${esc(link)}">Find lawful lyrics / audio ↗</a>
-       <p class="ds-hint">Links are for reference. Steward does not copy copyrighted hymn arrangements or lyrics.</p></div>
-       <div class="ds-choice">${Object.entries(statuses).map(([key,label])=>`<button type="button"
-         class="btn secondary" aria-pressed="${status===key}" data-hymn="status" data-value="${key}">${esc(label)}</button>`).join("")}</div>`:
+       <p class="ds-hint">Practiced on <strong>${count.total||0}</strong> ${count.total===1?"day":"days"}</p>
+       <a class="worship-link" target="_blank" rel="noopener noreferrer" href="${esc(link)}">Open hymn resources ↗</a></div>
+       <div class="ds-actions">
+         <button type="button" class="btn secondary" data-hymn="previous">← Previous</button>
+         <button type="button" class="btn secondary" data-hymn="next">Next hymn →</button>
+         <button type="button" class="btn primary" data-hymn="practice">${practiced?"Undo today's practice ✓":"Practiced today ✓"}</button>
+       </div>
+       <p class="ds-hint">Changing hymns remembers your choice. Only recording practice counts a day.</p>
+       <details class="ds-detail" id="ds-hymn-progress"><summary>Learning progress</summary><div class="ds-choice">${Object.entries(statuses).map(([key,label])=>`<button type="button"
+         class="btn secondary" aria-pressed="${status===key}" data-hymn="status" data-value="${key}">${esc(label)}</button>`).join("")}</div></details>`:
        '<p class="ds-empty">Choose a hymn below. Nothing will advance automatically.</p>'}
-   <details class="ds-detail" id="ds-hymn-choose"><summary>Choose this month's hymn</summary>
+   <details class="ds-detail" id="ds-hymn-choose"><summary>Choose another hymn</summary>
      <form id="ds-hymn-select" class="ds-form">
        <label>Hymn<select name="id" required>
          <option value="">Select one hymn</option>${hymns().map(x=>`<option value="${esc(x.id)}"
             ${x.id===current?.id?"selected":""}>${esc(x.title)}</option>`).join("")}</select></label>
-       <p class="ds-hint">Setting a hymn intentionally replaces the current selection; the earlier month is kept in history.</p>
+       <p class="ds-hint">Your last selection stays saved until you change it.</p>
        <button type="submit" class="btn primary">Use this hymn</button>
      </form>
    </details>
@@ -49,7 +71,7 @@ function hymn(){
        <label>Title<input required name="title" maxlength="120" placeholder="Hymn title"></label>
        <div class="ds-pair"><label>Author<input name="author" maxlength="100"></label>
          <label>Tune<input name="tune" maxlength="100"></label></div>
-       <label>Licensed source link (optional)<input name="sourceUrl" maxlength="400" type="url" placeholder="https://"></label>
+       <label>Source link (optional)<input name="sourceUrl" maxlength="400" type="url" placeholder="https://"></label>
        <label>Copyright / rights note (optional)<input name="rights" maxlength="100"></label>
        <button class="btn secondary" type="submit">Add to my hymns</button>
      </form></details>
