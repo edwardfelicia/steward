@@ -46,8 +46,22 @@
   const personalFileKey=code=>"personal-bible-"+code;
   async function getPersonalFile(code) {
     if(PUBLIC.has(code))return null;
-    try{return await window.StewardBookFiles?.get?.(personalFileKey(code))||null;}
-    catch{return null;}
+    try{
+      const record=await window.StewardBookFiles?.get?.(personalFileKey(code))||null;
+      // Users who imported ESV before this release must not have to upload it
+      // again. Upgrade the private device record automatically on first use.
+      if(code==="ESV"&&record?.kind==="epub"&&!record.navigationCheckedAt&&
+         window.StewardLocalReader?.inspectBibleEpub&&window.StewardBookFiles?.put){
+        let navigation=null;
+        try{navigation=await window.StewardLocalReader.inspectBibleEpub(record.blob);}
+        catch{}
+        const updated={...record,navigation,
+          navigationCheckedAt:new Date().toISOString()};
+        await window.StewardBookFiles.put(updated);
+        return updated;
+      }
+      return record;
+    }catch{return null;}
   }
   async function savePersonalFile(code,file) {
     if(!window.StewardBookFiles?.put)throw new Error("Local file storage has not loaded.");
@@ -72,7 +86,9 @@
       }
     }
     await window.StewardBookFiles.put({id:personalFileKey(code),kind,name,size:file.size,
-      blob:file,navigation,storedAt:new Date().toISOString(),position:"0"});
+      blob:file,navigation,
+      navigationCheckedAt:code==="ESV"&&kind==="epub"?new Date().toISOString():null,
+      storedAt:new Date().toISOString(),position:"0"});
     return true;
   }
   async function readPersonalFile(code) {
