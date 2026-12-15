@@ -6,7 +6,9 @@ if(!bridge?.updateDiscipleship||!root)return;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const stamp=()=>new Date().toISOString(),snap=()=>bridge.snapshot().discipleship;
 const notice=s=>bridge.notice?.(s);
-const starters=[
+const starters=window.StewardHymnLibrary?.all?.().map(item=>({
+  id:item.id,title:item.title,author:item.author,tune:item.tune,sourceUrl:item.sourceUrl
+}))||[
  {id:"hymn-holy-holy-holy",title:"Holy, Holy, Holy! Lord God Almighty!",author:"Reginald Heber",tune:"NICAEA"},
  {id:"hymn-come-thou-fount",title:"Come, Thou Fount of Every Blessing",author:"Robert Robinson",tune:"NETTLETON"},
  {id:"hymn-amazing-grace",title:"Amazing Grace",author:"John Newton",tune:"NEW BRITAIN"},
@@ -59,6 +61,8 @@ function hymn(){
  const status=d.hymns.states[current?.id]?.status||"introduced";
  const month=new Date().toLocaleDateString("en-PH",{month:"long",year:"numeric"});
  const link=current?.sourceUrl||"https://hymnary.org/search?qu="+encodeURIComponent(current?.title||"hymn");
+ const knownLyrics=window.StewardHymnLibrary?.render?.({id:current?.id,title:current?.title})||"";
+ const stanzaCount=window.StewardHymnLibrary?.get?.(current?.id)?.stanzas?.length||0;
  return `<section class="worship-card ds-hymns" aria-label="Family hymn">
    <span class="worship-eyebrow">FAMILY WORSHIP · HYMN</span>
    <h2>${selected?"Current hymn":"Choose a hymn"}</h2>
@@ -66,7 +70,10 @@ function hymn(){
        <strong>${esc(current.title)}</strong>
        <p>${esc(current.author)} · Tune: ${esc(current.tune||"Not recorded")}</p>
        <p class="ds-hint">Practiced on <strong>${count.total||0}</strong> ${count.total===1?"day":"days"}</p>
-       <a class="worship-link" target="_blank" rel="noopener noreferrer" href="${esc(link)}">Open hymn resources ↗</a></div>
+       <a class="worship-link" target="_blank" rel="noopener noreferrer" href="${esc(link)}">Hymn resources / tune ↗</a></div>
+        ${knownLyrics?`<details class="ds-detail" id="ds-hymn-words" open>
+          <summary>Lyrics · ${stanzaCount} stanzas</summary>
+          ${knownLyrics}</details>`:""}
        <div class="ds-actions">
          <button type="button" class="btn secondary" data-hymn="previous">← Previous</button>
          <button type="button" class="btn secondary" data-hymn="next">Next hymn →</button>
