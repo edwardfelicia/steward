@@ -264,10 +264,54 @@
     <div class="worship-card-placeholder">Your notes remain available when you choose to open them during the week.</div>`;
   }
 
+  function planSettings(w) {
+    const active=activePlan(w);
+    const original=active.id==="mark";
+    const draft=original?{mode:"whole",title:"",books:[],startBook:"Genesis",startChapter:1,daysPerWeek:6}:active;
+    const books=(selected)=>catalog.map(b=>`<option value="${escapeText(b.name)}" ${b.name===selected?"selected":""}>${escapeText(b.name)}</option>`).join("");
+    return `<div class="section-top"><div><h2>Bible reading plans</h2>
+      <p>Start anywhere. Private and family checkmarks stay separate, with no automatic skips.</p></div></div>
+      <form id="reading-plan-switch" class="worship-setting-form">
+        <label for="reading-active-plan">Current reading plan</label>
+        <select name="activePlan" id="reading-active-plan">
+          ${w.plans.map(p=>`<option value="${escapeText(p.id)}" ${p.id===active.id?"selected":""}>${escapeText(p.title)}</option>`).join("")}
+        </select>
+        <button class="btn secondary" type="submit">Open selected plan</button>
+      </form>
+      <details class="worship-detail">
+        <summary>${original?"Create reading plan":"Create or edit reading plan"}</summary>
+        <form id="reading-plan-form" class="worship-setting-form">
+          <label for="reading-title">Plan name</label>
+          <input id="reading-title" name="title" type="text" maxlength="80" value="${escapeText(draft.title||"")}" placeholder="My Bible reading">
+          <label for="reading-mode">Plan type</label>
+          <select id="reading-mode" name="mode">
+            ${[["whole","Whole Bible (66 books)"],["book","One book"],["custom","Custom book order"]].map(([id,label])=>`<option value="${id}" ${draft.mode===id?"selected":""}>${label}</option>`).join("")}
+          </select>
+          <label for="reading-single">Book for a one-book plan</label>
+          <select id="reading-single" name="singleBook">${books(draft.books?.[0]||"Mark")}</select>
+          <label for="reading-custom">Custom books in reading order (comma or line separated)</label>
+          <textarea id="reading-custom" name="customBooks" rows="3" placeholder="Genesis, Exodus, Psalms, Matthew">${escapeText(draft.mode==="custom"?draft.books.join(", "):"")}</textarea>
+          <label for="reading-start-book">Starting book for whole Bible or custom plans</label>
+          <select id="reading-start-book" name="startBook">${books(draft.startBook||"Genesis")}</select>
+          <label for="reading-start-chapter">Starting chapter</label>
+          <input id="reading-start-chapter" name="startChapter" type="number" min="1" max="150" value="${draft.startChapter||1}">
+          <label for="reading-days">Suggested reading days per week</label>
+          <select id="reading-days" name="daysPerWeek">
+            ${[1,2,3,4,5,6,7].map(n=>`<option value="${n}" ${draft.daysPerWeek===n?"selected":""}>${n} ${n===1?"day":"days"}</option>`).join("")}
+          </select>
+          <p class="worship-small-copy">New plans advance by chapter, not by date. Changing plans preserves the original Mark passage history. Every plan keeps its own private reading, family teaching and notes.</p>
+          <div class="worship-actions">
+            ${original?"":`<button class="btn secondary" type="submit" name="planAction" value="edit">Update current plan</button>`}
+            <button class="btn primary" type="submit" name="planAction" value="create">Save as new plan</button>
+          </div>
+        </form>
+      </details><div style="height:20px"></div>`;
+  }
+
   function renderWorshipSettings(w) {
     const o = w.options;
     const leads = [3,4,5,6,7,8,10,12];
-    worshipSettings.innerHTML = `<div class="section-top"><div>
+    worshipSettings.innerHTML = planSettings(w) + `<div class="section-top"><div>
       <h2>Worship preferences</h2>
       <p>Only show the modules you use. These settings belong to your account.</p>
       </div></div>
@@ -506,6 +550,65 @@
     }
   }
 
+  function switchReadingPlan(event) {
+    if(event.target.id!=="reading-plan-switch")return;
+    event.preventDefault();
+    const selected=String(new FormData(event.target).get("activePlan")||"mark");
+    const w=worship();
+    if(selected===w.activePlanId||!w.plans.some(p=>p.id===selected))return;
+    flushNotes();
+    modify(next=>{next.activePlanId=selected;});
+    opened=null;renderWorshipSettings(worship());render();
+    showToast("Reading plan changed. Your earlier progress remains saved.");
+  }
+  function saveReadingPlan(event) {
+    if(event.target.id!=="reading-plan-form")return;
+    event.preventDefault();
+    const form=new FormData(event.target);
+    const mode=String(form.get("mode")||"whole");
+    if(!["whole","book","custom"].includes(mode))return;
+    const bookNames=new Set(catalog.map(x=>x.name));
+    const one=String(form.get("singleBook")||"Mark");
+    const custom=String(form.get("customBooks")||"").split(/[,\n]+/).map(x=>x.trim()).filter(Boolean);
+    if(mode==="book"&&!bookNames.has(one)){showToast("Select a valid book.");return;}
+    if(mode==="custom"&&(!custom.length||custom.some(x=>!bookNames.has(x))||new Set(custom).size!==custom.length)){
+      showToast("Enter unique, exact canonical book names for a custom plan.");return;
+    }
+    const selected=mode==="whole"?catalog.map(b=>b.name):mode==="book"?[one]:custom;
+    const requested=String(form.get("startBook")||"");
+    const startBook=mode==="book"?one:(selected.includes(requested)?requested:selected[0]);
+    const maxChapter=catalog.find(b=>b.name===startBook)?.chapters||1;
+    const startChapter=Number(form.get("startChapter"));
+    if(!Number.isInteger(startChapter)||startChapter<1||startChapter>maxChapter){
+      showToast("Starting chapter for "+startBook+" must be 1 to "+maxChapter+".");return;
+    }
+    const title=String(form.get("title")||"").trim().slice(0,80)||
+      (mode==="whole"?"Whole Bible":mode==="book"?one:"Custom reading");
+    const daysPerWeek=Math.max(1,Math.min(7,Number(form.get("daysPerWeek"))||6));
+    const currentPlan=activePlan(worship());
+    const editing=event.submitter?.value==="edit"&&currentPlan.id!=="mark";
+    if(!editing&&worship().plans.length>=12){showToast("Maximum 12 saved plans.");return;}
+    const question=editing?
+      "Update the current plan? Existing checkmarks and notes will remain, including those for removed readings.":
+      "Create a separate plan? Your existing plan and progress will be preserved.";
+    if(!window.confirm(question))return;
+    flushNotes();
+    const id=editing?currentPlan.id:"plan-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+    const plan={id,title,mode,books:mode==="whole"?[]:selected,startBook,startChapter,daysPerWeek};
+    modify(next=>{
+      if(editing) {
+        const index=next.plans.findIndex(p=>p.id===id);
+        if(index>=0)next.plans[index]=plan;
+      } else {
+        next.plans.push(plan);
+        next.planProgress[id]={read:{},prepared:{},taught:{},notes:{}};
+      }
+      next.activePlanId=id;
+    });
+    opened=null;renderWorshipSettings(worship());render();
+    showToast(editing?"Reading plan updated.":"Reading plan saved.");
+  }
+
   function saveWorshipSettings(event) {
     if (event.target.id !== "worship-module-form") return;
     event.preventDefault();
@@ -548,6 +651,8 @@
   workSettings.addEventListener("submit",saveWorkSettings);
   workSettings.addEventListener("input",previewOvernightWork);
   worshipSettings.addEventListener("submit",saveWorshipSettings);
+  worshipSettings.addEventListener("submit",switchReadingPlan);
+  worshipSettings.addEventListener("submit",saveReadingPlan);
   privateTab.addEventListener("click",()=>setView("private"));
   familyTab.addEventListener("click",()=>setView("family"));
   window.addEventListener("steward:worship-updated",()=>{if(!savingNotes){render();renderWorkSettings(worship());renderWorshipSettings(worship());}else{renderTodaySummary();}});
