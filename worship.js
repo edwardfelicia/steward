@@ -15,6 +15,7 @@
       !root || !privateTab || !familyTab || !summary || !workBanner || !workSettings || !passages.length) return;
 
   let view = "private";
+  let sundayBrowse = false;
   let opened = null; // The passage deliberately opened for study or review.
   let noteFocus = null;
   let lastNoteSaved = "";
@@ -237,7 +238,8 @@
       <span class="worship-eyebrow">THE LORD'S DAY</span>
       <h2>Worship and rest.</h2>
       <p>Only corporate worship is scheduled today. Your private and family Scripture queues stay where you left them.</p>
-      <button class="btn secondary" type="button" data-worship-action="go-today">Today's checklist →</button>
+      <div class="worship-actions"><button class="btn secondary" type="button" data-worship-action="go-today">Today's checklist →</button>
+      <button class="btn text" type="button" data-worship-action="open-sunday-library">Open saved readings (optional) →</button></div>
     </section>
     <div class="worship-card-placeholder">Your notes remain available when you choose to open them during the week.</div>`;
   }
@@ -304,7 +306,7 @@
     privateTab.setAttribute("aria-selected",String(view==="private"));
     familyTab.setAttribute("aria-selected",String(view==="family"));
     if (header) header.textContent = "Continue where you left off. Your place and notes stay saved.";
-    if (isLordsDay()) {
+    if (isLordsDay() && !sundayBrowse) {
       root.innerHTML=renderSunday();
     } else if (!w.options.privateEnabled && !w.options.familyEnabled) {
       root.innerHTML=`<section class="worship-card"><h2>Worship modules are off.</h2><p>Enable Private or Family Worship under Settings when you're ready.</p>
@@ -360,6 +362,7 @@
     if(!button) return;
     const a=button.dataset.worshipAction,id=button.dataset.id;
     const p=getPassage(id),w=worship();
+    if(a==="open-sunday-library"){sundayBrowse=true;opened=null;render();return;}
     if(a==="go-private") { goWorship("private");return; }
     if(a==="go-family") { goWorship("family");return; }
     if(a==="go-today") { document.querySelector('[data-tab="today"]')?.click();return; }
@@ -461,7 +464,15 @@
   privateTab.addEventListener("click",()=>setView("private"));
   familyTab.addEventListener("click",()=>setView("family"));
   window.addEventListener("steward:worship-updated",()=>{if(!savingNotes){render();renderWorkSettings(worship());}else{renderTodaySummary();}});
-  window.addEventListener("steward:data-updated",()=>{flushNotes();opened=null;render();renderWorkSettings(worship());});
+  window.addEventListener("steward:data-updated",()=>{
+    // Cloud readback is authoritative: don't overwrite incoming records with an
+    // outdated on-screen textarea that survived from before the remote update.
+    clearTimeout(noteDebounce);
+    noteDebounce=null;
+    opened=null;
+    render();
+    renderWorkSettings(worship());
+  });
   window.addEventListener("pagehide",flushNotes);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)flushNotes();});
   window.setInterval(renderTodaySummary,60000);
