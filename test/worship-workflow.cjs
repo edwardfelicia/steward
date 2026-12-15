@@ -75,7 +75,7 @@ async function run(){
    closest(sel){return sel==="[data-family-flow]"?{dataset:{familyFlow:a}}:null;}
  }});};
  click("prepare");
- assert.match(family.render({passage:p,passages:[p]}),/Leader/);
+ assert.match(family.render({passage:p,passages:[p]}),/Prepare family worship/);
  const hymnId=api.hymnLibrary()[1].id;
  const preparation={passageId:p.id,hymnId,catechism:"3",questions:"What does Mark say?\nWho is Jesus?",
    explanation:"PRIVATE LEADER EXHORTATION",prayerCue:"PRIVATE PRAYER NAME"};
