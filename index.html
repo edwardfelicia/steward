@@ -780,6 +780,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           pageStart:cleanPage(entry.pageStart),pageEnd:cleanPage(entry.pageEnd),
           chapterStart:text(entry.chapterStart,100),chapterEnd:text(entry.chapterEnd,100),
           epubStart:cleanPage(entry.epubStart),epubEnd:cleanPage(entry.epubEnd),
+          unitStart:cleanPage(entry.unitStart),unitEnd:cleanPage(entry.unitEnd),
+          outlineId:/^outline-v1-[0-9a-f]{8}$/.test(entry.outlineId||"")?entry.outlineId:"",
           dueDate:window.StewardBookSchedule?.validKey(entry.dueDate)?entry.dueDate:"",
           notes:text(entry.notes,500)
         };
@@ -797,6 +799,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           percent:Number.isFinite(pct)?Math.min(99,Math.max(0,Math.round(pct))):0,
           page:Number.isInteger(Number(value.page))&&Number(value.page)>=1&&Number(value.page)<=100000?Number(value.page):null,
           epubIndex:Number.isInteger(Number(value.epubIndex))&&Number(value.epubIndex)>=1&&Number(value.epubIndex)<=1500?Number(value.epubIndex):null,
+          unitIndex:Number.isInteger(Number(value.unitIndex))&&Number(value.unitIndex)>=1&&Number(value.unitIndex)<=700?Number(value.unitIndex):null,
           scrollFraction:Number.isFinite(fraction)?Math.max(0,Math.min(1,fraction)):0,
           updatedAt:text(value.updatedAt,40)
         };
@@ -812,9 +815,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         startDate:window.StewardBookSchedule?.validKey(raw.startDate)?raw.startDate:"",
         readingDays:Array.isArray(raw.readingDays)?
           [...new Set(raw.readingDays.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=6))].slice(0,7):[],
-        plan:{title:text(raw.plan?.title,120),sessions},planVersion:Math.max(1,Math.min(10000,Number(raw.planVersion)||1)),
+        plan:{title:text(raw.plan?.title,120),
+          outlineId:/^outline-v1-[0-9a-f]{8}$/.test(raw.plan?.outlineId||"")?raw.plan.outlineId:"",
+          sessions},planVersion:Math.max(1,Math.min(10000,Number(raw.planVersion)||1)),
         completed,history,sessionProgress,
         currentPage:Math.max(0,Math.min(100000,Number(raw.currentPage)||0)),
+        epubOutlineId:/^outline-v1-[0-9a-f]{8}$/.test(raw.epubOutlineId||"")?raw.epubOutlineId:"",
         lastPosition:text(raw.lastPosition,500),note:text(raw.note,2000),updatedAt:text(raw.updatedAt,40),
         mediaSize:Math.max(0,Math.min(100000000,Number(raw.mediaSize)||0))
       };
@@ -1443,6 +1449,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./bible-reader.js" defer></script>
   <script src="./worship.js" defer></script>
   <script src="./books.js" defer></script>
+  <script src="./epub-outline.js" defer></script>
   <script src="./local-reader.js" defer></script>
   <script src="./books-files.js" defer></script>
   <script src="./install.js" defer></script>

@@ -34,6 +34,19 @@
   const remove=id=>transact("readwrite",store=>store.delete(id));
   const put=item=>transact("readwrite",store=>store.put(item));
   const notice=message=>bridge.notice?.(message);
+  async function analyzeEpub(file){
+    if(!window.StewardLocalReader?.inspectEpub)
+      throw Error("The EPUB analyzer has not loaded. Refresh Steward while online.");
+    return window.StewardLocalReader.inspectEpub(file);
+  }
+  async function getOutline(id){
+    const record=await get(id);
+    if(!record||record.kind!=="epub")return null;
+    if(record.outline?.id&&record.outline?.units?.length)return record.outline;
+    const outline=await analyzeEpub(record.blob);
+    await put({...record,outline});
+    return outline;
+  }
   function renderControls(book){
     return `<section class="books-detail-toggle">
       <h3>${book.type==="physical"?"Optional digital copy":"Your offline book file"}</h3>
@@ -51,7 +64,7 @@
         Browser storage may be cleared, so keep your original file backed up.</p>
     </section>`;
   }
-  async function saveFile(input,bookId){
+  async function saveFile(input,bookId,knownOutline=null){
     if(!input||!bookId)return;
     const name=String(input.name||"");
     const kind=/\.epub$/i.test(name)?"epub":/\.pdf$/i.test(name)?"pdf":null;
@@ -64,18 +77,24 @@
       throw Error("This file does not have a valid EPUB ZIP signature.");
     const original=bridge.snapshot().books.find(book=>book.id===bookId);
     if(!original)throw Error("Book was removed before import.");
-    await put({id:bookId,kind,name,size:input.size,blob:input,storedAt:new Date().toISOString()});
+    const outline=kind==="epub"?(knownOutline||await analyzeEpub(input)):null;
+    await put({id:bookId,kind,name,size:input.size,blob:input,outline,
+      storedAt:new Date().toISOString()});
     const saved=bridge.updateBooks(all=>{
       const entry=all.find(b=>b.id===bookId);
       if(!entry)return;
       entry.type=kind;
       entry.mediaSize=input.size;
+      entry.epubOutlineId=outline?.id||"";
       entry.lastPosition="";
       entry.updatedAt=new Date().toISOString();
     });
     if(!saved)notice("File saved locally, but synced metadata did not save. Export a backup.");
     window.StewardBooks?.render?.();
-    notice("Book file saved locally. Open Read local book.");
+    if(outline){
+      notice("EPUB analyzed: "+outline.units.length+" reading units. Your AI plan prompt is ready.");
+      await window.StewardBooks?.showEpubPrompt?.(bookId);
+    }else notice("PDF file saved locally. Your existing reading plan is available.");
   }
   async function readBook(id,sessionId=null){
     const book=bridge.snapshot().books.find(b=>b.id===id);
@@ -96,8 +115,17 @@
     }
     if(!window.StewardLocalReader?.openFile)throw Error("Local book reader is not available.");
     const original=book.sessionProgress?.[session.id]||{};
+    if(session.unitStart&&session.unitEnd){
+      const outline=record.outline||await getOutline(id);
+      if(!outline||outline.id!==book.plan.outlineId||
+        (session.outlineId&&session.outlineId!==outline.id)){
+        notice("This reading plan was built for a different EPUB edition. Upload the matching file or regenerate the AI plan.");
+        return;
+      }
+    }
+    const outline=record.kind==="epub"?(record.outline||await getOutline(id)):null;
     await window.StewardLocalReader.openFile(record.blob,{
-      title:book.title,fileName:record.name,kind:record.kind,
+      title:book.title,fileName:record.name,kind:record.kind,outline,
       session,progress:original,
       onProgress:details=>window.StewardBooks?.saveSessionProgress?.(id,session.id,details),
       onComplete:()=>window.StewardBooks?.completeSession?.(id,session.id),
@@ -114,11 +142,24 @@
     setTimeout(()=>URL.revokeObjectURL(url),15000);
   }
   root.addEventListener("change",async event=>{
-    if(event.target.id!=="books-digital-upload")return;
-    const input=event.target;
-    const file=input.files?.[0],id=input.dataset.id;input.value="";
+    if(!["books-digital-upload","books-quick-epub-upload"].includes(event.target.id))return;
+    const input=event.target,file=input.files?.[0],id=input.dataset.id;input.value="";
     if(!file)return;
-    try{await saveFile(file,id);}catch(e){notice("Book import failed: "+e.message);}
+    try{
+      if(event.target.id==="books-quick-epub-upload"){
+        if(!/\.epub$/i.test(file.name))throw Error("Choose an EPUB file.");
+        if(file.size<=0||file.size>40_000_000)throw Error("EPUB must be under 40 MB.");
+        notice("Inspecting EPUB chapters to prepare your AI reading-plan prompt…");
+        const outline=await analyzeEpub(file);
+        const newId=window.StewardBooks?.createFromEpub?.(outline);
+        if(!newId)throw Error("Unable to add another book to the library.");
+        try{await saveFile(file,newId,outline);}
+        catch(error){
+          window.StewardBooks?.cancelNewEpub?.(newId);
+          throw error;
+        }
+      }else await saveFile(file,id);
+    }catch(e){notice("Book import failed: "+e.message);}
   });
   root.addEventListener("click",async event=>{
     const button=event.target.closest("[data-file-action]");
@@ -138,6 +179,7 @@
       }
     }catch(e){notice("Book reader: "+e.message);}
   });
-  window.StewardBookFiles=Object.freeze({get,remove,put,renderControls,readBook});
+  window.StewardBookFiles=Object.freeze({get,remove,put,renderControls,readBook,
+    getOutline,saveFile});
   window.StewardBooks?.render?.();
 })();

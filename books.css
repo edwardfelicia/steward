@@ -176,3 +176,25 @@
 .books-mapping-inputs input{min-width:0;width:100%;border:1px solid var(--line-strong);
   border-radius:8px;padding:8px;background:var(--paper);color:var(--ink)}
 @media(max-width:600px){.books-mapping-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* One-time EPUB setup: upload the book, paste in Claude, then read. */
+.books-quick-epub{display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:14px;margin:6px 0 18px;padding:17px 19px;
+  border:1px solid var(--line-strong);border-radius:14px;background:var(--soft-2)}
+.books-quick-epub strong{display:block;color:var(--ink);font-size:14px;line-height:1.45}
+.books-quick-epub p{margin:5px 0 0;font-size:12px;line-height:1.6;color:var(--muted)}
+.books-quick-epub .btn{white-space:nowrap;min-height:44px}
+.books-prompt-ready{padding:13px 14px;margin:12px 0;border-radius:12px;
+  border:1px solid var(--line-strong);background:var(--soft-2)}
+.books-prompt-ready .books-hint{margin:4px 0 10px}
+#books-generated-prompt{width:100%;display:block;min-height:130px;max-height:210px;
+  resize:vertical;padding:10px 12px;margin-bottom:10px;
+  border:1px solid var(--line-strong);border-radius:10px;background:var(--paper);
+  color:var(--ink);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+  line-height:1.55;font-size:12px}
+.books-preview strong{font-weight:700}
+@media(max-width:650px){
+  .books-quick-epub{padding:15px}
+  .books-quick-epub .btn{width:100%;text-align:center}
+  .books-prompt-ready{padding:12px}
+}

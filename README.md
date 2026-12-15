@@ -2,6 +2,18 @@
 
 Steward is a calm, local-first personal planning and Scripture-preparation app. It protects ordinary paid work and professional development, while helping a father systematically study Scripture and teach his family from passages he has already prepared. Steward preserves the existing Today, Later, reflection, Google sign-in and cross-device sync workflows.
 
+## Automatic EPUB-to-Claude reading plans (one-time setup)
+
+**Updated workflow:** In **Books**, choose **Upload EPUB**. Steward creates the book, reads the EPUB structure locally, extracts the chapter headings and approximate word counts, and groups the actual EPUB contents into stable, numbered reading units. It shows a fully prepared **Copy for Claude** prompt using those verified units. Nothing is automatically sent to Claude, and the prompt does not contain the book's full copyrighted text. Copy it into Claude, copy the JSON response, paste it **once** under the book's AI reading plan, select Preview, and explicitly Confirm. You do **not** need to invent print page numbers, identify EPUB spine files, or map each session by hand.
+
+The Claude prompt requests `schemaVersion: 3`, the exact `outlineId`, and ordered inclusive `unitStart`/`unitEnd` ranges. Steward rejects invalid, overlapping, out-of-order or out-of-edition assignments. It warns about uncovered reading units and never auto-marks any session complete. Once confirmed, the app schedules weekdays, shows only the due/current reading on **Today**, and opens only the exact selected portion when reading. It preserves a percent and scroll/reading-unit bookmark for next-day continuation.
+
+For previously imported EPUBs, use the existing book's **Prepare and copy prompt for Claude** button: Steward analyzes the saved local file when necessary and needs no re-upload if that file still exists on the device. The book file bytes and analyzed unit outline stay in device-local IndexedDB. Only the chosen session IDs/ranges and user reading progress sync; the exact same EPUB edition must be available on each device for the automated reader to reopen the correct segments.
+
+Existing physical-book plans, PDF page plans and older manually mapped EPUB plans still work; their data is not deleted. Some highly unusual EPUBs (DRM, malformed chapters, no extractable text, or over 700 independent reading units) cannot be automatically planned and will display an explanation. EPUB content isn't copied to Claude; Claude's decisions are based on the extracted headings, verified unit ordering and approximate word counts rather than automatically reading the full book text. If you choose to upload the actual book to Claude separately, that is your own action and may be subject to publisher terms.
+
+Regression checks: `node test/epub-auto-plan.cjs`, plus existing `test/books.cjs`, `test/scheduled-reading.cjs`, `test/reader-focus.cjs`. Real-device EPUB compatibility still requires testing. Git commits are separate and reversible.
+
 ## Focused book reading on Today
 
 The Books tab now configures a book **once** with a start date, selected reading weekdays, and either manual sessions or an AI-generated reading plan. A session is assigned the next selected weekday. The **Today** screen shows only the earliest scheduled, unfinished session for each book (including carryover from earlier days). Completing a reading removes it from Today until another session is due. Sunday stays free of scheduled book targets to preserve the corporate-worship-only Today experience; optional reading remains available in Books.

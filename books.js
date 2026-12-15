@@ -6,6 +6,7 @@
   if(!root||!bridge?.updateBooks)return;
   let selectedId=null;
   let preview=null;
+  let preparedPrompt=null;
   const schedule=window.StewardBookSchedule;
   const currentDay=()=>bridge.dayKey?.()||new Date().toISOString().slice(0,10);
   const weekdays=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]];
@@ -32,50 +33,98 @@
     const okay=document.execCommand("copy");area.remove();
     return okay;
   }
-  function aiPrompt(book){
+  function aiPrompt(book,outline=null){
     const days=(schedule?.daysOf(book)||[1,2,3,4,5]).map(day=>
       ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]).join(", ");
-    return `Build a practical, chapter-aware reading plan for my book for use inside Steward.
+    if(book.type==="epub"&&outline?.units?.length){
+      const outlineRows=outline.units.map(u=>
+        u.index+" | "+u.words+" words | EPUB section "+u.spineIndex+" | "+u.label).join("\n");
+      return `Please design a complete, realistic reading plan using ONLY the uploaded EPUB's
+structural outline below. I will paste your JSON once into Steward. Steward will
+automatically assign reading days and open ONLY those exact book units; it handles
+the page-free EPUB mapping, so do not ask me to set page numbers or section ranges.
 
-Book title: ${book.title}
-Author: ${book.author||"Not supplied"}
-Edition: ${book.edition||"Not supplied"}
-Total printed pages: ${book.totalPages||"Unknown"}
-Starting date: ${book.startDate||currentDay()}
-My reading days: ${days}
-Table of contents / supplied page references:
-${book.toc||"Not supplied"}
+Book: ${book.title}
+Author: ${book.author||outline.author||"Not supplied"}
+EPUB source outline ID: ${outline.id}
+Approximately ${outline.wordCount} readable words in ${outline.units.length} numbered units.
+My planned start date: ${book.startDate||currentDay()}
+My weekly reading days: ${days}
 
-Return ordered, manageable reading SESSIONS. Steward calculates the actual days
-from the start date and weekdays I set in Books. Do not set rigid deadlines;
-unfinished sessions carry forward until I explicitly finish them.
-Only include supplied or verifiable chapter names and page ranges.
-DO NOT invent page numbers, chapter titles, EPUB section indexes or copyrighted text.
-If a value is unknown use null (or empty string for a chapter label).
-Keep sessions meaningful and suited for opening ONLY that session in the reader.
-For PDFs, precise pageStart and pageEnd matter when known.
-For EPUBs, numbered epubStart and epubEnd may ONLY be specified if I explicitly
-provide verified section indexes. Otherwise leave them null; I can map them
-inside Steward using the actual uploaded book.
+The outline was produced from the EPUB on my device. It contains CHAPTER HEADINGS,
+unit numbers and approximate word counts only, NOT copyrighted book passages.
+Each number is a REAL, verified reading unit; units may be part of a long chapter.
+Choose thoughtful, manageable daily assignments (usually ~800–2500 words, but
+adjust for meaning and chapter boundaries). Combine consecutive units into sessions
+as you think best. Cover the substantive book in its original order, including
+useful introductions, while omitting only clearly non-reading matter such as
+a cover, table of contents, or copyright page. Avoid many tiny assignments.
+Do not invent book content, chapter titles, pages, unit numbers, or excerpts.
+Do not use printed pages; EPUB does not have reliable print pagination.
+Do NOT invent extra details. I do not want to manually map anything afterward.
 
-Return valid JSON in a fenced code block, without commentary inside the JSON:
+VERIFIED EPUB OUTLINE:
+Index | Approximate words | EPUB section | Heading
+${outlineRows}
+
+IMPORTANT STRICT JSON REQUIREMENTS:
+- Return valid JSON in ONE fenced code block labelled json and no explanation inside it.
+- Exactly copy the outline ID: "${outline.id}".
+- Create ordered sessions, each having unitStart and unitEnd as inclusive
+  INTEGER unit indices from the list above. No overlaps or reversed ranges.
+- Keep assigned unit ranges in ascending order. Cover as many substantive units
+  as appropriate; if you skip introductory/legal units, mention why in notes.
+- At most 250 sessions. Give each a unique id like "session-1" and a clear,
+  short human-readable label. Do not include chapter text.
+- Never guess EPUB section or print page numbers: Steward uses unit indices.
+
+Use this exact structure, adapting values and number of sessions:
 {
-  "schemaVersion": 2,
-  "bookTitle": "${book.title.replace(/"/g,"'")}",
-  "planTitle": "My reading plan",
+  "schemaVersion": 3,
+  "outlineId": "${outline.id}",
+  "bookTitle": ${JSON.stringify(book.title)},
+  "planTitle": "My EPUB reading plan",
   "sessions": [
     {
-      "id": "session-1", "order": 1, "label": "Read first assigned section",
-      "chapterStart": "", "chapterEnd": "",
-      "pageStart": null, "pageEnd": null,
-      "epubStart": null, "epubEnd": null, "notes": ""
+      "id": "session-1", "order": 1,
+      "label": "First reading",
+      "unitStart": 1, "unitEnd": ${Math.min(2,outline.units.length)},
+      "notes": ""
     }
   ]
 }
-The goal is one scheduled session at a time, readable on my phone, with a
-progress bar that lets me stop and continue another day. Don't invent content.`;
+Steward will validate the outline ID and unit ranges, preview the schedule,
+and automatically open only the assigned text when I read from Today. I will
+mark each reading complete myself; unfinished readings carry forward.`;
+    }
+    return `Create a structured reading plan for my ${book.type==="pdf"?"PDF":"physical"} book.
+
+Title: ${book.title}
+Author: ${book.author||"Not supplied"}
+Edition: ${book.edition||"Not supplied"}
+Total pages: ${book.totalPages||"Unknown"}
+Starting date: ${book.startDate||currentDay()}
+My reading days: ${days}
+Table of contents or supplied chapter names:
+${book.toc||"Not supplied"}
+
+Prepare ordered, realistic sessions with verified chapter names and page ranges.
+DO NOT invent page ranges, chapter titles or copyrighted content. If page
+ranges are unknown, use null. In Steward, unfinished sessions remain scheduled
+until I mark them finished; it calculates weekdays automatically.
+Return valid JSON in a fenced code block using this structure:
+{
+  "schemaVersion": 2, "bookTitle": ${JSON.stringify(book.title)},
+  "planTitle": "My reading plan",
+  "sessions": [
+    {"id":"session-1","order":1,"label":"First reading",
+     "chapterStart":"","chapterEnd":"","pageStart":null,"pageEnd":null,
+     "epubStart":null,"epubEnd":null,"notes":""}
+  ]
+}
+Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   }
-  function parseImport(raw,book){
+  function parseImport(raw,book,outline=null){
     let payload;
     const text=String(raw||"").trim();
     if(!text||text.length>200000)throw new Error("AI result must be plain text under 200 KB.");
@@ -99,6 +148,18 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     }
     if(!Array.isArray(payload.sessions)||!payload.sessions.length||payload.sessions.length>250)
       throw new Error("The plan needs between 1 and 250 ordered reading sessions.");
+    let unitMappings=null;
+    let unitCoverage=null;
+    if(book.type==="epub"){
+      if(!outline?.units?.length)
+        throw new Error("Upload the EPUB on this device and copy its generated prompt first. No manual section mapping is needed.");
+      if(payload.outlineId!==outline.id)
+        throw new Error("This AI result is for a different EPUB outline. Copy the latest generated prompt and ask Claude again.");
+      const checked=window.StewardEpubOutline?.validateSegments(payload.sessions,outline);
+      if(!checked)throw new Error("The EPUB planner validation module is missing.");
+      unitMappings=checked.normalized;
+      unitCoverage=checked;
+    }
     const warnings=[],sessions=[],used=new Set();
     for(let i=0;i<payload.sessions.length;i++){
       const entry=payload.sessions[i];
@@ -119,17 +180,26 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
         throw new Error("Session "+(i+1)+": EPUB end section is before the start.");
       const dueDate=schedule?.validKey(entry.dueDate)?entry.dueDate:"";
       if(entry.dueDate&&!dueDate)warnings.push("Session "+(i+1)+": invalid due date omitted.");
-      sessions.push({id,order:i+1,label,pageStart,pageEnd,
-        epubStart,epubEnd,dueDate,
+      sessions.push({id,order:i+1,label,
+        pageStart:unitMappings?null:pageStart,pageEnd:unitMappings?null:pageEnd,
+        epubStart:unitMappings?null:epubStart,epubEnd:unitMappings?null:epubEnd,
+        unitStart:unitMappings?.[i]?.unitStart||null,
+        unitEnd:unitMappings?.[i]?.unitEnd||null,
+        outlineId:unitMappings?outline.id:"",
+        dueDate,
         chapterStart:String(entry.chapterStart||"").slice(0,100),
         chapterEnd:String(entry.chapterEnd||"").slice(0,100),
         notes:String(entry.notes||"").slice(0,500)});
     }
     if(payload.bookTitle && String(payload.bookTitle).trim().toLowerCase()!==book.title.toLowerCase())
       warnings.push("AI result names a different book. Confirm before applying.");
-    if(!sessions.some(x=>x.pageStart||x.pageEnd))
+    if(unitCoverage?.omitted)
+      warnings.push(unitCoverage.omitted+" EPUB reading units were not assigned. Review whether Claude intentionally skipped front matter.");
+    if(!unitMappings&&!sessions.some(x=>x.pageStart||x.pageEnd))
       warnings.push("No page ranges supplied. You'll track by reading session instead.");
-    return {bookId:book.id,title:String(payload.planTitle||"Imported reading plan").trim().slice(0,120),sessions,warnings};
+    return {bookId:book.id,title:String(payload.planTitle||"Imported reading plan").trim().slice(0,120),
+      outlineId:unitMappings?outline.id:"",unitCount:outline?.units?.length||0,
+      sessions,warnings};
   }
   function nextSession(book){
     return schedule?.nextSession(book,currentDay())?.session ||
@@ -175,7 +245,9 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
           <button type="button" class="btn secondary" data-book-action="mark"
             data-session="${esc(current.id)}">Mark finished ✓</button>
         </div>
-        <form id="books-session-progress-form" class="books-session-progress">
+        ${book.type==="epub"&&book.plan.outlineId?
+          '<p class="books-hint">Your EPUB position and reading progress save automatically as you read. No page numbers or section setup needed.</p>':
+          `<form id="books-session-progress-form" class="books-session-progress">
           <label for="books-progress-page">Page reached
             <input id="books-progress-page" name="page" type="number" min="0" max="100000"
               value="${progressData.page||""}" placeholder="${current.pageStart||"Page number"}"></label>
@@ -183,7 +255,7 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
             <input id="books-progress-percent" name="percent" type="number" min="0" max="99"
               value="${progress}" placeholder="0"></label>
           <button class="btn secondary" type="submit">Save my place</button>
-        </form>
+        </form>`}
         <p class="books-hint">Stop anytime. This stays your next reading until you explicitly finish it.</p>
       </div>`:
       all.length?`<div class="books-current"><strong>Plan complete.</strong>
@@ -212,7 +284,7 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
           </div>`;
         }).join("")||"<p>No reading sessions yet.</p>"}</div>
       </details>
-      ${all.length&&book.type!=="physical"?`<details class="books-detail-toggle" id="books-digital-ranges">
+      ${all.length&&book.type!=="physical"&&!(book.type==="epub"&&book.plan.outlineId)?`<details class="books-detail-toggle" id="books-digital-ranges">
         <summary>Match PDF pages or EPUB sections to your plan · set up once</summary>
         <p class="books-hint">Use verified pages from your PDF or section numbers shown when opening your EPUB.
           You can map the whole plan here instead of setting a range every reading day.
@@ -249,10 +321,19 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
           <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="books-detail-toggle" id="books-ai-import"><summary>AI reading plan · set up once</summary>
-        <p class="books-hint">Copy a tailored prompt for your AI, then paste its result or upload JSON/TXT/Markdown.
-          No book text or account data is sent automatically. Only assigned sections will open in the reader.</p>
-        <button type="button" class="btn secondary" data-book-action="prompt">Copy AI reading-plan prompt</button>
+      <details class="books-detail-toggle" id="books-ai-import" ${preparedPrompt?.bookId===book.id?"open":""}>
+        <summary>${book.plan.outlineId?"AI reading plan · already configured":"AI reading plan · set up once"}</summary>
+        <p class="books-hint">${book.type==="epub"?
+          "Your uploaded EPUB is analyzed privately on this device. Its numbered reading units and chapter headings form a Claude-ready prompt. Claude chooses the daily portions; you paste the JSON once and Steward automatically maps everything. No paging or section setup.":
+          "Copy a tailored prompt for Claude, then paste its JSON or upload a .json, .txt or .md file."}
+          No book paragraphs or private notes are sent automatically.</p>
+        <button type="button" class="btn secondary" data-book-action="prompt">Prepare and copy prompt for Claude</button>
+        ${preparedPrompt?.bookId===book.id?`<div class="books-prompt-ready">
+          <p class="books-hint"><strong>Step 1:</strong> Copy this prompt into Claude. It describes the EPUB chapter structure and approximate word counts, not the full copyrighted book text.</p>
+          <textarea id="books-generated-prompt" rows="5" readonly aria-label="Prompt for Claude">${esc(preparedPrompt.text)}</textarea>
+          <button class="btn secondary" type="button" data-book-action="copy-prepared">Copy for Claude</button>
+        </div>`:""}
+        <p class="books-hint"><strong>Step 2:</strong> Paste Claude's JSON below once, preview it, then confirm. Your scheduled readings appear on Today automatically.</p>
         <label for="books-import-text">Paste the AI result</label>
         <textarea id="books-import-text" rows="5" placeholder="Paste JSON or numbered sessions here…"></textarea>
         <div class="worship-actions">
@@ -266,9 +347,11 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     </section>`;
   }
   function previewHtml(item){
-    return `<div class="books-preview"><h3>${esc(item.title)}</h3><p>${item.sessions.length} proposed sessions</p>
+    return `<div class="books-preview"><h3>${esc(item.title)}</h3>
+      <p>${item.sessions.length} proposed sessions${item.unitCount?" · Automatically mapped from "+item.unitCount+" real EPUB units":""}</p>
       ${item.warnings.map(w=>`<p class="books-warning">⚠ ${esc(w)}</p>`).join("")}
-      <ol>${item.sessions.slice(0,8).map(s=>`<li>${esc(s.label)}${s.pageStart?" · pp. "+s.pageStart+(s.pageEnd?"–"+s.pageEnd:""):""}</li>`).join("")}</ol>
+      <ol>${item.sessions.slice(0,8).map(s=>`<li>${esc(s.label)}${s.unitStart?" · EPUB units "+s.unitStart+"–"+s.unitEnd:
+        s.pageStart?" · pp. "+s.pageStart+(s.pageEnd?"–"+s.pageEnd:""):""}</li>`).join("")}</ol>
       ${item.sessions.length>8?"… plus "+(item.sessions.length-8)+" more.":""}
       <p>Nothing will change until you confirm. Existing completed sessions are preserved when IDs and labels match.</p>
       <button type="button" class="btn primary" data-book-action="apply">Confirm and update plan</button></div>`;
@@ -281,6 +364,13 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     if(!list.some(x=>x.id===selectedId))selectedId=list[0]?.id||null;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
+      <div class="books-quick-epub">
+        <div><strong>Upload EPUB → plan with Claude → read from Today</strong>
+          <p>Just upload the book. Steward extracts its chapter structure and prepares your one-time AI prompt.</p></div>
+        <label class="btn primary books-file-button">Upload EPUB
+          <input id="books-quick-epub-upload" type="file" accept=".epub,application/epub+zip" hidden>
+        </label>
+      </div>
       <div class="books-pills">${list.map(b=>`<button class="books-pill ${b.id===selectedId?"chosen":""}"
         type="button" data-book-action="select" data-id="${esc(b.id)}">${esc(b.title)}<small>${esc(readingStatus(b))}</small></button>`).join("")||"<p>No books added yet.</p>"}</div>
       <details class="books-detail-toggle" ${!list.length?"open":""}><summary>+ Add book</summary>
@@ -310,11 +400,50 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     if(!okay)notice("Library update was not saved. Consider exporting a backup.");
     return okay;
   }
+  function createFromEpub(outline){
+    if(!outline?.id||!outline?.units?.length||books().length>=35)return null;
+    const id=makeId("book");
+    const title=String(outline.title||"My EPUB").trim().slice(0,180);
+    const author=String(outline.author||"").trim().slice(0,150);
+    const saved=modify(all=>all.push({
+      id,title,author,type:"epub",edition:"",totalPages:null,toc:"",
+      daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:currentDay(),
+      plan:{title:"",outlineId:"",sessions:[]},planVersion:1,completed:{},
+      history:[],sessionProgress:{},currentPage:0,lastPosition:"",note:"",
+      mediaSize:0,epubOutlineId:outline.id,updatedAt:stamp()
+    }));
+    if(!saved)return null;
+    selectedId=id;preview=null;preparedPrompt=null;
+    render();
+    return id;
+  }
+  function cancelNewEpub(id){
+    modify(all=>{
+      const index=all.findIndex(book=>book.id===id);
+      if(index>=0&&all[index].plan.sessions.length===0)all.splice(index,1);
+    });
+    if(selectedId===id)selectedId=null;
+    preparedPrompt=null;render();
+  }
+  async function showEpubPrompt(id){
+    const book=books().find(b=>b.id===id);
+    if(!book)throw Error("Book not found in your library.");
+    if(book.type==="epub"){
+      const outline=await window.StewardBookFiles?.getOutline?.(id);
+      if(!outline?.units?.length)
+        throw Error("Upload the EPUB to this device first. Steward needs the actual book's chapters to generate its prompt.");
+      preparedPrompt={bookId:id,text:aiPrompt(book,outline),outlineId:outline.id};
+    }else preparedPrompt={bookId:id,text:aiPrompt(book)};
+    selectedId=id;
+    render();
+    const details=document.getElementById("books-ai-import");
+    if(details)details.open=true;
+  }
   async function action(event){
     const button=event.target.closest("[data-book-action]");
     if(!button)return;
     const kind=button.dataset.bookAction;
-    if(kind==="select"){selectedId=button.dataset.id;preview=null;render();return;}
+    if(kind==="select"){selectedId=button.dataset.id;preview=null;preparedPrompt=null;render();return;}
     const book=selected();
     if(!book)return;
     if(kind==="read-session"){
@@ -330,20 +459,40 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
       return;
     }
     if(kind==="prompt"){
-      const okay=await copyText(aiPrompt(book));
-      notice(okay?"AI prompt copied. Paste it into your preferred AI.":"Copy failed; select the prompt in a supported browser.");
+      try{
+        await showEpubPrompt(book.id);
+        const text=preparedPrompt?.text||aiPrompt(book);
+        const okay=await copyText(text);
+        notice(okay?"Claude prompt copied. Paste it into Claude, then return with its JSON.":
+          "The prompt is displayed below. Select and copy it into Claude.");
+      }catch(error){notice(error.message);}
+    }else if(kind==="copy-prepared"){
+      if(preparedPrompt?.bookId===book.id) {
+        const okay=await copyText(preparedPrompt.text);
+        notice(okay?"Prompt copied for Claude.":"Select and copy the prompt text above.");
+      }
     }else if(kind==="preview"){
-      try{preview=parseImport(document.getElementById("books-import-text")?.value,book);render();}
-      catch(e){notice(e.message);}
+      try{
+        const outline=book.type==="epub"?await window.StewardBookFiles?.getOutline?.(book.id):null;
+        preview=parseImport(document.getElementById("books-import-text")?.value,book,outline);
+        render();
+      }catch(e){notice("AI plan needs correction: "+e.message);}
     }else if(kind==="apply"&&preview?.bookId===book.id){
       if(!window.confirm("Apply "+preview.sessions.length+" reading sessions to "+book.title+"? Existing plan sessions will be replaced. Historic completed sessions remain in your reading history."))return;
       const proposed=preview;
       modify(all=>{
         const b=all.find(x=>x.id===book.id);if(!b)return;
         const old=new Map(b.plan.sessions.map(x=>[x.id,x]));
+        // A title/ID alone does not prove that a new AI assignment covers the
+        // same text. Only carry completion forward for identical ranges.
+        const sameReading=(earlier,item)=>earlier&&earlier.label===item.label&&
+          earlier.unitStart===item.unitStart&&earlier.unitEnd===item.unitEnd&&
+          (earlier.outlineId||"")===(item.outlineId||"")&&
+          earlier.pageStart===item.pageStart&&earlier.pageEnd===item.pageEnd&&
+          earlier.epubStart===item.epubStart&&earlier.epubEnd===item.epubEnd;
         const kept={};
         for(const item of proposed.sessions){
-          if(b.completed[item.id]&&old.get(item.id)?.label===item.label)
+          if(b.completed[item.id]&&sameReading(old.get(item.id),item))
             kept[item.id]=b.completed[item.id];
         }
         for(const session of b.plan.sessions){
@@ -354,9 +503,9 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
         b.history=b.history.slice(-350);
         const prior=b.sessionProgress||{},progress={};
         for(const item of proposed.sessions) {
-          if(old.get(item.id)?.label===item.label&&prior[item.id])progress[item.id]=prior[item.id];
+          if(sameReading(old.get(item.id),item)&&prior[item.id])progress[item.id]=prior[item.id];
         }
-        b.plan={title:proposed.title,sessions:proposed.sessions};
+        b.plan={title:proposed.title,outlineId:proposed.outlineId||"",sessions:proposed.sessions};
         b.planVersion=(b.planVersion||1)+1;
         b.completed=kept;b.sessionProgress=progress;b.updatedAt=stamp();
       });
@@ -501,7 +650,11 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     const book=selected();if(!book)return;
     if(file.size>200000){notice("Plan file must be under 200 KB.");return;}
     if(!/\.(json|txt|md)$/i.test(file.name)){notice("Only .json, .txt or .md plans are supported.");return;}
-    try{preview=parseImport(await file.text(),book);render();notice("AI reading-plan preview ready.");}
+    try{
+      const outline=book.type==="epub"?await window.StewardBookFiles?.getOutline?.(book.id):null;
+      preview=parseImport(await file.text(),book,outline);
+      render();notice("AI reading-plan preview ready. Confirm to install the schedule.");
+    }
     catch(e){notice("Could not import plan: "+e.message);}
   }
   function saveSessionProgress(bookId,sessionId,progress) {
@@ -514,12 +667,14 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
       const pct=Number(progress.percent);
       const page=Number(progress.page);
       const section=Number(progress.epubIndex);
+      const unit=Number(progress.unitIndex);
       const fraction=Number(progress.scrollFraction);
       b.sessionProgress[sessionId]={
         ...earlier,
         percent:Number.isFinite(pct)?Math.min(99,Math.max(0,Math.round(pct))):earlier.percent||0,
         page:Number.isInteger(page)&&page>0&&page<=100000?page:earlier.page||null,
         epubIndex:Number.isInteger(section)&&section>0&&section<=1500?section:earlier.epubIndex||null,
+        unitIndex:Number.isInteger(unit)&&unit>0&&unit<=700?unit:earlier.unitIndex||null,
         scrollFraction:Number.isFinite(fraction)?Math.max(0,Math.min(1,fraction)):earlier.scrollFraction||0,
         updatedAt:stamp()
       };
@@ -581,6 +736,7 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
+    createFromEpub,cancelNewEpub,showEpubPrompt,
     saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();
 })();
