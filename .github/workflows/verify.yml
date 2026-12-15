@@ -21,6 +21,7 @@ jobs:
           node test/reader.cjs
           node tests/reading-plan.test.cjs
           node test/books.cjs
+          node test/settings-scroll.cjs
       - name: Verify optional WEB pack
         run: |
           python3 - <<'PY'
