@@ -288,7 +288,7 @@
         </select>
         <button class="btn secondary" type="submit">Open selected plan</button>
       </form>
-      <details class="worship-detail">
+      <details class="worship-detail" id="reading-plan-editor">
         <summary>${original?"Create reading plan":"Create or edit reading plan"}</summary>
         <form id="reading-plan-form" class="worship-setting-form">
           <label for="reading-title">Plan name</label>
@@ -319,6 +319,11 @@
   }
 
   function renderWorshipSettings(w) {
+    // Saving a plan used to replace the open editor with a closed <details>,
+    // collapsing the content above the current viewport and moving the page.
+    const wasEditorOpen = worshipSettings.querySelector("#reading-plan-editor")?.open === true;
+    const settingsVisible = document.getElementById("screen-settings")?.hidden === false;
+    const scrollPosition = settingsVisible ? window.scrollY : null;
     const o = w.options;
     const leads = [3,4,5,6,7,8,10,12];
     worshipSettings.innerHTML = planSettings(w) + `<div class="section-top"><div>
@@ -335,6 +340,10 @@
         <p class="worship-small-copy">Not a deadline. Missed readings stay in place and family teaching never advances automatically.</p>
         <button type="submit" class="btn secondary">Save worship settings</button>
       </form>`;
+    const editor = worshipSettings.querySelector("#reading-plan-editor");
+    if (editor && wasEditorOpen) editor.open = true;
+    // Keep the same viewport even when a form is recreated after a save.
+    if (scrollPosition !== null) window.scrollTo({ top: scrollPosition, behavior: "instant" });
   }
 
   function previewOvernightWork() {
