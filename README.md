@@ -1,6 +1,6 @@
-# Steward — Daily Rhythm
+# Steward — Worship & Work (v1.1 — phases 1 and 2)
 
-A calm, responsive daily-planning app for an intentional life. The first usable feature is the guided daily plan: faith and family reminders, an energy check-in, a manageable priority list, a Later inbox, and a brief optional reflection.
+Steward is a calm, local-first personal planning and Scripture-preparation app. It protects ordinary paid work and professional development, while helping a father systematically study Scripture and teach his family from passages he has already prepared. Steward preserves the existing Today, Later, reflection, Google sign-in and cross-device sync workflows.
 
 ## Live site
 
@@ -9,6 +9,21 @@ After GitHub Pages has been enabled under **Settings → Pages → Source: GitHu
 https://edwardfelicia.github.io/steward/
 
 The workflow in `.github/workflows/deploy-pages.yml` publishes updates from `main`.
+
+## What's available in v1.1
+
+- **Today:** Important paid-work tasks and optional career/certification steps appear as priorities ahead of optional ministry and church follow-up. Keep church commitments in **Later** until you have room. Your existing work-hour boundary remains in Personalize. In **Settings → Protect my work time**, optionally set work start/end times and workdays (overnight shifts work too); this changes guidance/status, not your employer's schedule or phone notifications.
+- **Worship → Private:** A curated 64-passage reading plan through the Gospel of Mark (each segment is a coherent portion of a chapter); explicit confirmed **Mark as read**, separate **Ready to teach**, passage notes with local autosave, and a copyable non-ESV AI study prompt. Missing a date does not skip the passage. Read and preparation checks can be undone.
+- **Worship → Family:** An independent family teaching queue using the same passages. Review your saved private study notes and deliberately mark **Taught** with confirmation/undo. About six passages of private preparation ahead is recommended, not mandatory or a hard blocker. Configure the lead and enable/disable Private/Family modules in Settings.
+- **Sunday:** Only the corporate-worship checklist and optional reflection are presented. Sunday bypasses energy selection. The Scripture plan is paused, but passages remain accessible voluntarily from Worship.
+- **Offline:** The app shell, interface, passage map, notes, completion state and two complete historical public-domain source data packs are cached after an online visit. Offline edits are saved in the browser and synchronized after you reconnect while signed in.
+- **Historical texts bundled for a later tracker release:** `assets/lbcf-1689.json` (all 32 chapters of the 1689 Confession) and `assets/baptist-catechism-1695.json` (114 Q&As from the historically distinct 1695 edition) are sourced from the public-domain materials in NonlinearFruit/Creeds.json, with provenance embedded in each asset. **Trackers for these texts, prayers and hymns are not yet part of phases 1–2.**
+
+### ESV status — important legal limitation
+
+The user prefers the **English Standard Version**. The current Worship reader gives the exact reading reference and an **official Read ESV link to esv.org**; it does **not** render ESV text inside the app yet. This is deliberate: Crossway requires an official API key accessed from a secure server, the standard ESV API places limits on storage/caching, and copyrighted ESV text must not be passed into an AI model. Do not bundle ESV text in the public GitHub repo, service worker, or Firestore. Proper in-app ESV integration is a separate deployment step once a licensed server-side proxy is available.
+
+Current linked study prompts include the passage **reference only**, not ESV text or the user's personal notes. The study and lesson-preparation records themselves work offline.
 
 ## Install Steward on your phone or tablet
 
@@ -47,6 +62,6 @@ Sign into the **same Google account** on all devices. Firestore stores the user 
 
 ## Development
 
-This is a simple static site with no build tooling. `index.html` contains the UI, styles and core local-first daily planner. `cloud-sync.js` is the Firebase adapter, `firebase-config.js` supplies its public configuration, `install.js` manages the optional home-screen install experience, `manifest.webmanifest` describes the app, and `sw.js` caches the static shell for offline use.
+This is a simple static site with no build tooling. `index.html` contains the UI, styles and core local-first daily planner. `cloud-sync.js` is the Firebase adapter, `firebase-config.js` supplies its public configuration, `reading-data.js` provides offline Scripture passage references, `worship.js` and `worship.css` implement the two worship flows, `install.js` manages optional installation, `manifest.webmanifest` describes the PWA, and `sw.js` caches the shell and public-domain reference packs. `node test/smoke.cjs` runs structural and syntax checks before deployment.
 
 The app emphasizes realistic priorities and legitimate rest. It is not a spiritual scoring tool.
