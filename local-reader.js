@@ -13,12 +13,14 @@
   function theme(){
     const value=readerPref("theme","auto");
     if(value==="light"||value==="dark")return value;
-    return document.documentElement.dataset.theme==="dark"?"dark":"light";
+    const appTheme=document.documentElement.dataset.theme;
+    return appTheme==="dark"||(appTheme!=="light"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches)?"dark":"light";
   }
   function applyReaderAppearance(){
     if(!dialog)return;
     dialog.dataset.readerTheme=theme();
-    dialog.style.setProperty("--book-font-size",readerPref("font","19")+"px");
+    const font=Math.min(26,Math.max(16,Number(readerPref("font","19"))||19));
+    dialog.style.setProperty("--book-font-size",font+"px");
     const toggle=dialog.querySelector('[data-reader-action="theme"]');
     if(toggle)toggle.textContent=theme()==="dark"?"☀ Day":"☾ Night";
   }
