@@ -495,6 +495,16 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     if(result)notice("This reading is mapped to EPUB sections "+first+"–"+last+".");
     return result;
   }
+  function savePageMapping(bookId,sessionId,first,last) {
+    if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>100000)return false;
+    const result=modify(all=>{
+      const book=all.find(x=>x.id===bookId);
+      const session=book?.plan.sessions.find(x=>x.id===sessionId);
+      if(session){session.pageStart=first;session.pageEnd=last;book.updatedAt=stamp();}
+    });
+    if(result)notice("Saved this session's PDF pages "+first+"–"+last+".");
+    return result;
+  }
   function completeSession(bookId,sessionId) {
     const book=books().find(b=>b.id===bookId);
     const session=book?.plan.sessions.find(s=>s.id===sessionId);
@@ -529,6 +539,6 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
-    saveSessionProgress,saveSessionMapping,completeSession});
+    saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();
 })();
