@@ -36,13 +36,13 @@
   const notice=message=>bridge.notice?.(message);
   function renderControls(book){
     return `<section class="books-detail-toggle">
-      <h3>${book.type==="physical"?"Optional digital copy":"Read your digital book"}</h3>
+      <h3>${book.type==="physical"?"Optional digital copy":"Your offline book file"}</h3>
       <p class="books-hint">Upload a lawfully acquired, DRM-free EPUB or PDF to read offline inside Steward. Files remain only on this device. Plans and notes sync; files do not.</p>
       <div class="worship-actions">
         <label class="btn secondary books-file-button">Upload EPUB or PDF
           <input id="books-digital-upload" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" data-id="${esc(book.id)}">
         </label>
-        <button class="btn primary" type="button" data-file-action="open" data-id="${esc(book.id)}">Read local book</button>
+        <button class="btn primary" type="button" data-file-action="open" data-id="${esc(book.id)}">Continue scheduled reading</button>
         <button class="btn text" type="button" data-file-action="export" data-id="${esc(book.id)}">Export device copy</button>
         <button class="btn text" type="button" data-file-action="remove" data-id="${esc(book.id)}">Remove device copy</button>
       </div>
@@ -77,20 +77,31 @@
     window.StewardBooks?.render?.();
     notice("Book file saved locally. Open Read local book.");
   }
-  async function readBook(id){
-    const record=await get(id);
-    if(!record){notice("No book file on this device. Upload a personal EPUB/PDF copy to read offline.");return;}
+  async function readBook(id,sessionId=null){
     const book=bridge.snapshot().books.find(b=>b.id===id);
     if(!book)return;
-    if(!window.StewardLocalReader?.openFile)throw Error("Local reader is not available.");
+    const schedule=window.StewardBookSchedule;
+    const entry=(!sessionId&&schedule)?
+      (schedule.dueSession(book,bridge.dayKey?.()||"",true)||
+        schedule.nextSession(book,bridge.dayKey?.()||"")):null;
+    const session=book.plan.sessions.find(s=>s.id===(sessionId||entry?.session?.id));
+    if(!session){
+      notice("Set up a reading plan first. Steward opens only the session you planned.");return;
+    }
+    const record=await get(id);
+    if(!record){
+      notice("This device needs its own EPUB/PDF copy. Upload the book in Books; the plan and progress are already saved.");
+      document.getElementById("books-digital-upload")?.focus();
+      return;
+    }
+    if(!window.StewardLocalReader?.openFile)throw Error("Local book reader is not available.");
+    const original=book.sessionProgress?.[session.id]||{};
     await window.StewardLocalReader.openFile(record.blob,{
       title:book.title,fileName:record.name,kind:record.kind,
-      position:book.lastPosition,onPosition:pos=>{
-        bridge.updateBooks(all=>{
-          const current=all.find(b=>b.id===id);
-          if(current){current.lastPosition=String(pos);current.updatedAt=new Date().toISOString();}
-        });
-      }
+      session,progress:original,
+      onProgress:details=>window.StewardBooks?.saveSessionProgress?.(id,session.id,details),
+      onComplete:()=>window.StewardBooks?.completeSession?.(id,session.id),
+      onMap:(first,last)=>window.StewardBooks?.saveSessionMapping?.(id,session.id,first,last)
     });
   }
   async function exportFile(id){
