@@ -82,10 +82,34 @@ function hymn(){
 }
 root.addEventListener("click",event=>{
  const button=event.target.closest("[data-hymn]");if(!button)return;
- if(button.dataset.hymn!=="status")return;
- const key=button.dataset.value,d=snap(),id=d.hymns.currentId;
- if(!id||!Object.hasOwn(statuses,key))return;
+ const action=button.dataset.hymn,current=currentHymn();
+ if(action==="next"||action==="previous"){
+   const list=hymns(),i=list.findIndex(x=>x.id===current.id);
+   const next=list[(i+(action==="next"?1:-1)+list.length)%list.length];
+   chooseHymn(next.id);notice("Current hymn: "+next.title);return;
+ }
+ if(action==="practice"){
+   const already=practice(current.id).days.includes(day());
+   bridge.updateDiscipleship(state=>{
+     state.hymns.currentId=current.id;state.hymns.month ||= day().slice(0,7);
+     state.hymns.practice ||= {};
+     const log=state.hymns.practice[current.id]||{days:[],total:0};
+     if(already){
+       log.days=log.days.filter(x=>x!==day());
+       log.total=Math.max(0,log.total-1);
+     }else if(!log.days.includes(day())){
+       log.days=[...log.days,day()].sort().slice(-370);
+       log.total=(log.total||0)+1;
+     }
+     state.hymns.practice[current.id]=log;
+   });
+   notice(already?"Today's practice undone.":"Hymn practice day recorded.");return;
+ }
+ if(action!=="status")return;
+ const key=button.dataset.value,id=current.id;
+ if(!Object.hasOwn(statuses,key))return;
  bridge.updateDiscipleship(state=>{
+   state.hymns.currentId=id;state.hymns.month ||= day().slice(0,7);
    state.hymns.states[id]={status:key,updatedAt:stamp()};
  });
  notice("Hymn learning state saved.");
@@ -97,14 +121,7 @@ root.addEventListener("submit",event=>{
  if(event.target.id==="ds-hymn-select"){
    const selected=String(fd.get("id")||"");
    if(!hymns().some(x=>x.id===selected))return;
-   if(selected!==d.hymns.currentId&&!window.confirm("Choose this hymn as our current family hymn? The earlier selection stays in history."))return;
-   bridge.updateDiscipleship(s=>{
-     if(s.hymns.currentId&&s.hymns.currentId!==selected){
-       s.hymns.history.push({month:s.hymns.month||bridge.dayKey().slice(0,7),id:s.hymns.currentId});
-     }
-     s.hymns.currentId=selected;s.hymns.month=bridge.dayKey().slice(0,7);
-     s.hymns.states[selected] ||= {status:"introduced",updatedAt:stamp()};
-   });
+   chooseHymn(selected);
    notice("Family hymn selected.");return;
  }
  const title=String(fd.get("title")||"").trim().slice(0,120);
@@ -117,5 +134,5 @@ root.addEventListener("submit",event=>{
    sourceUrl:url.slice(0,400),rights:String(fd.get("rights")||"").slice(0,100)}));
  notice("Hymn saved. Choose it from the current hymn list.");
 });
-Object.assign(window.StewardDiscipleship||{}, {hymn});
+Object.assign(window.StewardDiscipleship||{}, {hymn,hymnLibrary:hymns,hymnInfo:id=>hymns().find(x=>x.id===id)||null});
 })();
