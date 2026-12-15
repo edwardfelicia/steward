@@ -6,6 +6,13 @@
   if(!root||!bridge?.updateBooks)return;
   let selectedId=null;
   let preview=null;
+  const schedule=window.StewardBookSchedule;
+  const currentDay=()=>bridge.dayKey?.()||new Date().toISOString().slice(0,10);
+  const weekdays=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]];
+  const readableDate=key=>key||"your next reading day";
+  const currentReading=book=>schedule?.dueSession(book,currentDay(),true) ||
+    schedule?.nextSession(book,currentDay()) || null;
+  const progressOf=(book,session)=>schedule?.percentage(book,session)||0;
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const books=()=>bridge.snapshot().books||[];
   const selected=()=>books().find(b=>b.id===selectedId)||books()[0]||null;
@@ -26,31 +33,47 @@
     return okay;
   }
   function aiPrompt(book){
-    return `Create a structured reading plan for my physical book.
+    const days=(schedule?.daysOf(book)||[1,2,3,4,5]).map(day=>
+      ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]).join(", ");
+    return `Build a practical, chapter-aware reading plan for my book for use inside Steward.
 
-Title: ${book.title}
-Author: ${book.author || "Not supplied"}
-Edition: ${book.edition || "Not supplied"}
-Total pages: ${book.totalPages || "Unknown"}
-Target reading days per week: ${book.daysPerWeek}
-Table of contents or supplied chapter names (may be incomplete):
-${book.toc || "Not supplied"}
+Book title: ${book.title}
+Author: ${book.author||"Not supplied"}
+Edition: ${book.edition||"Not supplied"}
+Total printed pages: ${book.totalPages||"Unknown"}
+Starting date: ${book.startDate||currentDay()}
+My reading days: ${days}
+Table of contents / supplied page references:
+${book.toc||"Not supplied"}
 
-Give a practical, non-punitive sequence of reading sessions. Use only the
-contents and page references provided; DO NOT invent chapter names or page
-numbers. If page ranges are unknown, set them to null.
-Return valid JSON inside a code block using exactly this shape:
+Return ordered, manageable reading SESSIONS. Steward calculates the actual days
+from the start date and weekdays I set in Books. Do not set rigid deadlines;
+unfinished sessions carry forward until I explicitly finish them.
+Only include supplied or verifiable chapter names and page ranges.
+Never invent page numbers, chapter titles, EPUB section indexes or copyrighted text.
+If a value is unknown use null (or empty string for a chapter label).
+Keep sessions meaningful and suited for opening ONLY that session in the reader.
+For PDFs, precise pageStart and pageEnd matter when known.
+For EPUBs, numbered epubStart and epubEnd may ONLY be specified if I explicitly
+provide verified section indexes. Otherwise leave them null; I can map them
+inside Steward using the actual uploaded book.
+
+Reply with JSON in a fenced code block, without commentary inside the JSON:
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "bookTitle": "${book.title.replace(/"/g,"'")}",
   "planTitle": "My reading plan",
   "sessions": [
-    {"id":"session-1","order":1,"label":"Read chapter 1",
-     "chapterStart":"","chapterEnd":"","pageStart":null,"pageEnd":null,"notes":""}
+    {
+      "id": "session-1", "order": 1, "label": "Read first assigned section",
+      "chapterStart": "", "chapterEnd": "",
+      "pageStart": null, "pageEnd": null,
+      "epubStart": null, "epubEnd": null, "notes": ""
+    }
   ]
 }
-Use one distinct ID and ascending order for each session. You may add a short
-plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
+The goal is one scheduled session at a time, readable on my phone, with a
+progress bar that lets me stop and continue another day. Don't invent content.`;
   }
   function parseImport(raw,book){
     let payload;
@@ -91,7 +114,13 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
       if(pageStart&&pageEnd&&pageEnd<pageStart)throw new Error("Session "+(i+1)+": ending page is before the starting page.");
       if(book.totalPages && (pageStart>book.totalPages||pageEnd>book.totalPages))
         throw new Error("Session "+(i+1)+": page exceeds the book's "+book.totalPages+" pages.");
+      const epubStart=cleanPage(entry.epubStart),epubEnd=cleanPage(entry.epubEnd);
+      if(epubStart&&epubEnd&&epubEnd<epubStart)
+        throw new Error("Session "+(i+1)+": EPUB end section is before the start.");
+      const dueDate=schedule?.validKey(entry.dueDate)?entry.dueDate:"";
+      if(entry.dueDate&&!dueDate)warnings.push("Session "+(i+1)+": invalid due date omitted.");
       sessions.push({id,order:i+1,label,pageStart,pageEnd,
+        epubStart,epubEnd,dueDate,
         chapterStart:String(entry.chapterStart||"").slice(0,100),
         chapterEnd:String(entry.chapterEnd||"").slice(0,100),
         notes:String(entry.notes||"").slice(0,500)});
@@ -103,7 +132,8 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
     return {bookId:book.id,title:String(payload.planTitle||"Imported reading plan").trim().slice(0,120),sessions,warnings};
   }
   function nextSession(book){
-    return book.plan.sessions.find(s=>!book.completed[s.id])||null;
+    return schedule?.nextSession(book,currentDay())?.session ||
+      book.plan.sessions.find(s=>!book.completed[s.id])||null;
   }
   function readingStatus(book){
     const all=book.plan.sessions.length,done=book.plan.sessions.filter(s=>book.completed[s.id]).length;
