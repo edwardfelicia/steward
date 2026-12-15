@@ -1,0 +1,42 @@
+/* Calm, compact worship modules. Readable on desktop and Fold-sized phones. */
+.ds-prayers,.ds-hymns,.ds-catechism,.ds-confession{max-width:100%;overflow-wrap:anywhere}
+.ds-prayers>h2,.ds-hymns>h2,.ds-catechism>h2,.ds-confession>h2{font-family:Georgia,serif;font-weight:500}
+.ds-request{padding:13px 0;border-bottom:1px solid var(--line)}
+.ds-request:first-of-type{border-top:1px solid var(--line)}
+.ds-request strong{display:block;color:var(--ink);font-size:14px}
+.ds-request small{display:block;color:var(--muted);margin:3px 0;font-size:11px}
+.ds-request p{white-space:pre-wrap;color:var(--muted);font-size:12px;line-height:1.6;margin:6px 0}
+.ds-actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:10px 0}
+.ds-actions>.btn{font-size:12px;min-height:38px;padding:8px 11px}
+.ds-detail{margin-top:14px;padding:11px 0;border-top:1px solid var(--line)}
+.ds-detail summary{cursor:pointer;color:var(--accent);font-weight:700;font-size:13px;padding:6px 0}
+.ds-form{display:grid;gap:13px;margin-top:11px;max-width:660px}
+.ds-form label{display:grid;gap:6px;font-size:12px;font-weight:700;color:var(--ink)}
+.ds-form input,.ds-form select,.ds-form textarea,.ds-select{
+  width:100%;min-width:0;border:1px solid var(--line-strong);border-radius:9px;
+  padding:10px 12px;background:var(--paper);color:var(--ink);font-size:13px;line-height:1.55}
+.ds-form textarea{min-height:80px;resize:vertical}
+.ds-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ds-hint{font-size:11px;color:var(--muted);line-height:1.6}
+.ds-empty{color:var(--muted);font-size:12px}
+.ds-callout{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--soft-2);margin:10px 0}
+.ds-callout strong{font-size:16px;font-family:Georgia,serif}
+.ds-reading{color:var(--ink);font-family:Georgia,serif;font-size:16px;line-height:1.77;white-space:pre-wrap}
+.ds-source{font-size:11px;color:var(--muted)}
+.ds-choice{display:flex;flex-wrap:wrap;gap:6px}
+.ds-choice .btn[aria-pressed="true"]{background:var(--soft);border-color:var(--accent);color:var(--accent-dark)}
+.ds-status{font-size:11px;color:var(--muted)}
+.ds-settings{margin-top:12px}
+.ds-check-row{display:flex;align-items:center;justify-content:space-between;gap:15px;
+  padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.ds-check-row input{width:18px;height:18px;accent-color:var(--accent)}
+.ds-context-title{font-family:Georgia,serif;font-size:16px}
+.ds-presence{margin:14px 0;padding:16px;border:1px solid var(--line);background:var(--paper);border-radius:14px}
+.ds-presence h2{font-family:Georgia,serif;font-size:20px;margin:2px 0 6px}
+.ds-presence p{font-size:13px;color:var(--muted);line-height:1.5}
+@media(max-width:660px){
+  .ds-pair{grid-template-columns:1fr}
+  .ds-actions>.btn{flex:0 1 auto;max-width:100%;white-space:normal;text-align:center}
+  .ds-prayers,.ds-hymns,.ds-catechism,.ds-confession{padding:20px 18px}
+  .ds-reading{font-size:15px}
+}

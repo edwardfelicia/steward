@@ -439,7 +439,19 @@
       root.innerHTML=`<section class="worship-card"><h2>Worship modules are off.</h2><p>Enable Private or Family Worship under Settings when you're ready.</p>
       <button type="button" class="btn secondary" data-worship-action="go-settings">Open settings →</button></section>`;
     } else {
-      root.innerHTML=view==="family"?familyPanel(w):privatePanel(w);
+      const modules=window.StewardDiscipleship||{};
+      const openedDetails=Array.from(root.querySelectorAll?.("details[id][open]")||[]).map(x=>x.id);
+      const wasVisible=document.getElementById("screen-worship")?.hidden===false;
+      const where=wasVisible?window.scrollY:null;
+      root.innerHTML=view==="family"?
+        (modules.prayer?.("family")||"")+(modules.hymn?.()||"")+
+        familyPanel(w)+(modules.catechism?.()||""):
+        privatePanel(w)+(modules.prayer?.("private")||"")+(modules.confession?.()||"");
+      for(const id of openedDetails){
+        const details=document.getElementById(id);
+        if(details&&details.tagName==="DETAILS")details.open=true;
+      }
+      if(where!==null)window.scrollTo({top:where,behavior:"instant"});
     }
     renderTodaySummary();
   }
@@ -683,6 +695,9 @@
   worshipSettings.addEventListener("submit",saveReadingPlan);
   privateTab.addEventListener("click",()=>setView("private"));
   familyTab.addEventListener("click",()=>setView("family"));
+  window.addEventListener("steward:discipleship-updated",()=>{
+    flushNotes();render();
+  });
   window.addEventListener("steward:worship-updated",()=>{if(!savingNotes){render();renderWorkSettings(worship());renderWorshipSettings(worship());}else{renderTodaySummary();}});
   window.addEventListener("steward:data-updated",()=>{
     // Cloud readback is authoritative: don't overwrite incoming records with an
