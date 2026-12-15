@@ -12,7 +12,7 @@ const epubContents=async()=>({title:'ESV® Bible',sections:segments,zip:{}});
 const decodeEntry=async(_zip,path)=>{
   if(path.includes('/b01.'))return '<span class="h01001001">synthetic</span>';
   if(path.includes('/b66.'))return '<span class="h66001001">synthetic</span>';
-  if(path.includes('/b41.'))return '<span class="h41001001">synthetic</span>';
+  if(path.includes('/b41.'))return '<span class="h41001001">synthetic</span><span class="h41002001">synthetic</span>';
   return '';
 };
 const fakeSpan=(name,value)=>({classList:[name],
