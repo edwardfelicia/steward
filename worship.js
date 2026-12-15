@@ -188,6 +188,11 @@
       <span>Reading ${pos.privateRead} of ${passages.length}</span>
       <span>·</span><span>${pos.privatePrepared} prepared for family</span>
     </div>
+    <div class="worship-actions" style="margin:0 0 14px">
+      <button class="btn text" type="button" data-worship-action="go-plan-settings">
+        ${escapeText(activePlan(worship()).title)} · Change reading plan →
+      </button>
+    </div>
     <section class="worship-card main" aria-labelledby="private-reading-heading">
       <div class="worship-card-header"><div>
         <span class="worship-eyebrow">${opened ? "OPEN PASSAGE" : "NEXT PRIVATE READING"} · ${escapeText(w.options.translation || "ESV")}</span>
@@ -225,6 +230,11 @@
     return `<div class="worship-progress">
       <span>${pos.familyTaught} passages taught</span><span>·</span>
       <span>${ahead} prepared ahead</span>
+    </div>
+    <div class="worship-actions" style="margin:0 0 14px">
+      <button class="btn text" type="button" data-worship-action="go-plan-settings">
+        ${escapeText(activePlan(worship()).title)} · Change reading plan →
+      </button>
     </div>
     <section class="worship-card main">
       <span class="worship-eyebrow">${opened ? "OPEN FAMILY PASSAGE" : "NEXT FAMILY SCRIPTURE"} · ${escapeText(w.options.translation || "ESV")}</span>
@@ -477,6 +487,12 @@
     if(a==="go-private") { goWorship("private");return; }
     if(a==="go-family") { goWorship("family");return; }
     if(a==="go-today") { document.querySelector('[data-tab="today"]')?.click();return; }
+    if(a==="go-plan-settings"){
+      flushNotes();
+      document.querySelector('[data-tab="settings"]')?.click();
+      setTimeout(()=>worshipSettings.scrollIntoView({block:"start",behavior:"smooth"}),10);
+      return;
+    }
     if(a==="go-settings"||a==="work-settings"){
       document.querySelector('[data-tab="settings"]')?.click();
       setTimeout(()=>workSettings.scrollIntoView({block:"center",behavior:"smooth"}),10);
