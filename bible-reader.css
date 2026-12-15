@@ -65,3 +65,24 @@
   .bible-verse { grid-template-columns:23px 1fr; padding:6px 8px;font-size:17px; }
   .bible-reader-footer { padding:10px 15px; }
 }
+
+/* Reader appearance is independent from app appearance; toggling does not close Scripture. */
+.bible-dialog-actions{display:flex;align-items:center;gap:7px}
+.bible-theme-btn{min-height:40px;padding:8px 12px;border-radius:10px;
+  border:1px solid var(--line);background:var(--soft-2);color:var(--ink);font-size:12px;
+  font-weight:700;cursor:pointer;white-space:nowrap}
+.bible-theme-btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bible-dialog[data-reader-theme="light"]{
+ --paper:#fcfcf8;--ink:#26382f;--muted:#617066;--line:#e0e6dc;
+ --line-strong:#cdd9ce;--soft:#eff5eb;--soft-2:#f7f8f3;--accent:#286745;
+ --accent-dark:#1c583a;
+}
+.bible-dialog[data-reader-theme="dark"]{
+ --paper:#121d19;--ink:#f1efe5;--muted:#bdc9bf;--line:#384840;
+ --line-strong:#526759;--soft:#24372d;--soft-2:#1b2c24;--accent:#a2d8b8;
+ --accent-dark:#d4f1dc;
+}
+.bible-dialog[data-reader-theme="dark"] .bible-verse.highlighted{
+ background:#2e4536
+}
+@media(max-width:600px){.bible-theme-btn{font-size:11px;padding:7px 10px}}
