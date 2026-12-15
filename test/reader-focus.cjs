@@ -17,6 +17,7 @@ for(const key of ["local-reader-title","local-reader-subtitle","local-reader-pro
  ids["#"+key]=new FakeElement();ids[key]=ids["#"+key];
 }
 ids[".books-reader-meter"]=new FakeElement();
+ids["#local-reader-meter"].parentElement=ids[".books-reader-meter"];
 ids['[data-reader-action="theme"]']=new FakeElement();
 const dialog=new FakeElement();
 const document={
