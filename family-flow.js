@@ -158,7 +158,8 @@ function publicShare(p){
    notify("The catechism is still loading. Open Family Worship again before sharing.");return;
  }
  const payload={hymn:opt.currentHymn?{
-     title:opt.currentHymn.title,author:opt.currentHymn.author,tune:opt.currentHymn.tune}:{},
+     title:opt.currentHymn.title,author:opt.currentHymn.author,tune:opt.currentHymn.tune,
+     sourceUrl:opt.currentHymn.sourceUrl||""}:{},
    word:p.ref,questions:questions(p),catechism:opt.d.modules.catechism&&opt.question?
      {number:opt.number,question:opt.question.question,answer:opt.question.answer}:{}};
  try{window.StewardPublicWorship?.preview(payload);}
