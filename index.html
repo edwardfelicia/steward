@@ -736,6 +736,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         };
       }
     }
+    const familyPrep={};
+    for(const [key,item] of Object.entries(raw.familyPrep||{}).slice(0,350)){
+      if(!validId.test(key)||!item||typeof item!=="object")continue;
+      familyPrep[key]={
+        hymnId:safeText(item.hymnId,90),
+        catechism:Number.isInteger(Number(item.catechism))&&Number(item.catechism)>=1&&Number(item.catechism)<=114?Number(item.catechism):1,
+        questions:safeText(item.questions,1300),explanation:safeText(item.explanation,2500),
+        prayerCue:safeText(item.prayerCue,600),updatedAt:safeText(item.updatedAt,40)
+      };
+    }
     const opt = raw.options && typeof raw.options === 'object' ? raw.options : {};
     const clockPattern = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
     const timeValue = (v) => clockPattern.test(String(v||'')) ? String(v) : '';
@@ -744,7 +754,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       : [1,2,3,4,5];
     return {
       schema: 2,
-      plans, activePlanId, planProgress,
+      plans, activePlanId, planProgress, familyPrep,
       read: cleanStamps(raw.read),
       prepared: cleanStamps(raw.prepared),
       taught: cleanStamps(raw.taught),
@@ -810,11 +820,25 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       hymnStates[id]={status:choose(entry.status,["introduced","learning","comfortable","review"],"introduced"),
         updatedAt:stamp(entry.updatedAt)};
     }
+    // Distinct days per item, with lifetime totals and a bounded Undo window.
+    const practiceLog=(source,isValid)=>{
+      const result={};
+      for(const [key,item] of Object.entries(source||{}).slice(0,160)){
+        if(!isValid(key)||!item||typeof item!=="object")continue;
+        const days=[...new Set((Array.isArray(item.days)?item.days:[])
+          .filter(date))].sort().slice(-370);
+        const total=Number(item.total);
+        result[key]={days,total:Number.isSafeInteger(total)&&total>=days.length&&total<=100000?
+          total:days.length};
+      }
+      return result;
+    };
+    const hymnPractice=practiceLog(raw.hymns?.practice,id=>/^hymn-[a-z0-9_-]{2,90}$/i.test(id));
     const history=(Array.isArray(raw.hymns?.history)?raw.hymns.history:[])
       .slice(-36).map(item=>({month:date(item?.month+"-01")?str(item.month,7):"",
         id:str(item?.id,90)})).filter(item=>item.month&&item.id);
     const catechism={edition:"baptist-1695-114",current:Math.max(1,Math.min(114,Number(raw.catechism?.current)||1)),
-      states:{}};
+      states:{},practice:practiceLog(raw.catechism?.practice,id=>/^\d{1,3}$/.test(id)&&Number(id)>=1&&Number(id)<=114)};
     for(const [id,entry] of Object.entries(raw.catechism?.states||{}).slice(0,114)){
       if(!/^\d{1,3}$/.test(id)||Number(id)<1||Number(id)>114||!entry)continue;
       catechism.states[Number(id)]={status:choose(entry.status,["new","learning","recite","review"],"new"),
@@ -843,7 +867,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     return {schema:1,modules,prayers:requests,prayerLogs:logs,
       hymns:{custom:customHymns,currentId:str(raw.hymns?.currentId,90),
         month:/^\d{4}-\d{2}$/.test(raw.hymns?.month||"")?raw.hymns.month:"",
-        states:hymnStates,history},
+        states:hymnStates,practice:hymnPractice,history},
       catechism,confession,presence};
   }
   function cleanBooks(input) {
