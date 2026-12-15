@@ -404,6 +404,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
       </nav>
       <div class="topbar-account">
+        <button type="button" class="header-theme-toggle" id="header-theme-toggle"
+          title="Switch light/dark appearance" aria-label="Switch to dark mode">☾</button>
         <div class="topbar-status"><span class="status-dot" aria-hidden="true"></span><span id="sync-indicator" role="status" aria-live="polite">Local only</span></div>
         <button type="button" class="header-signin" id="header-google-signin" aria-label="Sign in with Google to sync your Steward plan" hidden>
           <span class="google-letter" aria-hidden="true">G</span><span>Sign in to sync</span>
@@ -615,6 +617,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <input type="file" id="bible-import-input" accept=".json,.epub,.pdf,application/json,application/epub+zip,application/pdf" hidden aria-label="Import an authorized Bible JSON, EPUB or PDF file" />
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="./shift-utils.js"></script>
+  <script src="./reading-schedule.js"></script>
 <script>
 /* Steward v1: one small, local-first feature — the daily intentional plan.
    No external services, trackers, account data or third-party dependencies. */
@@ -776,6 +779,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           order:index+1,label,
           pageStart:cleanPage(entry.pageStart),pageEnd:cleanPage(entry.pageEnd),
           chapterStart:text(entry.chapterStart,100),chapterEnd:text(entry.chapterEnd,100),
+          epubStart:cleanPage(entry.epubStart),epubEnd:cleanPage(entry.epubEnd),
+          dueDate:window.StewardBookSchedule?.validKey(entry.dueDate)?entry.dueDate:"",
           notes:text(entry.notes,500)
         };
       }).filter(Boolean);
@@ -783,6 +788,19 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const ids=new Set(sessions.map(x=>x.id));
       for(const [key,when] of Object.entries(raw.completed||{}).slice(0,250))
         if(ids.has(key)&&when)completed[key]=text(when,40);
+      const sessionProgress={};
+      for(const [key,value] of Object.entries(raw.sessionProgress||{}).slice(0,250)) {
+        if(!ids.has(key)||!value||typeof value!=="object")continue;
+        const fraction=Number(value.scrollFraction);
+        const pct=Number(value.percent);
+        sessionProgress[key]={
+          percent:Number.isFinite(pct)?Math.min(99,Math.max(0,Math.round(pct))):0,
+          page:Number.isInteger(Number(value.page))&&Number(value.page)>=1&&Number(value.page)<=100000?Number(value.page):null,
+          epubIndex:Number.isInteger(Number(value.epubIndex))&&Number(value.epubIndex)>=1&&Number(value.epubIndex)<=1500?Number(value.epubIndex):null,
+          scrollFraction:Number.isFinite(fraction)?Math.max(0,Math.min(1,fraction)):0,
+          updatedAt:text(value.updatedAt,40)
+        };
+      }
       const history=Array.isArray(raw.history)?raw.history.slice(-350).map(x=>({
         id:text(x.id,85),label:text(x.label,200),at:text(x.at,40),kind:text(x.kind,25)
       })): [];
@@ -791,8 +809,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         totalPages:Number.isInteger(Number(raw.totalPages))&&Number(raw.totalPages)>0?
           Math.min(100000,Number(raw.totalPages)):null,
         toc:text(raw.toc,5000),daysPerWeek:[1,2,3,4,5,6,7].includes(Number(raw.daysPerWeek))?Number(raw.daysPerWeek):5,
+        startDate:window.StewardBookSchedule?.validKey(raw.startDate)?raw.startDate:"",
+        readingDays:Array.isArray(raw.readingDays)?
+          [...new Set(raw.readingDays.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=6))].slice(0,7):[],
         plan:{title:text(raw.plan?.title,120),sessions},planVersion:Math.max(1,Math.min(10000,Number(raw.planVersion)||1)),
-        completed,history,
+        completed,history,sessionProgress,
         currentPage:Math.max(0,Math.min(100000,Number(raw.currentPage)||0)),
         lastPosition:text(raw.lastPosition,500),note:text(raw.note,2000),updatedAt:text(raw.updatedAt,40),
         mediaSize:Math.max(0,Math.min(100000000,Number(raw.mediaSize)||0))
@@ -870,6 +891,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     else document.documentElement.dataset.theme = value;
     const meta = $('meta[name="theme-color"]');
     if (meta) meta.content = value === 'dark' ? '#111e19' : '#f7f8f4';
+    const toggle = el('header-theme-toggle');
+    if(toggle) {
+      const isDark=value==="dark"||(value==="system"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+      toggle.textContent=isDark?"☀":"☾";
+      toggle.setAttribute("aria-label",isDark?"Switch to light mode":"Switch to dark mode");
+      toggle.title=isDark?"Switch to light mode":"Switch to dark mode";
+    }
   }
   function switchTab(name, options = {}) {
     activeTab = ['today','worship','books','later','settings'].includes(name) ? name : 'today';
@@ -1051,6 +1079,35 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </section>
     </aside>`;
   }
+  function renderTodayBookQueue() {
+    // Sunday remains corporate-worship-first; optional personal books stay available in Books.
+    if(isSunday()||!state.profileReady||!window.StewardBookSchedule)return "";
+    const cards=window.StewardBookSchedule.scheduledBooks(state.books,currentKey);
+    if(!cards.length)return "";
+    return `<section class="panel today-book-queue" aria-label="Scheduled book reading">
+      <div class="section-top"><div><span class="section-overline">MY BOOKS · READING FOR TODAY</span>
+        <h2>Your next pages</h2><p>Only readings due now. Unfinished sessions stay here until you mark them complete.</p>
+      </div></div>
+      <div class="today-book-list">${cards.map(entry=>{
+        const b=entry.book,session=entry.session,p=entry.percent;
+        const location=session.pageStart?"Pages "+session.pageStart+(session.pageEnd?"–"+session.pageEnd:""):
+          session.chapterStart||"A focused reading session";
+        return `<article class="today-book-card">
+          <div><span class="today-book-status">${entry.carried?"Still in progress · from "+escapeHtml(entry.date):"Planned for today"}</span>
+            <h3>${escapeHtml(b.title)}</h3>
+            <p><strong>${escapeHtml(session.label)}</strong><br>${escapeHtml(location)}</p>
+          </div>
+          <div class="today-book-progress">
+            <div class="today-book-progress-caption"><span>Session progress</span><strong>${p}%</strong></div>
+            <div class="books-meter" role="progressbar" aria-label="Reading progress for ${escapeHtml(b.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}">
+              <span style="width:${p}%"></span></div>
+          </div>
+          <button type="button" class="btn primary today-book-open" data-today-book="${escapeHtml(b.id)}"
+            data-session="${escapeHtml(session.id)}">${b.type==="physical"?"Open reading tracker":"Continue this reading"} →</button>
+        </article>`;
+      }).join("")}</div>
+    </section>`;
+  }
   function renderToday() {
     const sunday = isSunday();
     el('today-date').textContent = dayText();
@@ -1062,9 +1119,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (!state.profileReady) { content.innerHTML = renderOnboard(); return; }
     const d = day();
     if (!d && sunday) { startPlan(); return; }
-    if (!d) { content.innerHTML = renderCheckin(); return; }
+    if (!d) { content.innerHTML = renderTodayBookQueue() + renderCheckin(); return; }
     content.innerHTML = `<div class="day-topline"><p>${sunday ? 'The Lord’s Day is set apart for worship and rest.' : '<strong>Paid work and a realistic workload come first.</strong> Add extra responsibilities only when you have room.'}</p><span class="pill subtle">${d.closed ? 'Day gently closed' : 'Today in progress'}</span></div>
-      <div class="today-layout"><div class="today-main">${sunday ? renderRoutines(d) : renderPriorities(d)}</div>${renderSide(d)}</div>`;
+      ${renderTodayBookQueue()}<div class="today-layout"><div class="today-main">${sunday ? renderRoutines(d) : renderPriorities(d)}</div>${renderSide(d)}</div>`;
   }
   function renderLater() {
     const list = el('later-list');
@@ -1260,6 +1317,20 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   function bindEvents() {
     document.addEventListener('click', e => {
+      if(e.target.closest('#header-theme-toggle')){
+        const option=state.settings.theme;
+        const systemDark=window.matchMedia?.("(prefers-color-scheme: dark)").matches===true;
+        state.settings.theme=option==="dark"||(option==="system"&&systemDark)?"light":"dark";
+        save();setTheme();renderSettings();toast("Appearance switched to "+state.settings.theme+" mode.");
+        return;
+      }
+      const bookLink=e.target.closest('[data-today-book]');
+      if(bookLink){
+        const bookId=bookLink.dataset.todayBook,sessionId=bookLink.dataset.session;
+        if(window.StewardBooks?.openFromToday)window.StewardBooks.openFromToday(bookId,sessionId);
+        else switchTab('books');
+        return;
+      }
       const tab = e.target.closest('[data-tab]');
       if (tab) { switchTab(tab.dataset.tab); return; }
       const action = e.target.closest('[data-action]');
@@ -1282,6 +1353,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     });
     window.addEventListener('pagehide', () => { clearTimeout(saveNoteTimeout); save(); });
     setInterval(rolloverIfNeeded,60000);
+    window.addEventListener('steward:books-updated', renderToday);
   }
   function rolloverIfNeeded() {
     const newKey = nowDayKey();

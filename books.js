@@ -6,6 +6,13 @@
   if(!root||!bridge?.updateBooks)return;
   let selectedId=null;
   let preview=null;
+  const schedule=window.StewardBookSchedule;
+  const currentDay=()=>bridge.dayKey?.()||new Date().toISOString().slice(0,10);
+  const weekdays=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]];
+  const readableDate=key=>key||"your next reading day";
+  const currentReading=book=>schedule?.dueSession(book,currentDay(),true) ||
+    schedule?.nextSession(book,currentDay()) || null;
+  const progressOf=(book,session)=>schedule?.percentage(book,session)||0;
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const books=()=>bridge.snapshot().books||[];
   const selected=()=>books().find(b=>b.id===selectedId)||books()[0]||null;
@@ -26,31 +33,47 @@
     return okay;
   }
   function aiPrompt(book){
-    return `Create a structured reading plan for my physical book.
+    const days=(schedule?.daysOf(book)||[1,2,3,4,5]).map(day=>
+      ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]).join(", ");
+    return `Build a practical, chapter-aware reading plan for my book for use inside Steward.
 
-Title: ${book.title}
-Author: ${book.author || "Not supplied"}
-Edition: ${book.edition || "Not supplied"}
-Total pages: ${book.totalPages || "Unknown"}
-Target reading days per week: ${book.daysPerWeek}
-Table of contents or supplied chapter names (may be incomplete):
-${book.toc || "Not supplied"}
+Book title: ${book.title}
+Author: ${book.author||"Not supplied"}
+Edition: ${book.edition||"Not supplied"}
+Total printed pages: ${book.totalPages||"Unknown"}
+Starting date: ${book.startDate||currentDay()}
+My reading days: ${days}
+Table of contents / supplied page references:
+${book.toc||"Not supplied"}
 
-Give a practical, non-punitive sequence of reading sessions. Use only the
-contents and page references provided; DO NOT invent chapter names or page
-numbers. If page ranges are unknown, set them to null.
-Return valid JSON inside a code block using exactly this shape:
+Return ordered, manageable reading SESSIONS. Steward calculates the actual days
+from the start date and weekdays I set in Books. Do not set rigid deadlines;
+unfinished sessions carry forward until I explicitly finish them.
+Only include supplied or verifiable chapter names and page ranges.
+DO NOT invent page numbers, chapter titles, EPUB section indexes or copyrighted text.
+If a value is unknown use null (or empty string for a chapter label).
+Keep sessions meaningful and suited for opening ONLY that session in the reader.
+For PDFs, precise pageStart and pageEnd matter when known.
+For EPUBs, numbered epubStart and epubEnd may ONLY be specified if I explicitly
+provide verified section indexes. Otherwise leave them null; I can map them
+inside Steward using the actual uploaded book.
+
+Return valid JSON in a fenced code block, without commentary inside the JSON:
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "bookTitle": "${book.title.replace(/"/g,"'")}",
   "planTitle": "My reading plan",
   "sessions": [
-    {"id":"session-1","order":1,"label":"Read chapter 1",
-     "chapterStart":"","chapterEnd":"","pageStart":null,"pageEnd":null,"notes":""}
+    {
+      "id": "session-1", "order": 1, "label": "Read first assigned section",
+      "chapterStart": "", "chapterEnd": "",
+      "pageStart": null, "pageEnd": null,
+      "epubStart": null, "epubEnd": null, "notes": ""
+    }
   ]
 }
-Use one distinct ID and ascending order for each session. You may add a short
-plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
+The goal is one scheduled session at a time, readable on my phone, with a
+progress bar that lets me stop and continue another day. Don't invent content.`;
   }
   function parseImport(raw,book){
     let payload;
@@ -91,7 +114,13 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
       if(pageStart&&pageEnd&&pageEnd<pageStart)throw new Error("Session "+(i+1)+": ending page is before the starting page.");
       if(book.totalPages && (pageStart>book.totalPages||pageEnd>book.totalPages))
         throw new Error("Session "+(i+1)+": page exceeds the book's "+book.totalPages+" pages.");
+      const epubStart=cleanPage(entry.epubStart),epubEnd=cleanPage(entry.epubEnd);
+      if(epubStart&&epubEnd&&epubEnd<epubStart)
+        throw new Error("Session "+(i+1)+": EPUB end section is before the start.");
+      const dueDate=schedule?.validKey(entry.dueDate)?entry.dueDate:"";
+      if(entry.dueDate&&!dueDate)warnings.push("Session "+(i+1)+": invalid due date omitted.");
       sessions.push({id,order:i+1,label,pageStart,pageEnd,
+        epubStart,epubEnd,dueDate,
         chapterStart:String(entry.chapterStart||"").slice(0,100),
         chapterEnd:String(entry.chapterEnd||"").slice(0,100),
         notes:String(entry.notes||"").slice(0,500)});
@@ -103,51 +132,128 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
     return {bookId:book.id,title:String(payload.planTitle||"Imported reading plan").trim().slice(0,120),sessions,warnings};
   }
   function nextSession(book){
-    return book.plan.sessions.find(s=>!book.completed[s.id])||null;
+    return schedule?.nextSession(book,currentDay())?.session ||
+      book.plan.sessions.find(s=>!book.completed[s.id])||null;
   }
   function readingStatus(book){
     const all=book.plan.sessions.length,done=book.plan.sessions.filter(s=>book.completed[s.id]).length;
     return all?`${done} of ${all} sessions read`:"No reading plan yet";
   }
   function renderBook(book){
-    const current=nextSession(book),all=book.plan.sessions,done=all.length-all.filter(s=>!book.completed[s.id]).length;
+    const entry=currentReading(book);
+    const current=entry?.session||null, all=book.plan.sessions;
+    const today=currentDay(),due=Boolean(entry?.date&&entry.date<=today);
+    const progress=current?progressOf(book,current):0;
+    const progressData=current?(book.sessionProgress?.[current.id]||{}):{};
+    const done=all.filter(session=>book.completed[session.id]).length;
+    const days=new Set(schedule?.daysOf(book)||[]);
     return `<section class="panel books-detail">
-      <div class="section-top"><div><span class="eyebrow dark">${esc(book.type==="physical"?"PHYSICAL BOOK":"DIGITAL BOOK")}</span>
-        <h2>${esc(book.title)}</h2><p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
+      <div class="section-top"><div>
+        <span class="eyebrow dark">${esc(book.type==="physical"?"PRINTED BOOK":book.type.toUpperCase()+" BOOK")}</span>
+        <h2>${esc(book.title)}</h2>
+        <p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
       </div><button type="button" class="btn text" data-book-action="delete">Remove book</button></div>
-      <div class="books-progress">${esc(readingStatus(book))}${book.currentPage?" · Page "+book.currentPage:""}</div>
-      ${current?`<div class="books-current"><span class="worship-eyebrow">NEXT READING</span>
+      <div class="books-progress">${esc(readingStatus(book))}
+        ${book.currentPage?" · Last recorded page "+book.currentPage:""}</div>
+      ${current?`<div class="books-current" id="books-current-session">
+        <div class="books-session-eyebrow">${due?(entry.carried?"CARRIED FORWARD · STILL YOUR NEXT READING":"SCHEDULED FOR TODAY"):
+          "COMING UP · "+esc(readableDate(entry.date))}</div>
         <h3>${esc(current.label)}</h3>
-        ${current.pageStart?`<p>Pages ${current.pageStart}${current.pageEnd?"–"+current.pageEnd:""}</p>`:""}
-        <button class="btn primary" type="button" data-book-action="mark" data-session="${esc(current.id)}">Mark session read ✓</button></div>`:
-        all.length?`<div class="books-current"><strong>Plan complete.</strong><p>Review any session or start another plan when ready.</p></div>`:
-        `<div class="books-current"><strong>No plan yet.</strong><p>Add a session manually or copy an AI prompt.</p></div>`}
-      <details class="books-detail-toggle"><summary>Reading sessions (${done}/${all.length})</summary>
-        <div class="books-sessions">${all.map(session=>`<div class="books-session">
-          <span>${book.completed[session.id]?"✓":"○"} ${esc(session.label)}</span>
-          <button type="button" class="btn text" data-book-action="${book.completed[session.id]?"undo":"mark"}"
-            data-session="${esc(session.id)}">${book.completed[session.id]?"Undo":"Mark read"}</button>
-        </div>`).join("")||"<p>No sessions added.</p>"}</div>
+        <p>${current.pageStart?"Pages "+current.pageStart+(current.pageEnd?"–"+current.pageEnd:""):
+          current.chapterStart?esc(current.chapterStart)+(current.chapterEnd&&current.chapterEnd!==current.chapterStart?" through "+esc(current.chapterEnd):""):
+          "One planned reading session"}</p>
+        <div class="books-progress-line">
+          <span>Progress on this session</span><strong>${progress}%</strong>
+        </div>
+        <div class="books-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+          aria-valuenow="${progress}" aria-label="Progress on assigned reading">
+          <span style="width:${progress}%"></span>
+        </div>
+        <div class="worship-actions books-reading-actions">
+          <button type="button" class="btn primary" data-book-action="read-session"
+            data-session="${esc(current.id)}">${book.type==="physical"?"Track this reading":"Read this session"} →</button>
+          <button type="button" class="btn secondary" data-book-action="mark"
+            data-session="${esc(current.id)}">Mark finished ✓</button>
+        </div>
+        <form id="books-session-progress-form" class="books-session-progress">
+          <label for="books-progress-page">Page reached
+            <input id="books-progress-page" name="page" type="number" min="0" max="100000"
+              value="${progressData.page||""}" placeholder="${current.pageStart||"Page number"}"></label>
+          <label for="books-progress-percent">Progress (%)
+            <input id="books-progress-percent" name="percent" type="number" min="0" max="99"
+              value="${progress}" placeholder="0"></label>
+          <button class="btn secondary" type="submit">Save my place</button>
+        </form>
+        <p class="books-hint">Stop anytime. This stays your next reading until you explicitly finish it.</p>
+      </div>`:
+      all.length?`<div class="books-current"><strong>Plan complete.</strong>
+        <p>Your checkmarks are saved. Revisit your sessions anytime.</p></div>`:
+      `<div class="books-current"><strong>No plan yet.</strong><p>Add a session or import a plan once.</p></div>`}
+      <details class="books-detail-toggle" id="books-schedule-details">
+        <summary>Reading days and schedule · ${esc((book.startDate||today))}
+          · ${[...days].filter(n=>n!==0).length} days/week</summary>
+        <form id="books-schedule-form" class="books-stack">
+          <label>Start date <input type="date" name="startDate" value="${esc(book.startDate||today)}" required></label>
+          <fieldset class="books-weekday-fieldset"><legend>Read on these days</legend>
+            <div class="books-weekdays">${weekdays.map(([label,n])=>`<label><input type="checkbox" name="readingDay" value="${n}" ${days.has(n)?"checked":""}>${label}</label>`).join("")}</div>
+          </fieldset>
+          <p class="books-hint">Only scheduled readings appear in Today, except Sunday which stays reserved for corporate worship.
+            Unfinished readings continue to appear until complete. Adjust this schedule once; it applies to the entire book.</p>
+          <button class="btn secondary" type="submit">Save reading schedule</button>
+        </form>
       </details>
-      <details class="books-detail-toggle"><summary>Add a reading session manually</summary>
+      <details class="books-detail-toggle"><summary>Reading sessions (${done}/${all.length})</summary>
+        <div class="books-sessions">${(schedule?.planDates(book,today)||[]).map(entry=>{
+          const item=entry.session,marked=Boolean(book.completed[item.id]);
+          return `<div class="books-session"><span>${marked?"✓":"○"} ${esc(item.label)}
+            <small>· ${esc(entry.date)}</small></span>
+            <button type="button" class="btn text" data-book-action="${marked?"undo":"mark"}"
+              data-session="${esc(item.id)}">${marked?"Undo":"Mark read"}</button>
+          </div>`;
+        }).join("")||"<p>No reading sessions yet.</p>"}</div>
+      </details>
+      ${all.length&&book.type!=="physical"?`<details class="books-detail-toggle" id="books-digital-ranges">
+        <summary>Match PDF pages or EPUB sections to your plan · set up once</summary>
+        <p class="books-hint">Use verified pages from your PDF or section numbers shown when opening your EPUB.
+          You can map the whole plan here instead of setting a range every reading day.
+          Leave a field empty to clear an earlier mapping.</p>
+        <form id="books-map-plan-form">
+          <div class="books-mapping-grid">
+            ${all.map((item,index)=>`<div class="books-mapping-row">
+              <strong>${index+1}. ${esc(item.label)}</strong>
+              <div class="books-mapping-inputs">
+                <label>PDF from<input type="number" min="1" max="100000" name="pf-${esc(item.id)}" value="${item.pageStart||""}"></label>
+                <label>PDF to<input type="number" min="1" max="100000" name="pt-${esc(item.id)}" value="${item.pageEnd||""}"></label>
+                <label>EPUB from<input type="number" min="1" max="1500" name="ef-${esc(item.id)}" value="${item.epubStart||""}"></label>
+                <label>EPUB to<input type="number" min="1" max="1500" name="et-${esc(item.id)}" value="${item.epubEnd||""}"></label>
+              </div>
+            </div>`).join("")}
+          </div>
+          <button type="submit" class="btn primary">Save all reading ranges</button>
+        </form>
+      </details>`:""}
+      <details class="books-detail-toggle"><summary>Add a session manually</summary>
         <form id="books-session-form" class="books-stack">
-          <label>Session or chapter title<input type="text" name="label" maxlength="200" placeholder="Chapter 1 or pages 1–20" required></label>
-          <label>From page (optional)<input type="number" name="from" min="1" max="100000"></label>
-          <label>To page (optional)<input type="number" name="to" min="1" max="100000"></label>
+          <label>Session or chapter title<input type="text" name="label" maxlength="200" required placeholder="Chapter 1"></label>
+          <label>From printed page <input type="number" name="from" min="1" max="100000"></label>
+          <label>To printed page <input type="number" name="to" min="1" max="100000"></label>
+          <label>EPUB section from (if known)<input type="number" name="epubFrom" min="1" max="1500"></label>
+          <label>EPUB section to (if known)<input type="number" name="epubTo" min="1" max="1500"></label>
           <button class="btn secondary" type="submit">Add session</button>
         </form>
       </details>
-      <details class="books-detail-toggle"><summary>Reading notes and current page</summary>
+      <details class="books-detail-toggle"><summary>Personal notes</summary>
         <form id="books-progress-form" class="books-stack">
-          <label>Page reached <input type="number" name="page" min="0" max="100000" value="${book.currentPage||0}"></label>
+          <label>Book page reached <input type="number" name="page" min="0" max="100000" value="${book.currentPage||0}"></label>
           <label>Private note <textarea name="note" maxlength="2000" rows="3">${esc(book.note)}</textarea></label>
-          <button class="btn secondary" type="submit">Save my place</button>
+          <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="books-detail-toggle" open><summary>Generate or import reading plan with AI</summary>
-        <p class="books-hint">Copy a prompt for ChatGPT or Claude. AI isn't called from Steward and no private text is sent automatically.</p>
+      <details class="books-detail-toggle" id="books-ai-import"><summary>AI reading plan · set up once</summary>
+        <p class="books-hint">Copy a tailored prompt for your AI, then paste its result or upload JSON/TXT/Markdown.
+          No book text or account data is sent automatically. Only assigned sections will open in the reader.</p>
         <button type="button" class="btn secondary" data-book-action="prompt">Copy AI reading-plan prompt</button>
-        <label for="books-import-text">Paste the AI result (JSON or numbered sessions)</label>
+        <label for="books-import-text">Paste the AI result</label>
         <textarea id="books-import-text" rows="5" placeholder="Paste JSON or numbered sessions here…"></textarea>
         <div class="worship-actions">
           <button type="button" class="btn secondary" data-book-action="preview">Preview plan</button>
@@ -168,6 +274,9 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
       <button type="button" class="btn primary" data-book-action="apply">Confirm and update plan</button></div>`;
   }
   function render(){
+    const visible=document.getElementById("screen-books")?.hidden===false;
+    const scroll=visible?window.scrollY:null;
+    const opened=Array.from(root.querySelectorAll?.("details")||[]).map((node,i)=>node.open?i:-1).filter(i=>i>=0);
     const list=books();
     if(!list.some(x=>x.id===selectedId))selectedId=list[0]?.id||null;
     root.innerHTML=`<section class="panel books-list">
@@ -181,13 +290,20 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
           <label>Format<select name="type"><option value="physical">Physical book</option><option value="epub">EPUB digital book</option><option value="pdf">PDF digital book</option></select></label>
           <label>Edition (optional)<input type="text" name="edition" maxlength="100"></label>
           <label>Total pages (optional)<input type="number" min="1" max="100000" name="totalPages"></label>
-          <label>Reading days per week <select name="daysPerWeek">${[1,2,3,4,5,6,7].map(n=>`<option value="${n}" ${n===5?"selected":""}>${n} ${n===1?"day":"days"}</option>`).join("")}</select></label>
+          <label>Start reading on <input type="date" name="startDate" value="${currentDay()}" required></label>
+          <fieldset class="books-weekday-fieldset"><legend>Choose weekly reading days</legend>
+            <div class="books-weekdays">${weekdays.map(([label,n])=>`<label><input type="checkbox" name="readingDay" value="${n}" ${n<=5?"checked":""}>${label}</label>`).join("")}</div>
+            <small>Sunday stays for corporate worship; optional reading is always available in Books.</small>
+          </fieldset>
           <label>Table of contents (optional)<textarea name="toc" rows="3" maxlength="5000" placeholder="List the chapter names and pages you know"></textarea></label>
           <button class="btn primary" type="submit">Add to my library</button>
         </form>
       </details>
     </section>
     ${selected()?renderBook(selected()):""}`;
+    if(opened.length)for(const [i,node] of Array.from(root.querySelectorAll?.("details")||[]).entries())
+      if(opened.includes(i))node.open=true;
+    if(scroll!==null)window.scrollTo({top:scroll,behavior:"instant"});
   }
   function modify(fn){
     const okay=bridge.updateBooks(fn);
@@ -201,6 +317,18 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
     if(kind==="select"){selectedId=button.dataset.id;preview=null;render();return;}
     const book=selected();
     if(!book)return;
+    if(kind==="read-session"){
+      const session=book.plan.sessions.find(item=>item.id===button.dataset.session);
+      if(!session)return;
+      if(book.type==="physical"){
+        document.getElementById("books-session-progress-form")?.querySelector('input[name="page"]')?.focus();
+        notice("Record where you stopped, or mark this session finished when you have read it.");
+      }else{
+        try{await window.StewardBookFiles?.readBook?.(book.id,session.id);}
+        catch(error){notice("Reader: "+error.message);}
+      }
+      return;
+    }
     if(kind==="prompt"){
       const okay=await copyText(aiPrompt(book));
       notice(okay?"AI prompt copied. Paste it into your preferred AI.":"Copy failed; select the prompt in a supported browser.");
@@ -224,9 +352,13 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
           }
         }
         b.history=b.history.slice(-350);
+        const prior=b.sessionProgress||{},progress={};
+        for(const item of proposed.sessions) {
+          if(old.get(item.id)?.label===item.label&&prior[item.id])progress[item.id]=prior[item.id];
+        }
         b.plan={title:proposed.title,sessions:proposed.sessions};
         b.planVersion=(b.planVersion||1)+1;
-        b.completed=kept;b.updatedAt=stamp();
+        b.completed=kept;b.sessionProgress=progress;b.updatedAt=stamp();
       });
       preview=null;render();notice("Reading plan applied.");
     }else if(kind==="mark"||kind==="undo"){
@@ -252,7 +384,8 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
   }
   function submit(event){
     const form=event.target;
-    if(!["books-add-form","books-session-form","books-progress-form"].includes(form.id))return;
+    if(!["books-add-form","books-session-form","books-progress-form",
+      "books-schedule-form","books-session-progress-form","books-map-plan-form"].includes(form.id))return;
     event.preventDefault();
     const fd=new FormData(form),book=selected();
     if(form.id==="books-add-form"){
@@ -260,11 +393,15 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
       if(!title)return;
       if(books().length>=35){notice("Library currently supports up to 35 books.");return;}
       const newId=makeId("book");
+      const days=fd.getAll("readingDay").map(Number).filter(n=>n>=1&&n<=6);
+      const startDate=String(fd.get("startDate")||currentDay());
+      if(!days.length||!schedule.validKey(startDate)){notice("Choose a start date and at least one reading day.");return;}
       if(modify(all=>all.push({id:newId,title,author:String(fd.get("author")||"").trim(),
         edition:String(fd.get("edition")||"").trim(),type:String(fd.get("type")||"physical"),
         totalPages:cleanPage(fd.get("totalPages")),toc:String(fd.get("toc")||""),
-        daysPerWeek:Number(fd.get("daysPerWeek"))||5,
-        plan:{title:"",sessions:[]},planVersion:1,completed:{},history:[],currentPage:0,updatedAt:stamp()}))){
+        daysPerWeek:days.length,readingDays:days,startDate,
+        plan:{title:"",sessions:[]},planVersion:1,completed:{},history:[],sessionProgress:{},
+        currentPage:0,updatedAt:stamp()}))){
         selectedId=newId;preview=null;render();notice("Book added.");
       }
       return;
@@ -273,7 +410,9 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
     if(form.id==="books-session-form"){
       const label=String(fd.get("label")||"").trim().slice(0,200);
       const pageStart=cleanPage(fd.get("from")),pageEnd=cleanPage(fd.get("to"));
-      if(!label||pageStart&&pageEnd&&pageEnd<pageStart){notice("Check your session name and page range.");return;}
+      const epubStart=cleanPage(fd.get("epubFrom")),epubEnd=cleanPage(fd.get("epubTo"));
+      if(!label||pageStart&&pageEnd&&pageEnd<pageStart||
+        epubStart&&epubEnd&&epubEnd<epubStart){notice("Check your session name and reading ranges.");return;}
       if(book.totalPages&&(pageStart>book.totalPages||pageEnd>book.totalPages)){
         notice("Page range exceeds the total pages recorded for the book.");return;
       }
@@ -281,10 +420,68 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
       modify(all=>{
         const b=all.find(x=>x.id===book.id);
         b.plan.sessions.push({id:makeId("session"),order:b.plan.sessions.length+1,label,
-          chapterStart:"",chapterEnd:"",pageStart,pageEnd,notes:""});
+          chapterStart:"",chapterEnd:"",pageStart,pageEnd,epubStart,epubEnd,dueDate:"",notes:""});
         b.plan.title ||= "My reading plan";b.updatedAt=stamp();
       });
       render();notice("Reading session added.");
+    }else if(form.id==="books-map-plan-form"){
+      const updates=[];
+      for(const item of book.plan.sessions){
+        const pf=cleanPage(fd.get("pf-"+item.id)),pt=cleanPage(fd.get("pt-"+item.id));
+        const ef=cleanPage(fd.get("ef-"+item.id)),et=cleanPage(fd.get("et-"+item.id));
+        if(pf&&pt&&pt<pf||ef&&et&&et<ef||
+          book.totalPages&&(pf>book.totalPages||pt>book.totalPages)||
+          ef>1500||et>1500){
+          notice("Invalid range in "+item.label+". Check start and end.");return;
+        }
+        updates.push({id:item.id,pageStart:pf,pageEnd:pt,epubStart:ef,epubEnd:et});
+      }
+      if(!window.confirm("Save the PDF/EPUB ranges for all "+updates.length+
+        " sessions? This keeps your checkmarks, notes and partial reading progress."))return;
+      modify(all=>{
+        const b=all.find(x=>x.id===book.id);
+        if(!b)return;
+        const lookup=new Map(updates.map(x=>[x.id,x]));
+        for(const item of b.plan.sessions)Object.assign(item,lookup.get(item.id)||{});
+        b.updatedAt=stamp();
+      });
+      render();notice("Reading ranges saved for the entire plan.");
+    }else if(form.id==="books-schedule-form"){
+      const days=fd.getAll("readingDay").map(Number).filter(n=>n>=1&&n<=6);
+      const startDate=String(fd.get("startDate")||"");
+      if(!days.length||!schedule.validKey(startDate)){
+        notice("Choose a valid start date and at least one weekday.");return;
+      }
+      if(!window.confirm("Update scheduled days for this book? Your completed readings and saved progress remain untouched."))return;
+      modify(all=>{
+        const b=all.find(x=>x.id===book.id);if(!b)return;
+        b.readingDays=days;b.daysPerWeek=days.length;b.startDate=startDate;b.updatedAt=stamp();
+      });
+      render();notice("Your reading schedule is saved.");
+    }else if(form.id==="books-session-progress-form"){
+      const entry=currentReading(book),session=entry?.session;
+      if(!session)return;
+      const rawPage=String(fd.get("page")||"").trim();
+      const page=rawPage?cleanPage(rawPage):null;
+      const rawPct=Number(fd.get("percent")||0);
+      if(rawPage&&!page||!Number.isInteger(rawPct)||rawPct<0||rawPct>99||
+        page&&book.totalPages&&page>book.totalPages||
+        page&&session.pageStart&&page<session.pageStart||
+        page&&session.pageEnd&&page>session.pageEnd){
+        notice("Choose a page within this reading, and 0–99% until finished.");return;
+      }
+      const calculated=page&&session.pageStart&&session.pageEnd?
+        Math.max(0,Math.min(99,Math.round((page-session.pageStart+1)/
+          (session.pageEnd-session.pageStart+1)*100))):rawPct;
+      modify(all=>{
+        const b=all.find(x=>x.id===book.id);if(!b)return;
+        b.sessionProgress ||= {};
+        const existing=b.sessionProgress[session.id]||{};
+        b.sessionProgress[session.id]={...existing,page,percent:calculated,updatedAt:stamp()};
+        if(page)b.currentPage=page;
+        b.updatedAt=stamp();
+      });
+      render();notice("Saved your place. Resume whenever you like.");
     }else if(form.id==="books-progress-form"){
       const page=Number(fd.get("page")||0);
       if(!Number.isInteger(page)||page<0||page>100000||(book.totalPages&&page>book.totalPages)){
@@ -307,11 +504,83 @@ plain-language summary after the JSON. Do not reproduce copyrighted book text.`;
     try{preview=parseImport(await file.text(),book);render();notice("AI reading-plan preview ready.");}
     catch(e){notice("Could not import plan: "+e.message);}
   }
+  function saveSessionProgress(bookId,sessionId,progress) {
+    const book=books().find(b=>b.id===bookId);
+    if(!book||!book.plan.sessions.some(item=>item.id===sessionId))return false;
+    return modify(all=>{
+      const b=all.find(item=>item.id===bookId);
+      b.sessionProgress ||= {};
+      const earlier=b.sessionProgress[sessionId]||{};
+      const pct=Number(progress.percent);
+      const page=Number(progress.page);
+      const section=Number(progress.epubIndex);
+      const fraction=Number(progress.scrollFraction);
+      b.sessionProgress[sessionId]={
+        ...earlier,
+        percent:Number.isFinite(pct)?Math.min(99,Math.max(0,Math.round(pct))):earlier.percent||0,
+        page:Number.isInteger(page)&&page>0&&page<=100000?page:earlier.page||null,
+        epubIndex:Number.isInteger(section)&&section>0&&section<=1500?section:earlier.epubIndex||null,
+        scrollFraction:Number.isFinite(fraction)?Math.max(0,Math.min(1,fraction)):earlier.scrollFraction||0,
+        updatedAt:stamp()
+      };
+      if(Number.isInteger(page)&&page>0)b.currentPage=page;
+      b.updatedAt=stamp();
+    });
+  }
+  function saveSessionMapping(bookId,sessionId,first,last) {
+    if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>1500)return false;
+    const result=modify(all=>{
+      const book=all.find(x=>x.id===bookId);
+      const session=book?.plan.sessions.find(x=>x.id===sessionId);
+      if(session){session.epubStart=first;session.epubEnd=last;book.updatedAt=stamp();}
+    });
+    if(result)notice("This reading is mapped to EPUB sections "+first+"–"+last+".");
+    return result;
+  }
+  function savePageMapping(bookId,sessionId,first,last) {
+    if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>100000)return false;
+    const result=modify(all=>{
+      const book=all.find(x=>x.id===bookId);
+      const session=book?.plan.sessions.find(x=>x.id===sessionId);
+      if(session){session.pageStart=first;session.pageEnd=last;book.updatedAt=stamp();}
+    });
+    if(result)notice("Saved this session's PDF pages "+first+"–"+last+".");
+    return result;
+  }
+  function completeSession(bookId,sessionId) {
+    const book=books().find(b=>b.id===bookId);
+    const session=book?.plan.sessions.find(s=>s.id===sessionId);
+    if(!book||!session)return false;
+    if(!window.confirm('Mark "'+session.label+'" finished? This reading will leave Today and the next scheduled session will take its place.'))return false;
+    const result=modify(all=>{
+      const b=all.find(x=>x.id===bookId);
+      b.completed[sessionId]=stamp();
+      if(session.pageEnd)b.currentPage=Math.max(b.currentPage||0,session.pageEnd);
+      b.updatedAt=stamp();
+    });
+    if(result)notice("Reading finished. Your next session follows its schedule.");
+    return result;
+  }
+  async function openFromToday(bookId,sessionId){
+    const book=books().find(b=>b.id===bookId);
+    if(!book)return;
+    selectedId=bookId;preview=null;
+    document.querySelector('[data-tab="books"]')?.click();
+    render();
+    if(book.type==="physical"){
+      document.getElementById("books-current-session")?.scrollIntoView({block:"start",behavior:"smooth"});
+      notice("Continue this reading. Save your page when you stop.");
+      return;
+    }
+    try{await window.StewardBookFiles?.readBook?.(bookId,sessionId);}
+    catch(error){notice("Reader: "+error.message);}
+  }
   root.addEventListener("click",action);
   root.addEventListener("submit",submit);
   root.addEventListener("change",fileChanged);
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
-  window.StewardBooks=Object.freeze({render,aiPrompt,parseImport});
+  window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
+    saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();
 })();

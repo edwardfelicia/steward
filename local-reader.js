@@ -3,24 +3,104 @@
   "use strict";
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const decoder=new TextDecoder("utf-8");
-  let dialog,active=null,ticket=0;
+  let dialog,active=null,ticket=0,progressTimer=null;
+  function readerPref(name,fallback) {
+    try{return localStorage.getItem("steward.reader."+name)||fallback;}catch{return fallback;}
+  }
+  function readerSetting(name,value) {
+    try{localStorage.setItem("steward.reader."+name,value);}catch{}
+  }
+  function theme(){
+    const value=readerPref("theme","auto");
+    if(value==="light"||value==="dark")return value;
+    const appTheme=document.documentElement.dataset.theme;
+    return appTheme==="dark"||(appTheme!=="light"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches)?"dark":"light";
+  }
+  function applyReaderAppearance(){
+    if(!dialog)return;
+    dialog.dataset.readerTheme=theme();
+    const font=Math.min(26,Math.max(16,Number(readerPref("font","19"))||19));
+    dialog.style.setProperty("--book-font-size",font+"px");
+    const toggle=dialog.querySelector('[data-reader-action="theme"]');
+    if(toggle)toggle.textContent=theme()==="dark"?"☀ Day":"☾ Night";
+  }
+  function setProgress(percent){
+    if(!active||!dialog)return;
+    const value=Math.max(0,Math.min(99,Math.round(Number(percent)||0)));
+    active.percent=value;
+    const bar=dialog.querySelector("#local-reader-meter");
+    const label=dialog.querySelector("#local-reader-percent");
+    const wrapper=dialog.querySelector("#local-reader-progress");
+    if(bar){bar.style.width=value+"%";bar.parentElement.setAttribute("aria-valuenow",String(value));}
+    if(label)label.textContent=value+"%";
+    if(wrapper)wrapper.hidden=!active.session;
+  }
+  function setReaderTitle(opts){
+    const h=document.getElementById("local-reader-title"),sub=document.getElementById("local-reader-subtitle");
+    if(h)h.textContent=opts.title||"Reader";
+    if(sub)sub.textContent=opts.session?.label||"Personal library";
+    applyReaderAppearance();
+    setProgress(opts.progress?.percent||0);
+  }
+
   function asDialog(){
     if(dialog)return dialog;
     dialog=document.createElement("dialog");
     dialog.id="steward-file-reader";
     dialog.className="books-reader-dialog";
-    dialog.innerHTML='<div class="books-reader-top"><strong id="local-reader-title">Reading</strong><button class="btn text" type="button" data-reader-action="close">Close ✕</button></div><div id="local-reader-body" class="books-reader-body"></div><div id="local-reader-controls" class="books-reader-controls"></div>';
+    dialog.innerHTML='<div class="books-reader-top"><div class="books-reader-title"><small>FOCUSED READING</small><strong id="local-reader-title">Reading</strong><span id="local-reader-subtitle"></span></div><div class="books-reader-actions"><button class="books-reader-tool" type="button" data-reader-action="smaller" aria-label="Smaller text">A−</button><button class="books-reader-tool" type="button" data-reader-action="larger" aria-label="Larger text">A+</button><button class="books-reader-tool" type="button" data-reader-action="theme">☾ Night</button><button class="books-reader-tool" type="button" data-reader-action="close" aria-label="Close reader">✕</button></div></div><div id="local-reader-progress" class="books-reader-progress" hidden><div><span>Progress on this reading</span><strong id="local-reader-percent">0%</strong></div><div class="books-reader-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="local-reader-meter"></span></div></div><div id="local-reader-body" class="books-reader-body" tabindex="0"></div><div id="local-reader-controls" class="books-reader-controls"></div>';
     document.body.appendChild(dialog);
-    dialog.addEventListener("click",event=>{
+    dialog.addEventListener("click",async event=>{
       const action=event.target.closest("[data-reader-action]")?.dataset.readerAction;
       if(action==="close"){close();return;}
-      if(action==="prev")showChapter(-1);
-      if(action==="next")showChapter(1);
+      if(action==="prev"||action==="next"){await showChapter(action==="next"?1:-1);return;}
+      if(action==="theme"){
+        readerSetting("theme",theme()==="dark"?"light":"dark");
+        applyReaderAppearance();return;
+      }
+      if(action==="smaller"||action==="larger"){
+        const next=Math.max(16,Math.min(26,Number(readerPref("font","19"))+(action==="larger"?2:-2)));
+        readerSetting("font",String(next));applyReaderAppearance();return;
+      }
+      if(action==="pdf-prev"||action==="pdf-next"){
+        showPdfPage((active?.page||1)+(action==="pdf-next"?1:-1));return;
+      }
+      if(action==="complete"){
+        const ok=await active?.onComplete?.();
+        if(ok)close();
+      }
     });
+    dialog.addEventListener("submit",async event=>{
+      if(!["reader-map-epub","reader-map-pdf","reader-pdf-jump"].includes(event.target.id))return;
+      event.preventDefault();
+      const data=new FormData(event.target);
+      if(event.target.id==="reader-pdf-jump"){showPdfPage(Number(data.get("page")));return;}
+      const first=Number(data.get("first")),last=Number(data.get("last"));
+      if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||
+        (event.target.id==="reader-map-epub"&&last>active?.contents?.sections?.length)||
+        (event.target.id==="reader-map-pdf"&&last>100000))return;
+      if(event.target.id==="reader-map-epub"){
+        if(!active.onMap?.(first,last))return;
+        active.start=first-1;active.end=last-1;active.index=first-1;
+        await showChapter(0);return;
+      }
+      if(!active.onMapPages?.(first,last))return;
+      active.session={...active.session,pageStart:first,pageEnd:last};
+      showPdfPage(first);
+    });
+    dialog.querySelector("#local-reader-body").addEventListener("scroll",()=>{
+      if(active?.kind!=="epub"||!active.session)return;
+      updateEpubProgress();
+      clearTimeout(progressTimer);
+      progressTimer=setTimeout(persistEpubProgress,800);
+    },{passive:true});
     dialog.addEventListener("close",cleanup);
+    applyReaderAppearance();
     return dialog;
   }
   function cleanup(){
+    clearTimeout(progressTimer);
+    if(active?.kind==="epub"&&active.session)persistEpubProgress();
     ++ticket;
     if(active?.objectUrl)URL.revokeObjectURL(active.objectUrl);
     active=null;
@@ -30,18 +110,61 @@
     else cleanup();
   }
   function openPdf(blob,opts) {
-    const element=asDialog(),name=esc(opts.title||"My PDF");
-    const objectUrl=URL.createObjectURL(blob);
-    active={kind:"pdf",objectUrl};
-    document.getElementById("local-reader-title").textContent=opts.title||"PDF";
-    document.getElementById("local-reader-body").innerHTML=
-      `<p class="books-hint">PDF pages display inside Steward where your browser supports them. On some phones, choose Open PDF in browser. Your file remains local.</p>
-        <iframe class="books-pdf-frame" title="${name}" src="${esc(objectUrl)}"></iframe>`;
-    document.getElementById("local-reader-controls").innerHTML=
-      `<a class="btn secondary" href="${esc(objectUrl)}" target="_blank" rel="noopener noreferrer">Open PDF in browser ↗</a>
-       <a class="btn text" href="${esc(objectUrl)}" download="${esc(opts.fileName||"book.pdf")}">Save a copy</a>`;
+    const element=asDialog(),objectUrl=URL.createObjectURL(blob);
+    active={kind:"pdf",objectUrl,session:opts.session||null,
+      onProgress:opts.onProgress,onComplete:opts.onComplete,onMapPages:opts.onMapPages,
+      progress:opts.progress||{},percent:Number(opts.progress?.percent)||0,page:0};
+    setReaderTitle(opts);
     if(typeof element.showModal==="function")element.showModal();
     else element.setAttribute("open","");
+    if(!active.session){
+      document.getElementById("local-reader-body").innerHTML=
+        `<p class="books-reader-note">Your personal PDF opens in the device's PDF viewer.
+          This file remains offline on your device.</p>
+        <iframe class="books-pdf-frame" title="${esc(opts.title||"PDF")}" src="${esc(objectUrl)}"></iframe>`;
+      document.getElementById("local-reader-controls").innerHTML=
+        '<span class="books-reader-note">Reading a personal copy without a reading plan.</span>';
+      return;
+    }
+    if(!active.session.pageStart){
+      document.getElementById("local-reader-body").innerHTML=`
+        <div class="books-reader-setup"><h3>Set the pages for this reading</h3>
+          <p>Steward needs the first and last page to focus on only the planned portion.
+             Save the range once; it will be remembered on your other devices.</p>
+          <form id="reader-map-pdf" class="books-reader-map">
+            <label>First page<input name="first" type="number" min="1" max="100000" required></label>
+            <label>Last page<input name="last" type="number" min="1" max="100000" required></label>
+            <button class="btn primary" type="submit">Save pages and start</button>
+          </form>
+        </div>`;
+      document.getElementById("local-reader-controls").innerHTML="";
+      return;
+    }
+    showPdfPage(Number(opts.progress?.page)||active.session.pageStart);
+  }
+  function showPdfPage(value){
+    const local=active;
+    if(!local||local.kind!=="pdf"||!local.session)return;
+    const first=Number(local.session.pageStart)||1;
+    const last=Math.max(first,Number(local.session.pageEnd)||first);
+    const page=Math.max(first,Math.min(last,Number(value)||first));
+    local.page=page;
+    const percent=Math.max(1,Math.min(99,Math.round((page-first+1)/(last-first+1)*99)));
+    setProgress(percent);
+    const src=local.objectUrl+"#page="+page+"&zoom=page-width";
+    document.getElementById("local-reader-body").innerHTML=`
+      <p class="books-reader-note">Planned portion: pages ${first}–${last}. Your saved page: ${page}.
+        The browser's built-in PDF viewer may allow navigation outside this portion;
+        use the controls below to record where you stopped.</p>
+      <iframe class="books-pdf-frame" title="Assigned PDF page ${page}" src="${esc(src)}"></iframe>`;
+    document.getElementById("local-reader-controls").innerHTML=`
+      <button type="button" class="btn secondary" data-reader-action="pdf-prev" ${page===first?"disabled":""}>← Previous</button>
+      <form id="reader-pdf-jump" class="books-reader-jump"><label>Page
+        <input type="number" name="page" value="${page}" min="${first}" max="${last}" required>
+      </label><button type="submit" class="btn text">Go</button></form>
+      <button type="button" class="btn secondary" data-reader-action="pdf-next" ${page===last?"disabled":""}>Next →</button>
+      <button type="button" class="btn primary" data-reader-action="complete">Finished ✓</button>`;
+    local.onProgress?.({percent,page});
   }
   function zipEntries(buffer){
     const view=new DataView(buffer),bytes=new Uint8Array(buffer);
@@ -142,37 +265,101 @@
   }
   function safeChapter(markup){
     const documentHtml=new DOMParser().parseFromString(markup,"text/html");
-    for(const node of documentHtml.querySelectorAll("script,style,noscript,svg,iframe,object,embed,form,link,meta,video,audio,canvas"))node.remove();
-    let nodes=Array.from(documentHtml.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,blockquote,pre")).filter(n=>n.textContent?.trim());
+    for(const node of documentHtml.querySelectorAll(
+      "script,style,noscript,svg,iframe,object,embed,form,link,meta,video,audio,canvas,figure,img"))
+      node.remove();
+    const inline=node=>{
+      if(node.nodeType===3)return esc(node.textContent||"");
+      if(node.nodeType!==1)return "";
+      const tag=node.tagName.toLowerCase();
+      const children=Array.from(node.childNodes).map(inline).join("");
+      if(tag==="br")return "<br>";
+      if(["b","strong","i","em","sup","sub","small"].includes(tag))
+        return "<"+tag+">"+children+"</"+tag+">";
+      return children;
+    };
+    const selectors="h1,h2,h3,h4,h5,h6,p,li,blockquote,pre";
+    let nodes=Array.from(documentHtml.querySelectorAll(selectors))
+      .filter(node=>!node.parentElement?.closest(selectors));
     if(!nodes.length)nodes=[documentHtml.body];
-    let used=0;
-    return nodes.slice(0,1200).map(node=>{
-      const tag=/^h[1-6]$/i.test(node.tagName)?"h3":node.tagName==="LI"?"li":
-        node.tagName==="BLOCKQUOTE"?"blockquote":"p";
-      const text=(node.textContent||"").replace(/\s+/g," ").trim().slice(0,5000);
-      used+=text.length;
-      return used<=300000?`<${tag}>${esc(text)}</${tag}>`:"";
-    }).join("")||"<p>No readable text in this chapter.</p>";
+    let total=0;
+    const result=[];
+    for(const node of nodes.slice(0,1600)){
+      const plain=(node.textContent||"").trim();
+      if(!plain)continue;
+      total+=plain.length;
+      if(total>300000)break;
+      const sourceTag=node.tagName.toLowerCase();
+      const tag=/^h[1-6]$/.test(sourceTag)?"h3":
+        sourceTag==="blockquote"?"blockquote":"p";
+      const clazz=sourceTag==="li"?' class="books-epub-list"':
+        sourceTag==="pre"?' class="books-epub-verse"':"";
+      result.push("<"+tag+clazz+">"+inline(node)+"</"+tag+">");
+    }
+    return result.join("")||"<p>No readable text in this section.</p>";
+  }
+  function updateEpubProgress(){
+    const local=active;
+    if(!local||local.kind!=="epub"||!local.session)return;
+    const body=document.getElementById("local-reader-body");
+    const max=Math.max(1,body.scrollHeight-body.clientHeight);
+    const fraction=Math.min(1,Math.max(0,body.scrollTop/max));
+    const count=Math.max(1,local.end-local.start+1);
+    const percent=Math.min(99,Math.floor(((local.index-local.start)+fraction)/count*100));
+    local.scrollFraction=fraction;
+    setProgress(percent);
+  }
+  function persistEpubProgress(){
+    const local=active;
+    if(!local||local.kind!=="epub")return;
+    if(local.session){
+      updateEpubProgress();
+      local.onProgress?.({percent:local.percent||0,
+        epubIndex:local.index+1,scrollFraction:local.scrollFraction||0});
+    }else local.onPosition?.(String(local.index));
   }
   async function showChapter(delta){
     const local=active;
     if(!local||local.kind!=="epub")return;
-    const newIndex=Math.max(0,Math.min(local.contents.sections.length-1,local.index+delta));
-    local.index=newIndex;
-    const seq=++ticket;
+    const oldIndex=local.index;
+    if(delta!==0)persistEpubProgress();
+    const first=Number.isInteger(local.start)?local.start:0;
+    const last=Number.isInteger(local.end)?local.end:local.contents.sections.length-1;
+    const index=Math.max(first,Math.min(last,oldIndex+delta));
+    local.index=index;
+    const sequence=++ticket;
     const body=document.getElementById("local-reader-body");
-    body.innerHTML="<p>Opening chapter…</p>";
+    body.innerHTML='<p class="books-reader-note">Opening your assigned section…</p>';
+    const savedFraction=delta===0&&local.progress?.epubIndex===index+1?
+      Number(local.progress?.scrollFraction)||0:0;
     try{
-      const text=await decodeEntry(local.contents.zip,local.contents.sections[newIndex]);
-      if(seq!==ticket||active!==local)return;
-      body.innerHTML=`<article class="books-epub-chapter">${safeChapter(text)}</article>`;
-      body.scrollTop=0;
-      local.onPosition?.(String(newIndex));
-    }catch(e){if(seq===ticket)body.innerHTML=`<p class="books-warning">${esc(e.message)}</p>`;}
-    document.getElementById("local-reader-controls").innerHTML=
-      `<button class="btn secondary" type="button" data-reader-action="prev" ${newIndex===0?"disabled":""}>← Previous</button>
-       <span>Chapter ${newIndex+1} of ${local.contents.sections.length}</span>
-       <button class="btn primary" type="button" data-reader-action="next" ${newIndex===local.contents.sections.length-1?"disabled":""}>Next →</button>`;
+      const text=await decodeEntry(local.contents.zip,local.contents.sections[index]);
+      if(sequence!==ticket||active!==local)return;
+      body.innerHTML='<article class="books-epub-chapter">'+safeChapter(text)+'</article>';
+      body.scrollTop=0;local.scrollFraction=0;
+      const restore=()=>{
+        if(active!==local)return;
+        body.scrollTop=Math.max(0,body.scrollHeight-body.clientHeight)*savedFraction;
+        updateEpubProgress();
+      };
+      if(typeof requestAnimationFrame==="function")requestAnimationFrame(restore);
+      else setTimeout(restore,0);
+      if(!local.session)local.onPosition?.(String(index));
+    }catch(error){
+      if(sequence===ticket)body.innerHTML='<p class="books-warning">'+esc(error.message)+'</p>';
+    }
+    if(local.session){
+      document.getElementById("local-reader-controls").innerHTML=`
+        <button type="button" class="btn secondary" data-reader-action="prev" ${index===first?"disabled":""}>← Previous</button>
+        <span class="books-reader-section-count">Assigned section ${index-first+1} of ${last-first+1}</span>
+        <button type="button" class="btn secondary" data-reader-action="next" ${index===last?"disabled":""}>Next →</button>
+        <button type="button" class="btn primary" data-reader-action="complete">Finished ✓</button>`;
+    }else{
+      document.getElementById("local-reader-controls").innerHTML=`
+        <button type="button" class="btn secondary" data-reader-action="prev" ${index===first?"disabled":""}>← Previous</button>
+        <span class="books-reader-section-count">Section ${index+1} of ${local.contents.sections.length}</span>
+        <button type="button" class="btn primary" data-reader-action="next" ${index===last?"disabled":""}>Next →</button>`;
+    }
   }
   async function openFile(file,opts={}){
     close();
@@ -182,20 +369,56 @@
     if(kind==="pdf"){openPdf(file,opts);return;}
     if(kind!=="epub")throw Error("Only EPUB and PDF are supported.");
     const element=asDialog();
-    document.getElementById("local-reader-title").textContent=opts.title||"EPUB reader";
-    document.getElementById("local-reader-body").innerHTML="<p>Opening EPUB…</p>";
+    active={kind:"epub",session:opts.session||null,
+      onPosition:opts.onPosition,onProgress:opts.onProgress,
+      onMap:opts.onMap,onComplete:opts.onComplete,
+      progress:opts.progress||{},title:opts.title||"EPUB"};
+    setReaderTitle(opts);
+    document.getElementById("local-reader-body").innerHTML=
+      '<p class="books-reader-note">Opening your EPUB…</p>';
     document.getElementById("local-reader-controls").innerHTML="";
     if(typeof element.showModal==="function")element.showModal();
     else element.setAttribute("open","");
     try{
       const contents=await epubContents(file);
-      active={kind:"epub",contents,index:Math.max(0,Number(opts.position)||0),
-        onPosition:opts.onPosition||null};
+      const local=active;
+      if(!local)return;
+      local.contents=contents;
+      if(local.session){
+        const first=Number(local.session.epubStart)||0;
+        const last=Number(local.session.epubEnd)||first;
+        if(!first||first<1||last>contents.sections.length||last<first){
+          const choices=contents.sections.map((path,index)=>{
+            const label=path.split("/").pop().slice(0,60);
+            return '<option value="'+(index+1)+'">Section '+(index+1)+' · '+esc(label)+'</option>';
+          }).join("");
+          document.getElementById("local-reader-body").innerHTML=`
+            <div class="books-reader-setup">
+              <h3>Match this reading with your EPUB once</h3>
+              <p>EPUB sections don't have printed page numbers. Choose the first and
+                last EPUB section that cover <strong>${esc(local.session.label)}</strong>.
+                Steward saves this mapping to your reading plan for the next time.</p>
+              <form id="reader-map-epub" class="books-reader-map">
+                <label>From section <select name="first">${choices}</select></label>
+                <label>Through section <select name="last">${choices}</select></label>
+                <button type="submit" class="btn primary">Save section range and start</button>
+              </form>
+              <p class="books-reader-note">The numbers are EPUB spine sections, including any foreword or introduction.
+                Check the file's chapter names before confirming.</p>
+            </div>`;
+          return;
+        }
+        local.start=first-1;local.end=last-1;
+        const saved=Number(opts.progress?.epubIndex)||first;
+        local.index=Math.min(local.end,Math.max(local.start,saved-1));
+      }else{
+        local.start=0;local.end=contents.sections.length-1;
+        local.index=Math.min(local.end,Math.max(0,Number(opts.position)||0));
+      }
       await showChapter(0);
-    }catch(e){
+    }catch(error){
       document.getElementById("local-reader-body").innerHTML=
-        `<p class="books-warning">${esc(e.message)}</p>
-        <p>Use a lawful DRM-free EPUB. This app does not bypass publisher protections.</p>`;
+        '<p class="books-warning">'+esc(error.message)+'</p><p>Use a lawful DRM-free EPUB. Steward does not bypass publisher restrictions.</p>';
     }
   }
   window.StewardLocalReader=Object.freeze({openFile,close});
