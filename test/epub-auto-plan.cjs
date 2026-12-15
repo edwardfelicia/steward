@@ -28,7 +28,7 @@ assert.throws(()=>service.validateSegments([
  {unitStart:1,unitEnd:3},{unitStart:3,unitEnd:4}],outline),/overlaps/);
 const root={innerHTML:"",addEventListener(){},querySelectorAll(){return []}};
 const bridge={snapshot:()=>({books:[]}),updateBooks:()=>true,notice(){},dayKey:()=>"2026-12-15"};
-const context=vm.createContext({window:{...win,StewardBridge:bridge},
+const context=vm.createContext({window:{...win,StewardBridge:bridge,addEventListener(){}},
   document:{getElementById:id=>id==="books-root"?root:null},
   Date,Math,console,navigator:{},Promise,CustomEvent:function(){}});
 vm.runInContext(fs.readFileSync("books.js","utf8"),context);
