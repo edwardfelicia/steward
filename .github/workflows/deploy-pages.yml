@@ -39,6 +39,7 @@ jobs:
           node test/esv-epub.cjs
           node test/discipleship.cjs
           node test/worship-workflow.cjs
+          node test/private-worship-render.cjs
           node test/settings-scroll.cjs
       - name: Stage site
         run: |
