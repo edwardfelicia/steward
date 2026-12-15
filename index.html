@@ -575,7 +575,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     <div class="modal-actions"><button type="button" class="btn secondary" data-action="close-pace">Keep current pace</button></div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-  <script>
+  <script src="./shift-utils.js"></script>
+<script>
 /* Steward v1: one small, local-first feature — the daily intentional plan.
    No external services, trackers, account data or third-party dependencies. */
 (() => {
@@ -607,12 +608,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   const escapeHtml = (val) => safeText(val, 1000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const id = () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `s-${Date.now()}-${Math.floor(Math.random() * 1e8)}`;
   const categoryOf = (value) => CATEGORY[value] ? value : 'other';
-  const nowDayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
-  const isSunday = () => new Date().getDay() === 0;
-  const dayText = () => new Intl.DateTimeFormat('en-PH', { weekday:'long', month:'long', day:'numeric', year:'numeric' }).format(new Date());
+  // Treat an active overnight shift as part of the day on which that shift began.
+  // Example: Mon 9 PM → Tue 2 AM. At Tue 1 AM, today's tasks are still Monday's.
+  const nowDayKey = () => window.StewardShift.context(state.worship.options).planningDay;
+  const isSunday = () => new Date(currentKey + 'T12:00:00').getDay() === 0;
+  const dayText = () => new Intl.DateTimeFormat('en-PH',
+    { weekday:'long', month:'long', day:'numeric', year:'numeric' }
+  ).format(new Date(currentKey + 'T12:00:00'));
   const $ = (selector) => document.querySelector(selector);
   const el = (id) => document.getElementById(id);
-  let currentKey = nowDayKey();
+  let currentKey = null;
   let activeTab = 'today';
   let selectedEnergy = 'steady';
   let toastTimeout;
@@ -712,6 +717,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     catch (e) { console.warn('Steward storage unavailable or data invalid:', e); return defaults(); }
   }
   let state = load();
+  currentKey = nowDayKey();
   let lastSavedJson = JSON.stringify(state);
   function save() {
     try {
@@ -1051,7 +1057,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if (window.StewardCloud?.isSignedIn()) { toast('Sign out to clear this device. Your private cloud plan will be kept.'); return; }
       if (!window.confirm('Erase all plans, notes, saved tasks and settings on THIS device? Export a backup first if you may need them.')) return;
       if (!window.confirm('This cannot be undone without a backup. Erase local data?')) return;
-      state = defaults(); localStorage.removeItem(KEY); lastSavedJson = JSON.stringify(state); selectedEnergy = 'steady'; renderAll(); toast('Local data has been cleared.');
+      state = defaults(); localStorage.removeItem(KEY); lastSavedJson = JSON.stringify(state);
+      currentKey = nowDayKey(); selectedEnergy = 'steady'; renderAll();
+      window.dispatchEvent(new CustomEvent('steward:data-updated'));
+      toast('Local data has been cleared.');
     }
   }
   function exportBackup() {
@@ -1070,7 +1079,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const parsed = JSON.parse(await file.text());
       const incoming = cleanState(parsed);
       if (!window.confirm(window.StewardCloud?.isSignedIn() ? 'Replace your synced Steward plan on ALL devices with this backup? Export your current plan first.' : 'Replace all local Steward data with this backup? Export your current data first if needed.')) return;
-      state = incoming; save(); renderAll(); toast('Backup imported. Your plan is restored.');
+      state = incoming; currentKey = nowDayKey(); selectedEnergy = 'steady';
+      save(); renderAll(); window.dispatchEvent(new CustomEvent('steward:data-updated'));
+      toast('Backup imported. Your plan is restored.');
     } catch (err) { toast(`Could not import: ${err.message}`); }
     finally { el('import-file').value = ''; }
   }
@@ -1150,11 +1161,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (newKey !== currentKey) {
       clearTimeout(saveNoteTimeout); save();
       currentKey = newKey; selectedEnergy = 'steady'; renderAll();
-      toast('A new day is here. Begin again, without a penalty.');
+      window.dispatchEvent(new CustomEvent('steward:day-changed'));
+      toast('Your next planning day is here. Begin again, without a penalty.');
     }
   }
   window.StewardBridge = Object.freeze({
     snapshot: () => JSON.parse(JSON.stringify(state)),
+    dayKey: () => currentKey,
+    workContext: () => window.StewardShift.context(state.worship.options),
     updateWorship: (mutator) => {
       if (typeof mutator !== 'function') return false;
       const draft = JSON.parse(JSON.stringify(state.worship));
@@ -1162,6 +1176,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const next = cleanWorship(draft);
       if (JSON.stringify(next) === JSON.stringify(state.worship)) return true;
       state.worship = next;
+      // New shift hours may change which planning date an overnight worker is in.
+      const updatedDay = nowDayKey();
+      if (updatedDay !== currentKey) {
+        currentKey = updatedDay;
+        selectedEnergy = 'steady';
+        renderAll();
+        window.dispatchEvent(new CustomEvent('steward:day-changed'));
+      }
       const ok = save();
       window.dispatchEvent(new CustomEvent('steward:worship-updated'));
       return ok;
@@ -1171,6 +1193,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         const incoming = cleanState(data);
         clearTimeout(saveNoteTimeout);
         state = incoming;
+        currentKey = nowDayKey();
         lastSavedJson = JSON.stringify(state);
         localStorage.setItem(KEY, lastSavedJson);
         renderAll();
@@ -1185,6 +1208,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     resetLocal: () => {
       clearTimeout(saveNoteTimeout);
       state = defaults();
+      currentKey = nowDayKey();
       lastSavedJson = JSON.stringify(state);
       try { localStorage.removeItem(KEY); } catch {}
       selectedEnergy = 'steady';
