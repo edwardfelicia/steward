@@ -740,6 +740,7 @@
     if(!window.confirm(reason))return false;
     flushNotes();
     modifyProgress(next=>{next.taught[id]=new Date().toISOString();});
+    modify(w=>{if(w.familyFocusId===id)w.familyFocusId="";});
     opened=null;render();showToast("Family teaching recorded.");
     return true;
   }
