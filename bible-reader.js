@@ -22,7 +22,7 @@
     LSB:"LSB · Legacy Standard Bible",
     NASB:"NASB · 1995 Edition"
   };
-  const SHELL_CACHE = "steward-shell-v4";
+  const SHELL_CACHE = "steward-shell-v5";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let manifestPromise;
