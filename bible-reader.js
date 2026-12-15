@@ -15,12 +15,14 @@
   if (!bridge?.updateWorship || !dialog || !settings || !textHost || !bookSelect ||
       !chapterSelect || !translationSelect || !statusHost || !fileInput) return;
 
-  const VALID = ["BSB", "ESV", "LSB", "NASB"];
+  // NASB keeps the legacy 1995 key for migration safety.
+  const VALID = ["ESV","LSB","NASB","NASB2020","CSB","NKJV","BSB","WEB"];
+  const PUBLIC = new Set(["BSB","WEB"]);
   const NAMES = {
-    BSB:"BSB · Berean Standard Bible",
-    ESV:"ESV · English Standard Version",
-    LSB:"LSB · Legacy Standard Bible",
-    NASB:"NASB · 1995 Edition"
+    ESV:"ESV · English Standard Version", LSB:"LSB · Legacy Standard Bible",
+    NASB:"NASB · 1995 Edition", NASB2020:"NASB · 2020 Edition",
+    CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
+    BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
   const SHELL_CACHE = "steward-shell-v5";
   const DB_NAME = "steward.local-bibles.v1";
@@ -54,7 +56,7 @@
   }
   async function getImport(code) {
     if (localBibleCache.has(code)) return localBibleCache.get(code);
-    if (code === "BSB") return null;
+    if (PUBLIC.has(code)) return null;
     try {
       const db=await openDatabase();
       const record=await new Promise((resolve,reject)=>{
@@ -137,6 +139,10 @@
       case "ESV": return "https://www.esv.org/" + String(ref).trim().replace(/\s+/g,"+").replace(/:/g,"%3A") + "/";
       case "LSB": return "https://read.lsbible.org/";
       case "NASB": return "https://www.biblegateway.com/passage/?search=" + search + "&version=NASB1995";
+      case "NASB2020": return "https://www.biblegateway.com/passage/?search=" + search + "&version=NASB";
+      case "CSB": return "https://www.biblegateway.com/passage/?search=" + search + "&version=CSB";
+      case "NKJV": return "https://www.biblegateway.com/passage/?search=" + search + "&version=NKJV";
+      case "WEB": return "https://ebible.org/engwebu/";
       default: return "https://berean.bible/";
     }
   }
@@ -188,21 +194,23 @@
     }
   }
   function missingTranslation(code,record) {
-    const name=label(code);
-    statusHost.textContent="Online access or your own authorized local file is needed.";
+    const publicText=PUBLIC.has(code);
+    statusHost.textContent=publicText?"Public-domain text not installed on this device.":
+      "Online access or your own lawful local copy is required.";
     referenceHost.textContent=`${current.book} ${current.chapter}`;
     textHost.innerHTML=`<div class="bible-empty">
       <span class="worship-eyebrow">NOT STORED OFFLINE</span>
-      <h3>${escapeHtml(name)}</h3>
-      <p>The full ${escapeHtml(code)} is copyrighted and isn't bundled from unofficial GitHub repositories.</p>
-      <p>Read it through an authorized website when connected, or import a JSON copy you're allowed to store for personal offline reading.</p>
-      ${record?`<p>This device has a partial import without this chapter.</p>`:""}
+      <h3>${escapeHtml(label(code))}</h3>
+      <p>${publicText?
+        "This public-domain translation is not yet installed. The bundled BSB remains available offline.":
+        "This copyrighted edition is not bundled. Use an authorized reader or a file you are licensed to use."}</p>
+      ${record?'<p>Your local Bible import does not contain this chapter.</p>':''}
       <div class="worship-actions">
         <a class="worship-link" href="${escapeHtml(externalLink(code,current.selection))}" target="_blank" rel="noopener noreferrer">Read online ↗</a>
-        <button type="button" class="btn secondary" data-bible-action="import">Import my copy</button>
+        ${publicText?'':'<button type="button" class="btn secondary" data-bible-action="import">Import my copy</button>'}
         <button type="button" class="btn text" data-bible-action="switch-bsb">Use offline BSB</button>
       </div>
-      <p class="bible-footnote">Imports are device-only and never uploaded to your Firebase account.</p>
+      <p class="bible-footnote">Translation selection changes your preference, not the copyright or offline availability.</p>
     </div>`;
   }
   async function render() {
@@ -296,7 +304,7 @@
   async function importFile(file) {
     if(!file)return;
     const code=preference();
-    if(code==="BSB"){statusHost.textContent="BSB is already bundled with Steward.";return;}
+    if(PUBLIC.has(code))throw new Error("Public-domain Bibles use their separate download controls.");
     if(file.size>20000000)throw new Error("Choose a JSON Bible file under 20 MB.");
     const m=await loadManifest();
     let parsed;
@@ -352,39 +360,41 @@
     </select>`;
   }
   function renderSettings() {
-    const code=preference();
-    const id=++offlineStatusTicket;
+    const code=preference(),id=++offlineStatusTicket;
     settings.innerHTML=`<div class="section-top"><div>
-        <h2>Bible translation</h2><p>One reading plan, your preferred translation.</p>
+      <h2>Bible translation</h2><p>Select your preferred edition. Offline availability is shown separately.</p>
       </div></div>
-      <div class="bible-settings-form"><label for="bible-default-translation">Default translation</label>
+      <div class="bible-settings-form"><label for="bible-default-translation">Preferred translation</label>
         ${selectHtml("bible-default-translation")}
       </div>
       <div class="bible-storage-row"><span class="bible-storage-icon" aria-hidden="true">↓</span><div>
-        <strong>BSB · Complete offline Bible</strong>
+        <strong>BSB · Complete public-domain Bible</strong>
         <p id="bible-offline-status">Checking offline availability…</p>
         <button type="button" class="btn secondary" id="bible-save-offline">Save BSB offline</button>
       </div></div>
       <div class="bible-storage-row"><span class="bible-storage-icon" aria-hidden="true">◇</span><div>
-        <strong>${escapeHtml(code==="BSB"?"Other translations":label(code))}</strong>
-        <p id="bible-import-status">${code==="BSB"?"ESV, LSB and NASB can be selected above.":"Checking locally stored copy…"}</p>
-        ${code!=="BSB"?`<button type="button" class="btn secondary" id="bible-import-button">Import authorized JSON file</button>
+        <strong>${escapeHtml(label(code))}</strong>
+        <p id="bible-import-status">${PUBLIC.has(code)?
+          code==="BSB"?"Bundled public-domain translation.":"Public-domain WEB Updated can be installed in the next stage.":
+          "Checking whether this device has an authorized personal copy…"}</p>
+        ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import authorized JSON Bible</button>
           <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button>`:""}
       </div></div>
-      <p class="bible-footnote">Only public-domain BSB is included. ESV, LSB and NASB are copyrighted, so Steward links to their authorized online readers unless you import a file you have permission to store. Imported text stays on this device, never in Firebase.</p>`;
+      <p class="bible-footnote">ESV, LSB, NASB 1995, NASB 2020, CSB and NKJV are copyrighted and are not redistributed by Steward. BSB and WEB Updated are public domain. Personal imports remain on this device, not in Firebase.</p>`;
     verifyOffline().then(yes=>{
       if(id!==offlineStatusTicket)return;
-      const e=$("bible-offline-status");
-      if(e)e.textContent=yes?"✓ All 66 BSB books available offline.":"Not downloaded completely yet. Tap Save BSB offline while connected.";
+      const line=$("bible-offline-status");
+      if(line)line.textContent=yes?"✓ Complete 66-book BSB available offline.":
+        "Tap Save BSB offline while connected to download missing volumes.";
     }).catch(()=>{
       if(id!==offlineStatusTicket)return;
-      const e=$("bible-offline-status");if(e)e.textContent="Check offline status after opening Steward online.";
+      const line=$("bible-offline-status");if(line)line.textContent="Offline availability not yet verified.";
     });
-    if(code!=="BSB")getImport(code).then(record=>{
+    if(!PUBLIC.has(code))getImport(code).then(record=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-import-status");
-      if(line)line.textContent=record?`✓ ${record.books.length} books saved offline on this device.`:
-        "Not stored offline. The authorized online reader remains available.";
+      if(line)line.textContent=record?`✓ ${record.books.length} books saved on this device.`:
+        "No personal import. Use the authorized online reading link when connected.";
       const remove=$("bible-remove-import");if(remove)remove.hidden=!record;
     });
   }
@@ -396,7 +406,7 @@
     if(event.target.closest("#bible-save-offline")){await ensureOffline();return;}
     if(event.target.closest("#bible-remove-import")){
       const code=preference();
-      if(code==="BSB")return;
+      if(PUBLIC.has(code))return;
       if(!window.confirm(`Remove your locally imported ${code} file from this device?`))return;
       try{await removeImport(code);renderSettings();bridge.notice?.(code+" local copy removed.");}
       catch(e){bridge.notice?.(e.message);}
