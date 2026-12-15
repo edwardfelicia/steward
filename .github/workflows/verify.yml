@@ -28,6 +28,7 @@ jobs:
           node test/discipleship.cjs
           node test/worship-workflow.cjs
           node test/private-worship-render.cjs
+          node test/public-family-reading.cjs
           node test/settings-scroll.cjs
       - name: Verify optional WEB pack
         run: |

@@ -9,7 +9,8 @@ const short=(v,n)=>String(v??"").trim().slice(0,n);
 function normalize(raw){
  if(!raw||typeof raw!=="object")throw Error("This shared worship link is invalid.");
  const h=raw.hymn||{},c=raw.catechism||{};
- const out={v:1,hymn:{title:short(h.title,140),author:short(h.author,100),tune:short(h.tune,100)},
+ const out={v:1,hymn:{title:short(h.title,140),author:short(h.author,100),tune:short(h.tune,100),
+     sourceUrl:short(h.sourceUrl,400)},
    word:short(raw.word,130),questions:(Array.isArray(raw.questions)?raw.questions:[])
      .slice(0,8).map(x=>short(x,220)).filter(Boolean),
    catechism:{number:Math.max(0,Math.min(114,Number(c.number)||0)),
@@ -32,19 +33,111 @@ function decoded(hash){
  if(bytes.length>7000)throw Error("This shared worship link is too long.");
  return normalize(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
 }
+// Share snapshots contain references and hymn metadata only. Bible text comes
+// from the already published, public-domain Berean Standard Bible asset pack.
+function safeHymnUrl(value,title){
+ const candidate=short(value,400);
+ if(candidate){
+   try{
+     const url=new URL(candidate);
+     if(url.protocol==="https:"&&url.hostname&&!url.username&&!url.password)return url.href;
+   }catch{}
+ }
+ return "https://hymnary.org/search?qu="+encodeURIComponent(title);
+}
 function pieces(p){
- let html="";
- if(p.hymn.title)html+='<section><span class="public-family-step">01 · HYMN</span><h2>'+esc(p.hymn.title)+
-   '</h2><p>'+esc([p.hymn.author,p.hymn.tune].filter(Boolean).join(" · "))+'</p></section>';
- html+='<section><span class="public-family-step">02 · THE WORD</span><h2>'+esc(p.word)+
-   '</h2><p>Read this passage together from your Bible.</p></section>';
- if(p.questions.length)html+='<section><span class="public-family-step">03 · QUESTIONS</span><ol>'+
-   p.questions.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol></section>';
- if(p.catechism.question)html+='<section><span class="public-family-step">04 · CATECHISM</span><h2>'+
-   (p.catechism.number?'Question '+p.catechism.number:'Catechism')+'</h2><p><strong>'+
-   esc(p.catechism.question)+'</strong></p><p>'+esc(p.catechism.answer)+'</p></section>';
- html+='<section><span class="public-family-step">05 · PRAYER</span><h2>Pray together.</h2></section>';
+ let html="",step=0;
+ const label=name=>String(++step).padStart(2,"0")+" · "+name;
+ if(p.hymn.title){
+   const hymnLink=safeHymnUrl(p.hymn.sourceUrl,p.hymn.title);
+   html+='<section><span class="public-family-step">'+label("HYMN")+'</span><h2>'+
+     esc(p.hymn.title)+'</h2><p>'+
+     esc([p.hymn.author,p.hymn.tune].filter(Boolean).join(" · "))+'</p>'+
+     '<a class="btn secondary public-family-hymn-link" target="_blank" rel="noopener noreferrer" href="'+
+     esc(hymnLink)+'">'+(p.hymn.sourceUrl?"Open hymn / lyrics ↗":"Find hymn lyrics ↗")+'</a></section>';
+ }
+ html+='<section><span class="public-family-step">'+label("THE WORD")+'</span><h2>'+
+   esc(p.word)+'</h2><div class="public-family-scripture-slot" data-reference="'+
+   esc(p.word)+'"><p class="public-family-subtle">Loading Scripture quotation…</p></div></section>';
+ if(p.questions.length)html+='<section><span class="public-family-step">'+label("QUESTIONS")+
+   '</span><ol>'+p.questions.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol></section>';
+ if(p.catechism.question)html+='<section><span class="public-family-step">'+label("CATECHISM")+
+   '</span><h2>'+(p.catechism.number?'Question '+p.catechism.number:'Catechism')+
+   '</h2><p><strong>'+esc(p.catechism.question)+'</strong></p><p>'+
+   esc(p.catechism.answer)+'</p></section>';
+ html+='<section><span class="public-family-step">'+label("PRAYER")+
+   '</span><h2>Pray together.</h2></section>';
  return html;
+}
+let bsbManifestPromise=null;
+const bsbPacks=new Map();
+async function jsonAsset(path){
+ const response=await fetch("./"+path);
+ if(!response.ok)throw Error("Scripture text is temporarily unavailable.");
+ return response.json();
+}
+async function loadScripture(reference){
+ const match=/^(.+?)\s+(\d{1,3})(?:\s*:\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?)?\s*$/.exec(short(reference,130));
+ if(!match)throw Error("The shared Scripture reference could not be recognized.");
+ if(!bsbManifestPromise){
+   bsbManifestPromise=jsonAsset("assets/bibles/manifest.json").catch(e=>{
+     bsbManifestPromise=null;throw e;
+   });
+ }
+ const manifest=await bsbManifestPromise;
+ if(manifest?.code!=="BSB"||!Array.isArray(manifest.books)||manifest.books.length!==66)
+   throw Error("The public Bible index is not available.");
+ const requested=match[1].trim().toLowerCase();
+ const book=manifest.books.find(x=>x.name?.toLowerCase()===requested||
+   x.abbrev?.toLowerCase()===requested||
+   requested==="psalm"&&x.name==="Psalms");
+ if(!book||!/^assets\/bibles\/bsb-\d{2}\.json$/.test(book.file))
+   throw Error("This book is not yet available for quoted reading.");
+ const chapter=Number(match[2]);
+ if(!Number.isInteger(chapter)||chapter<1||chapter>book.chapters)
+   throw Error("This chapter is outside the selected Bible book.");
+ if(!bsbPacks.has(book.file)){
+   bsbPacks.set(book.file,jsonAsset(book.file).catch(e=>{
+     bsbPacks.delete(book.file);throw e;
+   }));
+ }
+ const volume=await bsbPacks.get(book.file);
+ if(volume?.id!=="BSB"||!Array.isArray(volume.books))
+   throw Error("The public Bible volume could not be verified.");
+ const chapters=volume.books.find(x=>x.name===book.name)?.chapters;
+ const verses=chapters?.[chapter-1];
+ if(!Array.isArray(verses)||!verses.length)
+   throw Error("The selected Scripture chapter is unavailable.");
+ const from=match[3]?Number(match[3]):1;
+ const to=match[4]?Number(match[4]):match[3]?Number(match[3]):verses.length;
+ if(from<1||to<from||to>verses.length)
+   throw Error("The requested verse numbers are not available.");
+ const selected=verses.slice(from-1,to).map((value,i)=>({number:from+i,text:String(value||"").trim()}));
+ if(selected.some(x=>!x.text))
+   throw Error("Some verses in this passage could not be loaded.");
+ return {reference:book.name+" "+chapter+(match[3]?":"+from+(to!==from?"–"+to:""):""),
+   translation:"Berean Standard Bible (BSB)",verses:selected};
+}
+function scriptureHtml(result){
+ return '<figure class="public-family-scripture">'+
+   '<blockquote class="public-family-quotation" aria-label="Scripture quotation">'+
+   result.verses.map(v=>'<p class="public-family-verse"><sup aria-label="Verse '+v.number+'">'+
+     v.number+'</sup> '+esc(v.text)+'</p>').join("")+'</blockquote>'+
+   '<figcaption>'+esc(result.translation)+' · Public-domain text · '+esc(result.reference)+'</figcaption>'+
+   '</figure>';
+}
+async function hydrateScripture(container,reference){
+ const target=container?.querySelector?.(".public-family-scripture-slot");
+ if(!target||target.dataset?.reference!==reference)return;
+ try{
+   const data=await loadScripture(reference);
+   if(!target.isConnected&&target.isConnected!==undefined)return;
+   target.innerHTML=scriptureHtml(data);
+ }catch(error){
+   if(!target.isConnected&&target.isConnected!==undefined)return;
+   target.innerHTML='<p class="public-family-subtle">Could not load the Scripture text. '+
+     'You can still read '+esc(reference)+' in your Bible.</p>';
+ }
 }
 function showPublic(){
  let data;
@@ -66,6 +159,7 @@ function showPublic(){
    '<p class="public-family-subtle">Open Steward, then choose Add to Home Screen to install it on your phone.</p>'+
    '</footer></article>';
  document.title="Family Worship · Steward";
+ hydrateScripture(view,data.word);
 }
 let pending="";
 function preview(data){
@@ -80,6 +174,7 @@ function preview(data){
    '<button type="button" class="btn secondary" data-public-action="close">Cancel</button></div>'+
    '<input id="public-share-url" type="url" readonly aria-label="Copy the public link" hidden>';
  const input=dialog.querySelector("#public-share-url");if(input)input.value=pending;
+ hydrateScripture(dialog,payload.word);
  if(!dialog.open){if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open","");}
 }
 dialog.addEventListener("click",async e=>{
@@ -93,6 +188,6 @@ dialog.addEventListener("click",async e=>{
  button.textContent=copied?"Copied!":"Select and copy the link below";
 });
 window.addEventListener("hashchange",showPublic);
-window.StewardPublicWorship=Object.freeze({preview,normalize,encoded,decoded});
+window.StewardPublicWorship=Object.freeze({preview,normalize,encoded,decoded,pieces,loadScripture,scriptureHtml});
 showPublic();
 })();
