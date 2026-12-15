@@ -84,7 +84,7 @@ for(const name of ["discipleship-prayer.js","discipleship-hymns.js","discipleshi
  assert.match(api.catechism(),/Ought every One|Who is the First and Chiefest Being|QUESTION 20/,
    "The correct historical source loaded");
  assert.match(api.catechism(),/114/);
- assert.match(api.confession(),/The Last Judgment/);
+ assert.match(api.confession(),/Of the Last Judgment/);
  assert.match(api.confession(),/CHAPTER 32 OF 32/);
  assert.match(api.presenceToday(),/FAMILY PRESENCE/);
  assert.ok(!api.presenceToday().includes("score"),"No spiritual productivity score");
