@@ -1,0 +1,476 @@
+/* Steward Worship v1.1. Fully local-first progress, notes and teaching handoff. */
+(function stewardWorshipModule() {
+  "use strict";
+
+  const bridge = window.StewardBridge;
+  const passages = window.STEWARD_PASSAGES || [];
+  const root = document.getElementById("worship-content");
+  const header = document.getElementById("worship-subtitle");
+  const privateTab = document.getElementById("worship-private-tab");
+  const familyTab = document.getElementById("worship-family-tab");
+  const summary = document.getElementById("worship-today-summary");
+  const workBanner = document.getElementById("work-window-banner");
+  const workSettings = document.getElementById("work-protection-panel");
+  if (!bridge || typeof bridge.updateWorship !== "function" ||
+      !root || !privateTab || !familyTab || !summary || !workBanner || !workSettings || !passages.length) return;
+
+  let view = "private";
+  let opened = null; // The passage deliberately opened for study or review.
+  let noteFocus = null;
+  let lastNoteSaved = "";
+  let noteDebounce = null;
+  let savingNotes = false;
+  let toastTimeout;
+
+  const byId = (id) => document.getElementById(id);
+  const escapeText = (text) => String(text == null ? "" : text).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const current = () => bridge.snapshot();
+  const worship = () => current().worship;
+  const isLordsDay = () => new Date().getDay() === 0;
+  const getPassage = (id) => passages.find((p) => p.id === id);
+  const firstOpen = (map) => passages.find((p) => !map[p.id]) || null;
+  const count = (map) => passages.filter((p) => Boolean(map[p.id])).length;
+  const lastUnprepared = (w) => [...passages].reverse().find((p) => w.read[p.id] && !w.prepared[p.id]);
+  const prettyDate = (stamp) => {
+    if (!stamp) return "";
+    const date = new Date(stamp);
+    return Number.isFinite(date.getTime()) ? date.toLocaleDateString(undefined, { month:"short", day:"numeric" }) : "";
+  };
+  const onShift = (w) => {
+    const o = w.options;
+    if (!o.workProtection || !o.workStart || !o.workEnd || o.workStart === o.workEnd) return false;
+    const now = new Date();
+    const minutes = now.getHours()*60+now.getMinutes();
+    const parse = (v) => Number(v.slice(0,2))*60+Number(v.slice(3));
+    const start = parse(o.workStart), end = parse(o.workEnd);
+    const today = now.getDay(), previous = (today + 6)%7;
+    if (start < end) return o.workDays.includes(today) && minutes >= start && minutes < end;
+    return (o.workDays.includes(today) && minutes >= start) ||
+      (o.workDays.includes(previous) && minutes < end);
+  };
+  const modify = (fn) => bridge.updateWorship(fn);
+
+  function showToast(message) {
+    if (bridge.notice) { bridge.notice(message); return; }
+    console.info(message);
+  }
+
+  function esvUrl(p) {
+    // The actual ESV text stays on Crossway's server until we have an approved proxy.
+    return "https://www.esv.org/" + encodeURIComponent(p.search).replace(/%20/g, "+") + "/";
+  }
+
+  function position(w) {
+    return {
+      privateNext:firstOpen(w.read),
+      familyNext:firstOpen(w.taught),
+      leftToPrep:lastUnprepared(w),
+      privateRead:count(w.read),
+      privatePrepared:count(w.prepared),
+      familyTaught:count(w.taught)
+    };
+  }
+
+  function copyPrompt(p, forFamily) {
+    return [
+      "SCRIPTURE STUDY AND FAMILY WORSHIP PREPARATION",
+      "Passage: " + p.search + " (I will read the ESV myself).",
+      "",
+      "Please help me study this passage carefully in its literary and historical context,",
+      "from a Reformed Baptist perspective consistent with the 1689 LBCF where applicable.",
+      "Do not retrieve, reproduce, paraphrase, or process copyrighted ESV text.",
+      "Use the reference only, general knowledge, and appropriately licensed sources.",
+      "",
+      "Explain the author's main point, structure, important doctrines, contextual cross-references,",
+      "careful Christ/gospel connections where warranted, and common misreadings.",
+      "Distinguish explicit teaching from inference or debated interpretation.",
+      "",
+      "Give me three questions to test my understanding before teaching my family.",
+      "Then help me prepare a simple 7–10-minute family worship outline:",
+      "one main point, age-appropriate questions for a school-age child,",
+      "a toddler-friendly participation idea, a short family application, and a prayer.",
+      "",
+      forFamily ? "I am reviewing the passage for family worship now." :
+        "I am studying this passage ahead of teaching my family.",
+      "Please do not invent commentary quotations or make claims beyond the evidence."
+    ].join("\n");
+  }
+
+  async function putClipboard(text) {
+    if (navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch {}
+    }
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.top = "-1000px";
+    document.body.appendChild(field);
+    field.select();
+    let result = false;
+    try { result = document.execCommand("copy"); } catch {}
+    field.remove();
+    return result;
+  }
+
+  function readControls(p,w) {
+    const read = Boolean(w.read[p.id]);
+    const prep = Boolean(w.prepared[p.id]);
+    return `<div class="worship-actions">
+      <a class="worship-link" href="${escapeText(esvUrl(p))}" target="_blank" rel="noopener noreferrer" aria-label="Read ${escapeText(p.ref)} on the official ESV website">Read ESV ↗</a>
+      ${read
+       ? `<span class="worship-status">✓ Read ${escapeText(prettyDate(w.read[p.id]))}</span>
+          <button class="btn text" type="button" data-worship-action="undo-read" data-id="${escapeText(p.id)}">Undo read</button>`
+       : `<button class="btn primary" type="button" data-worship-action="mark-read" data-id="${escapeText(p.id)}">Mark as read ✓</button>`}
+      ${read && !prep
+       ? `<button class="btn secondary" type="button" data-worship-action="mark-prepared" data-id="${escapeText(p.id)}">Ready to teach ✓</button>`
+       : prep
+       ? `<span class="worship-status">✓ Prepared</span><button class="btn text" type="button" data-worship-action="undo-prepared" data-id="${escapeText(p.id)}">Undo prepared</button>`
+       : ""}
+    </div>`;
+  }
+
+  function notesEditor(p,w) {
+    const note = w.notes[p.id]?.text || "";
+    return `<div class="worship-note-editor">
+      <label for="worship-notes-text">My study notes · ${escapeText(p.ref)}</label>
+      <textarea id="worship-notes-text" data-passage="${escapeText(p.id)}" maxlength="8000" placeholder="Main point, context, what I need to understand, questions for my family…">${escapeText(note)}</textarea>
+      <div class="worship-actions">
+        <button type="button" class="btn secondary" data-worship-action="save-note" data-id="${escapeText(p.id)}">Save notes</button>
+        <button type="button" class="btn secondary" data-worship-action="copy-study" data-id="${escapeText(p.id)}">Copy study prompt ↗</button>
+      </div>
+      <p class="worship-small-copy">Notes save locally and sync with your account. The copied AI prompt contains a passage reference, not ESV text or your private notes.</p>
+    </div>`;
+  }
+
+  function passageList(w) {
+    const chosen = opened ? opened.id : "";
+    return `<details class="worship-detail" id="worship-library-details">
+      <summary>Browse the reading plan · ${passages.length} passages</summary>
+      <div class="worship-passage-list" role="list" aria-label="Gospel of Mark passages">
+      ${passages.map((p) => `<button type="button" role="listitem" data-worship-action="open-passage" data-id="${escapeText(p.id)}">
+        ${escapeText(p.ref)} ${w.taught[p.id] ? "✓ taught" : w.prepared[p.id] ? "✓ prepared" : w.read[p.id] ? "✓ read" : ""}${chosen === p.id ? " · Open" : ""}
+      </button>`).join("")}
+      </div>
+    </details>`;
+  }
+
+  function privatePanel(w) {
+    const pos = position(w);
+    const p = opened || pos.privateNext || passages.at(-1);
+    if (!p) return `<p>Reading plan unavailable.</p>`;
+    const note = w.notes[p.id];
+    const last = pos.leftToPrep;
+    const showPrep = last && (!opened || last.id !== opened.id);
+    return `<div class="worship-progress" aria-label="Passage progress">
+      <span>Reading ${pos.privateRead} of ${passages.length}</span>
+      <span>·</span><span>${pos.privatePrepared} prepared for family</span>
+    </div>
+    <section class="worship-card main" aria-labelledby="private-reading-heading">
+      <div class="worship-card-header"><div>
+        <span class="worship-eyebrow">${opened ? "OPEN PASSAGE" : "NEXT PRIVATE READING"} · ESV</span>
+        <h2 id="private-reading-heading">${escapeText(p.ref)}</h2>
+      </div>${w.read[p.id] ? `<span class="worship-status">Read</span>` : `<span class="worship-status muted">Not yet read</span>`}</div>
+      <p class="worship-card-sub">Read in the ESV, then deliberately record completion. Your place stays here when you miss a day.</p>
+      ${p.note ? `<div class="worship-lead-notice">${escapeText(p.note)}</div>` : ""}
+      ${readControls(p,w)}
+      ${opened ? `<button type="button" class="btn text" data-worship-action="close-passage">← Back to my next reading</button>` : ""}
+      ${notesEditor(p,w)}
+      ${note?.updatedAt ? `<p class="worship-checklist-note">Notes last edited ${escapeText(prettyDate(note.updatedAt))}</p>` : ""}
+    </section>
+    ${showPrep ? `<section class="worship-card">
+      <span class="worship-eyebrow">KEEP PREPARING</span>
+      <div class="worship-card-header"><div>
+        <h3>${escapeText(last.ref)} is read but not prepared</h3>
+        <p>Return to your notes before marking this passage ready to teach.</p>
+      </div></div>
+      <button type="button" class="btn secondary" data-worship-action="open-passage" data-id="${escapeText(last.id)}">Continue preparation →</button>
+    </section>` : ""}
+    <section class="worship-card">
+      ${passageList(w)}
+      <p class="worship-checklist-note">Passage references and notes are available offline. ESV Bible text itself is not cached or redistributed: reading it requires a connection to Crossway.</p>
+    </section>`;
+  }
+
+  function familyPanel(w) {
+    const pos = position(w);
+    const p = opened || pos.familyNext || passages.at(-1);
+    const ahead = Math.max(0, pos.privatePrepared - pos.familyTaught);
+    if (!p) return `<p>Family reading plan unavailable.</p>`;
+    const prepared = Boolean(w.prepared[p.id]);
+    const taught = Boolean(w.taught[p.id]);
+    const note = w.notes[p.id]?.text;
+    return `<div class="worship-progress">
+      <span>${pos.familyTaught} passages taught</span><span>·</span>
+      <span>${ahead} prepared ahead</span>
+    </div>
+    <section class="worship-card main">
+      <span class="worship-eyebrow">${opened ? "OPEN FAMILY PASSAGE" : "NEXT FAMILY SCRIPTURE"} · ESV</span>
+      <div class="worship-card-header"><div><h2>${escapeText(p.ref)}</h2>
+      <p>Teach the passage you've already studied, in your family's own pace.</p>
+      </div><span class="worship-status ${prepared?"":"muted"}">${taught ? "✓ Taught" : prepared ? "Ready" : "Not yet prepared"}</span></div>
+      ${!prepared && !taught ? `<div class="worship-lead-notice">This passage has not been marked prepared yet. You can review it now or choose to teach anyway.</div>` : ""}
+      <div class="worship-actions">
+        <a class="worship-link" href="${escapeText(esvUrl(p))}" rel="noopener noreferrer" target="_blank">Read ESV ↗</a>
+        <button type="button" class="btn secondary" data-worship-action="review-private" data-id="${escapeText(p.id)}">My preparation notes</button>
+        ${taught
+          ? `<span class="worship-status">✓ Taught ${escapeText(prettyDate(w.taught[p.id]))}</span><button class="btn text" type="button" data-worship-action="undo-taught" data-id="${escapeText(p.id)}">Undo taught</button>`
+          : `<button class="btn primary" type="button" data-worship-action="mark-taught" data-id="${escapeText(p.id)}">Mark as taught ✓</button>`}
+      </div>
+      ${note ? `<div style="margin-top:19px"><span class="worship-eyebrow">MY PRIVATE PREPARATION</span>
+        <div class="worship-private-note">${escapeText(note)}</div></div>` : ""}
+      <div class="worship-actions">
+        <button class="btn text" type="button" data-worship-action="copy-family" data-id="${escapeText(p.id)}">Copy teaching-prep prompt →</button>
+        ${opened ? `<button class="btn text" type="button" data-worship-action="close-passage">Back to next passage</button>` : ""}
+      </div>
+    </section>
+    <div class="worship-card-placeholder">
+      <strong>About the one-week preparation lead</strong>
+      Aim to study about ${w.options.studyLead} passages ahead of your family. Missed readings never auto-skip. Family teaching has its own independent place, and you can repeat a passage when needed.
+    </div>
+    <section class="worship-card">${passageList(w)}</section>`;
+  }
+
+  function renderSunday() {
+    return `<section class="worship-card main">
+      <span class="worship-eyebrow">THE LORD'S DAY</span>
+      <h2>Worship and rest.</h2>
+      <p>Only corporate worship is scheduled today. Your private and family Scripture queues stay where you left them.</p>
+      <button class="btn secondary" type="button" data-worship-action="go-today">Today's checklist →</button>
+    </section>
+    <div class="worship-card-placeholder">Your notes remain available when you choose to open them during the week.</div>`;
+  }
+
+  function renderWorkSettings(w) {
+    const host = workSettings;
+    const o = w.options;
+    const days=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6],["Sun",0]];
+    host.innerHTML = `<div class="section-top"><div>
+        <h2>Protect my work time</h2><p>Keep paid work and career growth ahead of optional extra commitments. Your phone won't receive new reminders from Steward during a shift.</p>
+      </div></div>
+      <form id="worship-work-form" class="worship-setting-form">
+        <div class="work-time-grid">
+          <div><label for="worship-work-start">Shift starts</label><input type="time" id="worship-work-start" name="workStart" value="${escapeText(o.workStart)}"></div>
+          <div><label for="worship-work-end">Shift ends</label><input type="time" id="worship-work-end" name="workEnd" value="${escapeText(o.workEnd)}"></div>
+        </div>
+        <p class="worship-small-copy">Overnight shifts are supported. Leave both empty if your schedule changes often.</p>
+        <div class="weekday-picker" role="group" aria-label="Work days">
+          ${days.map(([label,num])=>`<label><input type="checkbox" name="workDay" value="${num}" ${o.workDays.includes(num) ? "checked":""}>${label}</label>`).join("")}
+        </div>
+        <label class="small-toggle"><input type="checkbox" name="workProtection" ${o.workProtection?"checked":""}>Highlight my work window in Steward</label>
+        <button class="btn primary" type="submit">Save work hours</button>
+      </form>
+      <p class="worship-small-copy">Your existing Settings → Personalize section manages your career-development skill or certification focus. It can be included in your daily tasks.</p>`;
+  }
+
+  function renderTodaySummary() {
+    const w = worship();
+    if (isLordsDay()) {
+      summary.hidden = true;
+      workBanner.hidden = true;
+      return;
+    }
+    const pos=position(w), shift=onShift(w);
+    workBanner.hidden = false;
+    workBanner.dataset.onshift = String(shift);
+    const start=w.options.workStart, end=w.options.workEnd;
+    const workText = shift ? "You're in your protected work window. Focus on paid responsibilities."
+      : start && end ? `Work window: ${escapeText(start)}–${escapeText(end)}. Keep optional church follow-ups in Later.`
+      : "Protect your job and a little certification/study time before taking on extra church commitments.";
+    workBanner.innerHTML = `<span aria-hidden="true">◷</span><div><strong>${shift ? "On shift · Work first" : "Work & professional growth"}</strong>
+      <p>${workText}</p></div>
+      <button type="button" class="text-action" data-worship-action="work-settings">Work hours →</button>`;
+    summary.hidden = !(w.options.privateEnabled||w.options.familyEnabled);
+    const next=pos.privateNext, fam=pos.familyNext;
+    summary.innerHTML = `<div class="worship-today-compact"><div>
+      <span class="worship-eyebrow">WORSHIP · CONTINUE WHERE YOU STOPPED</span>
+      <h2>Scripture & family worship</h2>
+      <p>${w.options.privateEnabled && next ? `Private: ${escapeText(next.ref)}` : ""}${w.options.privateEnabled&&w.options.familyEnabled?" · ":""}${w.options.familyEnabled && fam ? `Family: ${escapeText(fam.ref)}` : ""}</p>
+    </div>
+    <div class="worship-actions">
+      ${w.options.privateEnabled ? `<button type="button" class="btn secondary" data-worship-action="go-private">Private →</button>` : ""}
+      ${w.options.familyEnabled ? `<button type="button" class="btn secondary" data-worship-action="go-family">Family →</button>` : ""}
+    </div></div>`;
+    if (shift) summary.querySelector("p").textContent = "Your place is saved. Return to worship when you have a suitable opportunity.";
+  }
+
+  function render() {
+    const w=worship();
+    privateTab.hidden = !w.options.privateEnabled;
+    familyTab.hidden = !w.options.familyEnabled;
+    if (view === "private" && !w.options.privateEnabled && w.options.familyEnabled) view="family";
+    if (view === "family" && !w.options.familyEnabled && w.options.privateEnabled) view="private";
+    privateTab.setAttribute("aria-selected",String(view==="private"));
+    familyTab.setAttribute("aria-selected",String(view==="family"));
+    if (header) header.textContent = "Continue where you left off. Your place and notes stay saved.";
+    if (isLordsDay()) {
+      root.innerHTML=renderSunday();
+    } else if (!w.options.privateEnabled && !w.options.familyEnabled) {
+      root.innerHTML=`<section class="worship-card"><h2>Worship modules are off.</h2><p>Enable Private or Family Worship under Settings when you're ready.</p>
+      <button type="button" class="btn secondary" data-worship-action="go-settings">Open settings →</button></section>`;
+    } else {
+      root.innerHTML=view==="family"?familyPanel(w):privatePanel(w);
+    }
+    renderTodaySummary();
+  }
+
+  function setView(nextView,preserve=false) {
+    if (!preserve) { flushNotes();opened=null; }
+    view=nextView;
+    render();
+  }
+
+  function goWorship(which) {
+    flushNotes();
+    view=which;
+    opened=null;
+    const nav= document.querySelector('[data-tab="worship"]');
+    if(nav) nav.click();
+    render();
+  }
+
+  function flushNotes() {
+    if (noteDebounce) { clearTimeout(noteDebounce);noteDebounce=null; }
+    const node=byId("worship-notes-text");
+    if (node && node.dataset.passage) saveNotes(node.dataset.passage,node.value);
+  }
+  function saveNotes(id,text) {
+    const currentText=worship().notes[id]?.text||"";
+    const normalized=String(text||"").slice(0,8000);
+    if (currentText===normalized) return;
+    savingNotes=true;
+    try {
+      modify((w)=>{
+        if(!normalized.trim()) delete w.notes[id];
+        else w.notes[id]={text:normalized,updatedAt:new Date().toISOString()};
+      });
+    } finally { savingNotes=false; }
+  }
+
+  function noteInput(event) {
+    if (event.target?.id!=="worship-notes-text") return;
+    const node=event.target,id=node.dataset.passage;
+    clearTimeout(noteDebounce);
+    noteDebounce=setTimeout(()=>{noteDebounce=null;saveNotes(id,node.value)},650);
+  }
+
+  async function action(event) {
+    const button=event.target.closest("[data-worship-action]");
+    if(!button) return;
+    const a=button.dataset.worshipAction,id=button.dataset.id;
+    const p=getPassage(id),w=worship();
+    if(a==="go-private") { goWorship("private");return; }
+    if(a==="go-family") { goWorship("family");return; }
+    if(a==="go-today") { document.querySelector('[data-tab="today"]')?.click();return; }
+    if(a==="go-settings"||a==="work-settings"){
+      document.querySelector('[data-tab="settings"]')?.click();
+      setTimeout(()=>workSettings.scrollIntoView({block:"center",behavior:"smooth"}),10);
+      return;
+    }
+    if(a==="open-passage"&&p) {flushNotes();opened=p;render();root.scrollIntoView({block:"start"});return;}
+    if(a==="close-passage") {flushNotes();opened=null;render();return;}
+    if(a==="review-private"&&p){ flushNotes();view="private";opened=p;render();return; }
+    if((a==="copy-study"||a==="copy-family")&&p){
+      flushNotes();
+      const good=await putClipboard(copyPrompt(p,a==="copy-family"));
+      showToast(good?"Study prompt copied. Paste it where you want to study.":"Copy not available; please try a browser that permits copying.");
+      return;
+    }
+    if(a==="save-note"&&p){
+      flushNotes();
+      showToast("Study notes saved.");
+      return;
+    }
+    if(!p) return;
+    const alreadyRead=Boolean(w.read[id]),prepared=Boolean(w.prepared[id]),taught=Boolean(w.taught[id]);
+    if(a==="mark-read"){
+      if(alreadyRead) return;
+      if(!window.confirm(`Finished reading ${p.ref} in the ESV? This will advance only your private reading queue.`))return;
+      flushNotes();
+      modify((next)=>{next.read[id]=new Date().toISOString();});
+      if(opened?.id===id)opened=null;
+      render();showToast(p.ref+" marked as read.");return;
+    }
+    if(a==="undo-read"){
+      if(!alreadyRead || !window.confirm(`Undo the reading checkmark for ${p.ref}?`))return;
+      flushNotes();
+      modify((next)=>{delete next.read[id];delete next.prepared[id];});
+      opened=p;render();showToast("Reading checkmark removed.");return;
+    }
+    if(a==="mark-prepared"){
+      if(prepared || !alreadyRead)return;
+      if(!window.confirm(`Mark ${p.ref} prepared for family teaching?`))return;
+      flushNotes();
+      modify((next)=>{next.prepared[id]=new Date().toISOString();});
+      render();showToast("Passage ready for family worship.");return;
+    }
+    if(a==="undo-prepared"){
+      if(!prepared || !window.confirm(`Undo your preparation checkmark for ${p.ref}?`))return;
+      flushNotes();
+      modify((next)=>{delete next.prepared[id];});
+      render();return;
+    }
+    if(a==="mark-taught"){
+      if(taught)return;
+      const needsPrep=!prepared;
+      const message=needsPrep
+        ? `${p.ref} has not been marked prepared. Did you teach it with your family anyway?`
+        : `Did you teach ${p.ref} with your family?`;
+      if(!window.confirm(message))return;
+      flushNotes();
+      modify((next)=>{next.taught[id]=new Date().toISOString();});
+      if(opened?.id===id)opened=null;
+      render();showToast("Family teaching recorded.");return;
+    }
+    if(a==="undo-taught"){
+      if(!taught||!window.confirm(`Undo family teaching for ${p.ref}?`))return;
+      flushNotes();
+      modify((next)=>{delete next.taught[id];});
+      opened=p;render();return;
+    }
+  }
+
+  function saveWorkSettings(event) {
+    if(event.target.id!=="worship-work-form")return;
+    event.preventDefault();
+    const form=event.target,fd=new FormData(form);
+    const start=String(fd.get("workStart")||"").trim(),end=String(fd.get("workEnd")||"").trim();
+    if((!start)!==(!end)||start&&end&&start===end){
+      showToast("Set both start and end times, or leave both blank. They cannot be the same.");return;
+    }
+    const days=fd.getAll("workDay").map(Number);
+    modify((w)=>{
+      w.options.workStart=start;w.options.workEnd=end;w.options.workDays=days;
+      w.options.workProtection=fd.has("workProtection");
+    });
+    renderWorkSettings(worship());renderTodaySummary();showToast("Work schedule saved.");
+  }
+
+  root.addEventListener("click",action);
+  root.addEventListener("input",noteInput);
+  root.addEventListener("focusout",(event)=>{
+    if(event.target?.id==="worship-notes-text"){
+      const node=event.target;
+      saveNotes(node.dataset.passage,node.value);
+    }
+  });
+  summary.addEventListener("click",action);
+  workBanner.addEventListener("click",action);
+  workSettings.addEventListener("submit",saveWorkSettings);
+  privateTab.addEventListener("click",()=>setView("private"));
+  familyTab.addEventListener("click",()=>setView("family"));
+  window.addEventListener("steward:worship-updated",()=>{if(!savingNotes){render();renderWorkSettings(worship());}else{renderTodaySummary();}});
+  window.addEventListener("steward:data-updated",()=>{flushNotes();opened=null;render();renderWorkSettings(worship());});
+  window.addEventListener("pagehide",flushNotes);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)flushNotes();});
+  window.setInterval(renderTodaySummary,60000);
+  window.StewardWorship=Object.freeze({
+    openPrivate:()=>goWorship("private"),
+    openFamily:()=>goWorship("family"),
+    refresh:render,
+    workOnShift:()=>onShift(worship())
+  });
+  renderWorkSettings(worship());
+  render();
+})();
