@@ -384,6 +384,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <link rel="stylesheet" href="./worship.css" />
   <link rel="stylesheet" href="./bible-reader.css" />
   <link rel="stylesheet" href="./books.css" />
+  <link rel="stylesheet" href="./discipleship.css" />
   <title>Steward — Make room for what matters</title>
 </head>
 <body>
@@ -524,6 +525,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <div class="settings-side">
             <section class="panel" id="bible-preferences-panel" aria-label="Bible translation and offline texts"></section>
             <section class="panel" id="worship-preferences-panel" aria-label="Personal and family worship preferences"></section>
+            <section class="panel" id="discipleship-settings-panel" aria-label="Optional discipleship modules"></section>
             <section class="panel" id="work-protection-panel" aria-label="Protect work hours and responsibilities"></section>
             <section class="panel" id="cloud-panel" aria-label="Cloud synchronization">
               <div class="section-top"><div><h2>Sync across devices</h2><p>One Google sign-in, the same plan everywhere.</p></div></div>
@@ -1211,9 +1213,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (!state.profileReady) { content.innerHTML = renderOnboard(); return; }
     const d = day();
     if (!d && sunday) { startPlan(); return; }
-    if (!d) { content.innerHTML = renderTodayBookQueue() + renderCheckin(); return; }
+    if (!d) { content.innerHTML = renderTodayBookQueue() + (window.StewardDiscipleship?.presenceToday?.()||"") + renderCheckin(); return; }
     content.innerHTML = `<div class="day-topline"><p>${sunday ? 'The Lord’s Day is set apart for worship and rest.' : '<strong>Paid work and a realistic workload come first.</strong> Add extra responsibilities only when you have room.'}</p><span class="pill subtle">${d.closed ? 'Day gently closed' : 'Today in progress'}</span></div>
-      ${renderTodayBookQueue()}<div class="today-layout"><div class="today-main">${sunday ? renderRoutines(d) : renderPriorities(d)}</div>${renderSide(d)}</div>`;
+      ${renderTodayBookQueue()}${window.StewardDiscipleship?.presenceToday?.()||''}<div class="today-layout"><div class="today-main">${sunday ? renderRoutines(d) : renderPriorities(d)}</div>${renderSide(d)}</div>`;
   }
   function renderLater() {
     const list = el('later-list');
@@ -1275,7 +1277,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (action === 'start-plan') { startPlan(); return; }
     if (action === 'toggle-routine' && d) {
       if (!['personal','family','presence','corporate'].includes(value)) return;
-      d.routines[value] = !d.routines[value]; touch(); renderToday(); return;
+      d.routines[value] = !d.routines[value];
+      if(value==="presence"){
+        if(d.routines.presence)
+          state.discipleship.presence.done[currentKey]=state.discipleship.presence.chosen[currentKey]||"presence-01";
+        else delete state.discipleship.presence.done[currentKey];
+      }
+      touch(); renderToday(); return;
     }
     if (action === 'toggle-item' && d) {
       const item = d.items.find(x => x.id === itemId);
@@ -1498,6 +1506,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       return ok;
     },
     refreshToday: () => renderToday(),
+    markPresenceRoutine: (done) => {
+      const d=day();
+      if(d){d.routines.presence=Boolean(done);touch();renderToday();}
+      return true;
+    },
     updateWorship: (mutator) => {
       if (typeof mutator !== 'function') return false;
       const draft = JSON.parse(JSON.stringify(state.worship));
@@ -1558,6 +1571,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./reading-data.js" defer></script>
   <script src="./reading-plan.js" defer></script>
   <script src="./bible-reader.js" defer></script>
+  <script src="./discipleship-prayer.js" defer></script>
+  <script src="./discipleship-hymns.js" defer></script>
+  <script src="./discipleship-catechism.js" defer></script>
+  <script src="./discipleship-confession.js" defer></script>
+  <script src="./discipleship-presence.js" defer></script>
   <script src="./worship.js" defer></script>
   <script src="./books.js" defer></script>
   <script src="./epub-outline.js" defer></script>
