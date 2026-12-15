@@ -32,48 +32,96 @@
     const okay=document.execCommand("copy");area.remove();
     return okay;
   }
-  function aiPrompt(book){
+  function aiPrompt(book,outline=null){
     const days=(schedule?.daysOf(book)||[1,2,3,4,5]).map(day=>
       ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]).join(", ");
-    return `Build a practical, chapter-aware reading plan for my book for use inside Steward.
+    if(book.type==="epub"&&outline?.units?.length){
+      const outlineRows=outline.units.map(u=>
+        u.index+" | "+u.words+" words | EPUB section "+u.spineIndex+" | "+u.label).join("\n");
+      return `Please design a complete, realistic reading plan using ONLY the uploaded EPUB's
+structural outline below. I will paste your JSON once into Steward. Steward will
+automatically assign reading days and open ONLY those exact book units; it handles
+the page-free EPUB mapping, so do not ask me to set page numbers or section ranges.
 
-Book title: ${book.title}
-Author: ${book.author||"Not supplied"}
-Edition: ${book.edition||"Not supplied"}
-Total printed pages: ${book.totalPages||"Unknown"}
-Starting date: ${book.startDate||currentDay()}
-My reading days: ${days}
-Table of contents / supplied page references:
-${book.toc||"Not supplied"}
+Book: ${book.title}
+Author: ${book.author||outline.author||"Not supplied"}
+EPUB source outline ID: ${outline.id}
+Approximately ${outline.wordCount} readable words in ${outline.units.length} numbered units.
+My planned start date: ${book.startDate||currentDay()}
+My weekly reading days: ${days}
 
-Return ordered, manageable reading SESSIONS. Steward calculates the actual days
-from the start date and weekdays I set in Books. Do not set rigid deadlines;
-unfinished sessions carry forward until I explicitly finish them.
-Only include supplied or verifiable chapter names and page ranges.
-DO NOT invent page numbers, chapter titles, EPUB section indexes or copyrighted text.
-If a value is unknown use null (or empty string for a chapter label).
-Keep sessions meaningful and suited for opening ONLY that session in the reader.
-For PDFs, precise pageStart and pageEnd matter when known.
-For EPUBs, numbered epubStart and epubEnd may ONLY be specified if I explicitly
-provide verified section indexes. Otherwise leave them null; I can map them
-inside Steward using the actual uploaded book.
+The outline was produced from the EPUB on my device. It contains CHAPTER HEADINGS,
+unit numbers and approximate word counts only, NOT copyrighted book passages.
+Each number is a REAL, verified reading unit; units may be part of a long chapter.
+Choose thoughtful, manageable daily assignments (usually ~800–2500 words, but
+adjust for meaning and chapter boundaries). Combine consecutive units into sessions
+as you think best. Cover the substantive book in its original order, including
+useful introductions, while omitting only clearly non-reading matter such as
+a cover, table of contents, or copyright page. Avoid many tiny assignments.
+Do not invent book content, chapter titles, pages, unit numbers, or excerpts.
+Do not use printed pages; EPUB does not have reliable print pagination.
+Do NOT invent extra details. I do not want to manually map anything afterward.
 
-Return valid JSON in a fenced code block, without commentary inside the JSON:
+VERIFIED EPUB OUTLINE:
+Index | Approximate words | EPUB section | Heading
+${outlineRows}
+
+IMPORTANT STRICT JSON REQUIREMENTS:
+- Return valid JSON in ONE fenced code block labelled json and no explanation inside it.
+- Exactly copy the outline ID: "${outline.id}".
+- Create ordered sessions, each having unitStart and unitEnd as inclusive
+  INTEGER unit indices from the list above. No overlaps or reversed ranges.
+- Keep assigned unit ranges in ascending order. Cover as many substantive units
+  as appropriate; if you skip introductory/legal units, mention why in notes.
+- At most 250 sessions. Give each a unique id like "session-1" and a clear,
+  short human-readable label. Do not include chapter text.
+- Never guess EPUB section or print page numbers: Steward uses unit indices.
+
+Use this exact structure, adapting values and number of sessions:
 {
-  "schemaVersion": 2,
-  "bookTitle": "${book.title.replace(/"/g,"'")}",
-  "planTitle": "My reading plan",
+  "schemaVersion": 3,
+  "outlineId": "${outline.id}",
+  "bookTitle": ${JSON.stringify(book.title)},
+  "planTitle": "My EPUB reading plan",
   "sessions": [
     {
-      "id": "session-1", "order": 1, "label": "Read first assigned section",
-      "chapterStart": "", "chapterEnd": "",
-      "pageStart": null, "pageEnd": null,
-      "epubStart": null, "epubEnd": null, "notes": ""
+      "id": "session-1", "order": 1,
+      "label": "First reading",
+      "unitStart": 1, "unitEnd": ${Math.min(2,outline.units.length)},
+      "notes": ""
     }
   ]
 }
-The goal is one scheduled session at a time, readable on my phone, with a
-progress bar that lets me stop and continue another day. Don't invent content.`;
+Steward will validate the outline ID and unit ranges, preview the schedule,
+and automatically open only the assigned text when I read from Today. I will
+mark each reading complete myself; unfinished readings carry forward.`;
+    }
+    return `Create a structured reading plan for my ${book.type==="pdf"?"PDF":"physical"} book.
+
+Title: ${book.title}
+Author: ${book.author||"Not supplied"}
+Edition: ${book.edition||"Not supplied"}
+Total pages: ${book.totalPages||"Unknown"}
+Starting date: ${book.startDate||currentDay()}
+My reading days: ${days}
+Table of contents or supplied chapter names:
+${book.toc||"Not supplied"}
+
+Prepare ordered, realistic sessions with verified chapter names and page ranges.
+DO NOT invent page ranges, chapter titles or copyrighted content. If page
+ranges are unknown, use null. In Steward, unfinished sessions remain scheduled
+until I mark them finished; it calculates weekdays automatically.
+Return valid JSON in a fenced code block using this structure:
+{
+  "schemaVersion": 2, "bookTitle": ${JSON.stringify(book.title)},
+  "planTitle": "My reading plan",
+  "sessions": [
+    {"id":"session-1","order":1,"label":"First reading",
+     "chapterStart":"","chapterEnd":"","pageStart":null,"pageEnd":null,
+     "epubStart":null,"epubEnd":null,"notes":""}
+  ]
+}
+Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   }
   function parseImport(raw,book){
     let payload;
