@@ -1,0 +1,30 @@
+/* Steward personal library, mobile-first, calm and readable. */
+#screen-books{max-width:1080px;margin:0 auto}
+.books-list,.books-detail{margin-bottom:18px}
+.books-pills{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:15px}
+.books-pill{border:1px solid var(--line-strong);border-radius:12px;background:var(--paper);color:var(--ink);text-align:left;padding:11px 15px;min-height:48px;max-width:100%;font-weight:700}
+.books-pill.chosen{border-color:var(--accent);background:var(--soft)}
+.books-pill small{display:block;color:var(--muted);font-weight:400;font-size:11px}
+.books-detail-toggle{margin-top:16px;padding:13px 0;border-top:1px solid var(--line)}
+.books-detail-toggle summary{cursor:pointer;font-weight:650;color:var(--ink)}
+.books-stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:15px 0}
+.books-stack label{display:block;font-size:12px;font-weight:650;color:var(--muted)}
+.books-stack input,.books-stack select,.books-stack textarea{margin-top:5px;width:100%;max-width:100%;border:1px solid var(--line-strong);border-radius:9px;padding:10px;background:var(--paper);color:var(--ink)}
+.books-stack button{justify-self:start;align-self:end}
+.books-progress{font-size:12px;font-weight:650;color:var(--accent);margin-bottom:12px}
+.books-current{padding:19px;border:1px solid var(--line);border-radius:13px;background:var(--soft-2)}
+.books-current h3{font-family:Georgia,serif;font-size:23px;margin:4px 0}
+.books-current p{font-size:13px;color:var(--muted);margin:0 0 12px}
+.books-sessions{max-height:360px;overflow:auto;margin-top:14px}
+.books-session{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.books-session span{font-size:13px}
+.books-file-button{position:relative;white-space:nowrap}
+.books-file-button input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.books-preview{margin-top:14px;padding:15px;border:1px solid var(--line-strong);border-radius:12px;background:var(--soft-2)}
+.books-preview li{margin:4px 0}
+.books-preview h3{font-size:17px}
+.books-preview p,.books-hint{font-size:13px;color:var(--muted)}
+.books-warning{color:#a27230!important}
+#books-import-text{width:100%;min-height:110px;margin:8px 0 12px;resize:vertical}
+#screen-books button:focus-visible,#screen-books summary:focus-visible{outline:3px solid var(--focus)}
+@media(max-width:720px){.books-stack{grid-template-columns:1fr}.books-detail{padding:19px}.books-current h3{font-size:21px}}
