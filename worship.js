@@ -443,9 +443,14 @@
       const wasVisible=document.getElementById("screen-worship")?.hidden===false;
       const where=wasVisible?window.scrollY:null;
       root.innerHTML=view==="family"?
-        (modules.prayer?.("family")||"")+(modules.hymn?.()||"")+
-        familyPanel(w)+(modules.catechism?.()||""):
-        privatePanel(w)+(modules.prayer?.("private")||"")+(modules.confession?.()||"");
+        (window.StewardFamilyFlow?.render?.({
+          passage:opened||position(w).familyNext||passages.at(-1),passages,w
+        })||familyPanel(w)):
+        privatePanel(w)+(modules.prayer?.("private")||"")+
+        '<section class="worship-card worship-finish"><span class="worship-eyebrow">PRIVATE WORSHIP · FINISH</span>'+
+          '<button class="btn primary" type="button" data-worship-action="go-today">Finish → Today</button></section>'+
+        '<details class="worship-detail worship-confession-optional"><summary>Personal 1689 Confession study · optional</summary>'+
+          (modules.confession?.()||"")+'</details>';
       for(const id of openedDetails){
         const details=document.getElementById(id);
         if(details&&details.tagName==="DETAILS")details.open=true;
@@ -725,10 +730,23 @@
   window.addEventListener("pagehide",flushNotes);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)flushNotes();});
   window.setInterval(renderTodaySummary,60000);
+  function completeFamilyPassage(id){
+    const p=getPassage(id),w=viewState(worship());
+    if(!p)return false;
+    if(w.taught[id])return true;
+    const reason=!w.prepared[id]?
+      p.ref+" is not marked prepared. Did you teach it with your family anyway?":
+      "Mark "+p.ref+" as taught with your family?";
+    if(!window.confirm(reason))return false;
+    flushNotes();
+    modifyProgress(next=>{next.taught[id]=new Date().toISOString();});
+    opened=null;render();showToast("Family teaching recorded.");
+    return true;
+  }
   window.StewardWorship=Object.freeze({
     openPrivate:()=>goWorship("private"),
     openFamily:()=>goWorship("family"),
-    refresh:render,
+    refresh:render,completeFamilyPassage,
     workOnShift:()=>onShift(worship())
   });
   renderWorkSettings(worship());
