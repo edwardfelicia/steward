@@ -33,6 +33,20 @@
   const localBibleCache = new Map();
   let current = {book:"Mark",chapter:1,from:1,to:8,selection:"Mark 1:1-8"};
   let readerTicket = 0;
+  const themeButton=dialog.querySelector('[data-bible-action="theme"]');
+  function savedReaderTheme(){
+    try{const chosen=localStorage.getItem("steward.bible.readerTheme");
+      if(["light","dark"].includes(chosen))return chosen;}catch{}
+    const app=document.documentElement.dataset.theme;
+    return app==="dark"||(app!=="light"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches)?"dark":"light";
+  }
+  function applyReaderTheme(value=savedReaderTheme()){
+    dialog.dataset.readerTheme=value;
+    if(themeButton){
+      themeButton.textContent=value==="dark"?"☀ Day":"☾ Night";
+      themeButton.setAttribute("aria-label",value==="dark"?"Switch Bible to light mode":"Switch Bible to dark mode");
+    }
+  }
   let offlineStatusTicket = 0;
   const $ = id => document.getElementById(id);
   const escapeHtml = value => String(value??"").replace(/[&<>"']/g,
@@ -376,7 +390,8 @@
     }
   }
   function open(ref) {
-    current=parseRef(ref||"Mark 1");
+    current=parseRef(ref||current.selection||"Mark 1");
+    applyReaderTheme();
     if(!dialog.open){
       if (typeof dialog.showModal === "function")dialog.showModal();
       else dialog.setAttribute("open","");
@@ -678,6 +693,12 @@
     if(event.type!=="click")return;
     const a=target.closest("[data-bible-action]")?.dataset.bibleAction;
     if(!a)return;
+    if(a==="theme"){
+      const next=dialog.dataset.readerTheme==="dark"?"light":"dark";
+      try{localStorage.setItem("steward.bible.readerTheme",next);}catch{}
+      applyReaderTheme(next);
+      return; // Keep the same book, verse, scroll position and modal open.
+    }
     if(a==="close"){close();return;}
     if(a==="prev"){changeChapter(-1);return;}
     if(a==="next"){changeChapter(1);return;}
@@ -713,7 +734,7 @@
     renderSettings();
     if(dialog.open)render();
   });
-  window.StewardBible=Object.freeze({open,preferred:preference,renderSettings,ensureOffline,
+  window.StewardBible=Object.freeze({open,openQuick:()=>open(),preferred:preference,renderSettings,ensureOffline,
     ensureWebOffline:installWebOffline});
   renderSettings();
 })();
