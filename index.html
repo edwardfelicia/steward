@@ -739,7 +739,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       options: {
         privateEnabled: opt.privateEnabled !== false,
         familyEnabled: opt.familyEnabled !== false,
-        translation: ['BSB','ESV','LSB','NASB'].includes(opt.translation) ? opt.translation : 'ESV',
+        translation: ['ESV','LSB','NASB','NASB2020','CSB','NKJV','BSB','WEB'].includes(opt.translation) ? opt.translation : 'ESV',
         studyLead: [1,2,3,4,5,6,7,8,9,10,12].includes(Number(opt.studyLead)) ? Number(opt.studyLead) : 6,
         workStart: timeValue(opt.workStart),
         workEnd: timeValue(opt.workEnd),
