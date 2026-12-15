@@ -254,26 +254,42 @@
       </form>`;
   }
 
+  function previewOvernightWork() {
+    const form = byId("worship-work-form");
+    const hint = byId("worship-shift-preview");
+    if (!form || !hint) return;
+    const start = form.elements.namedItem("workStart")?.value || "";
+    const end = form.elements.namedItem("workEnd")?.value || "";
+    if (!start || !end || start === end) {
+      hint.textContent = "A shift starting at 9 PM and ending at 2 AM finishes the next day.";
+    } else if (start > end) {
+      hint.textContent = "Overnight: " + displayClock(start) + " → " +
+        displayClock(end) + " next day. The shift belongs to its starting workday.";
+    } else {
+      hint.textContent = "Same-day shift: " + displayClock(start) + " → " + displayClock(end) + ".";
+    }
+  }
   function renderWorkSettings(w) {
     const host = workSettings;
     const o = w.options;
     const days=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6],["Sun",0]];
     host.innerHTML = `<div class="section-top"><div>
-        <h2>Protect my work time</h2><p>Keep paid work and career growth ahead of optional extra commitments. Your phone won't receive new reminders from Steward during a shift.</p>
+        <h2>Protect my work time</h2><p>Protect paid work and career growth. Overnight shifts are supported.</p>
       </div></div>
       <form id="worship-work-form" class="worship-setting-form">
         <div class="work-time-grid">
           <div><label for="worship-work-start">Shift starts</label><input type="time" id="worship-work-start" name="workStart" value="${escapeText(o.workStart)}"></div>
           <div><label for="worship-work-end">Shift ends</label><input type="time" id="worship-work-end" name="workEnd" value="${escapeText(o.workEnd)}"></div>
         </div>
-        <p class="worship-small-copy">Overnight shifts are supported. Leave both empty if your schedule changes often.</p>
+        <p class="worship-small-copy" id="worship-shift-preview" role="status"></p><p class="worship-small-copy">Choose the weekday each shift <strong>starts</strong>. Example: Monday 9 PM–Tuesday 2 AM is a Monday shift. Leave both hours blank if your schedule varies.</p>
         <div class="weekday-picker" role="group" aria-label="Work days">
           ${days.map(([label,num])=>`<label><input type="checkbox" name="workDay" value="${num}" ${o.workDays.includes(num) ? "checked":""}>${label}</label>`).join("")}
         </div>
         <label class="small-toggle"><input type="checkbox" name="workProtection" ${o.workProtection?"checked":""}>Highlight my work window in Steward</label>
         <button class="btn primary" type="submit">Save work hours</button>
       </form>
-      <p class="worship-small-copy">Your existing Settings → Personalize section manages your career-development skill or certification focus. It can be included in your daily tasks.</p>`;
+      <p class="worship-small-copy">For overnight shifts, Today keeps the starting day’s plan until your shift ends, even after midnight. This does not silence phone notifications.</p><p class="worship-small-copy">You can configure a certification or career skill in Personalize.</p>`;
+    previewOvernightWork();
   }
 
   function renderTodaySummary() {
@@ -484,6 +500,7 @@
   summary.addEventListener("click",action);
   workBanner.addEventListener("click",action);
   workSettings.addEventListener("submit",saveWorkSettings);
+  workSettings.addEventListener("input",previewOvernightWork);
   worshipSettings.addEventListener("submit",saveWorshipSettings);
   privateTab.addEventListener("click",()=>setView("private"));
   familyTab.addEventListener("click",()=>setView("family"));
