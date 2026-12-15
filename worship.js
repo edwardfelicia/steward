@@ -3,7 +3,32 @@
   "use strict";
 
   const bridge = window.StewardBridge;
-  const passages = window.STEWARD_PASSAGES || [];
+  let passages = window.STEWARD_PASSAGES || [];
+  const catalog = window.STEWARD_CANON || [];
+  function activePlan(w) {
+    return w.plans?.find(p=>p.id === w.activePlanId) || w.plans?.[0] ||
+      {id:'mark',title:'Mark (original plan)',mode:'mark'};
+  }
+  function refreshPassages(w) {
+    passages = window.StewardReadingPlan?.build(activePlan(w)) || window.STEWARD_PASSAGES || [];
+  }
+  function progressFor(w) {
+    const id = activePlan(w).id;
+    if (id === 'mark') return w;
+    return w.planProgress?.[id] || {read:{},prepared:{},taught:{},notes:{}};
+  }
+  function viewState(w) { return {...w,...progressFor(w)}; }
+  function modifyProgress(change) {
+    modify(w=>{
+      const id = activePlan(w).id;
+      if (id === 'mark') change(w);
+      else {
+        w.planProgress ||= {};
+        w.planProgress[id] ||= {read:{},prepared:{},taught:{},notes:{}};
+        change(w.planProgress[id]);
+      }
+    });
+  }
   const root = document.getElementById("worship-content");
   const header = document.getElementById("worship-subtitle");
   const privateTab = document.getElementById("worship-private-tab");
@@ -132,13 +157,22 @@
   }
 
   function passageList(w) {
-    const chosen = opened ? opened.id : "";
+    const p = position(w).privateNext || position(w).familyNext || passages[0];
+    const place = Math.max(0,passages.findIndex(x=>x.id===p?.id));
+    const around = passages.slice(Math.max(0,place-3),Math.min(passages.length,place+12));
     return `<details class="worship-detail" id="worship-library-details">
-      <summary>Browse the reading plan · ${passages.length} passages</summary>
-      <div class="worship-passage-list" role="list" aria-label="Gospel of Mark passages">
-      ${passages.map((p) => `<button type="button" role="listitem" data-worship-action="open-passage" data-id="${escapeText(p.id)}">
-        ${escapeText(p.ref)} ${w.taught[p.id] ? "✓ taught" : w.prepared[p.id] ? "✓ prepared" : w.read[p.id] ? "✓ read" : ""}${chosen === p.id ? " · Open" : ""}
-      </button>`).join("")}
+      <summary>Browse ${escapeText(activePlan(worship()).title)} · ${passages.length} readings</summary>
+      <div class="worship-actions">
+        <label for="worship-jump" class="worship-small-copy">Jump to any passage</label>
+        <select id="worship-jump" aria-label="Choose a passage">
+          ${passages.map(item=>`<option value="${escapeText(item.id)}" ${item.id===p?.id?'selected':''}>${escapeText(item.ref)}</option>`).join("")}
+        </select>
+        <button type="button" class="btn secondary" data-worship-action="jump-passage">Open selected</button>
+      </div>
+      <div class="worship-passage-list" role="list" aria-label="Nearby reading passages">
+        ${around.map(item=>`<button type="button" role="listitem" data-worship-action="open-passage" data-id="${escapeText(item.id)}">
+          ${escapeText(item.ref)} ${w.taught[item.id]?'✓ taught':w.prepared[item.id]?'✓ prepared':w.read[item.id]?'✓ read':''}
+        </button>`).join("")}
       </div>
     </details>`;
   }
@@ -288,7 +322,9 @@
   }
 
   function renderTodaySummary() {
-    const w = worship();
+    const raw = worship();
+    refreshPassages(raw);
+    const w = viewState(raw);
     if (isLordsDay() || !current().profileReady) {
       summary.hidden = true;
       workBanner.hidden = true;
@@ -321,7 +357,9 @@
   }
 
   function render() {
-    const w=worship();
+    const raw = worship();
+    refreshPassages(raw);
+    const w=viewState(raw);
     privateTab.hidden = !w.options.privateEnabled;
     familyTab.hidden = !w.options.familyEnabled;
     if (view === "private" && !w.options.privateEnabled && w.options.familyEnabled) view="family";
@@ -361,12 +399,12 @@
     if (node && node.dataset.passage) saveNotes(node.dataset.passage,node.value);
   }
   function saveNotes(id,text) {
-    const currentText=worship().notes[id]?.text||"";
+    const currentText=progressFor(worship()).notes[id]?.text||"";
     const normalized=String(text||"").slice(0,8000);
     if (currentText===normalized) return;
     savingNotes=true;
     try {
-      modify((w)=>{
+      modifyProgress((w)=>{
         if(!normalized.trim()) delete w.notes[id];
         else w.notes[id]={text:normalized,updatedAt:new Date().toISOString()};
       });
@@ -384,7 +422,7 @@
     const button=event.target.closest("[data-worship-action]");
     if(!button) return;
     const a=button.dataset.worshipAction,id=button.dataset.id;
-    const p=getPassage(id),w=worship();
+    const p=getPassage(id),w=viewState(worship());
     if(a==="open-sunday-library"){sundayBrowse=true;opened=null;render();return;}
     if(a==="read-bible"&&p){
       flushNotes();
@@ -398,6 +436,11 @@
     if(a==="go-settings"||a==="work-settings"){
       document.querySelector('[data-tab="settings"]')?.click();
       setTimeout(()=>workSettings.scrollIntoView({block:"center",behavior:"smooth"}),10);
+      return;
+    }
+    if(a==="jump-passage") {
+      const chosen=getPassage(byId("worship-jump")?.value);
+      if (chosen) {flushNotes();opened=chosen;render();root.scrollIntoView({block:"start"});}
       return;
     }
     if(a==="open-passage"&&p) {flushNotes();opened=p;render();root.scrollIntoView({block:"start"});return;}
@@ -420,27 +463,27 @@
       if(alreadyRead) return;
       if(!window.confirm(`Finished reading ${p.ref}? This will advance only your private reading queue.`))return;
       flushNotes();
-      modify((next)=>{next.read[id]=new Date().toISOString();});
+      modifyProgress((next)=>{next.read[id]=new Date().toISOString();});
       if(opened?.id===id)opened=null;
       render();showToast(p.ref+" marked as read.");return;
     }
     if(a==="undo-read"){
       if(!alreadyRead || !window.confirm(`Undo the reading checkmark for ${p.ref}?`))return;
       flushNotes();
-      modify((next)=>{delete next.read[id];delete next.prepared[id];});
+      modifyProgress((next)=>{delete next.read[id];delete next.prepared[id];});
       opened=p;render();showToast("Reading checkmark removed.");return;
     }
     if(a==="mark-prepared"){
       if(prepared || !alreadyRead)return;
       if(!window.confirm(`Mark ${p.ref} prepared for family teaching?`))return;
       flushNotes();
-      modify((next)=>{next.prepared[id]=new Date().toISOString();});
+      modifyProgress((next)=>{next.prepared[id]=new Date().toISOString();});
       render();showToast("Passage ready for family worship.");return;
     }
     if(a==="undo-prepared"){
       if(!prepared || !window.confirm(`Undo your preparation checkmark for ${p.ref}?`))return;
       flushNotes();
-      modify((next)=>{delete next.prepared[id];});
+      modifyProgress((next)=>{delete next.prepared[id];});
       render();return;
     }
     if(a==="mark-taught"){
@@ -451,14 +494,14 @@
         : `Did you teach ${p.ref} with your family?`;
       if(!window.confirm(message))return;
       flushNotes();
-      modify((next)=>{next.taught[id]=new Date().toISOString();});
+      modifyProgress((next)=>{next.taught[id]=new Date().toISOString();});
       if(opened?.id===id)opened=null;
       render();showToast("Family teaching recorded.");return;
     }
     if(a==="undo-taught"){
       if(!taught||!window.confirm(`Undo family teaching for ${p.ref}?`))return;
       flushNotes();
-      modify((next)=>{delete next.taught[id];});
+      modifyProgress((next)=>{delete next.taught[id];});
       opened=p;render();return;
     }
   }
