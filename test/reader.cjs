@@ -53,6 +53,18 @@ async function main(){
  win.StewardBridge.updateWorship(w=>{w.options.translation='LSB'});
  await flush();
  assert.match(nodes['bible-online-link'].href,/lsbible[.]org/);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='NASB2020'});
+ await flush();
+ assert.match(nodes['bible-online-link'].href,/version=NASB/);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='CSB'});
+ await flush();
+ assert.match(nodes['bible-online-link'].href,/version=CSB/);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='NKJV'});
+ await flush();
+ assert.match(nodes['bible-online-link'].href,/version=NKJV/);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='WEB'});
+ await flush();
+ assert.match(nodes['bible-text'].innerHTML,/World English Bible Updated|NOT STORED OFFLINE/);
  win.StewardBridge.updateWorship(w=>{w.options.translation='BSB'});
  await flush();
  assert.match(nodes['bible-text'].innerHTML,/beginning of the gospel/i);
