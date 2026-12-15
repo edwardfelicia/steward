@@ -387,6 +387,34 @@
       const previous=byVerse.get(verse)||"";
       byVerse.set(verse,previous?(previous+" "+piece):piece);
     }
+    // Some Crossway headings (especially Psalms acrostics) carry a verse ID
+    // on a paragraph instead of the usual hNNNNNNNN span. Recover those
+    // exceptional verses from the associated paragraph, without headings or
+    // footnote/cross-reference popup text.
+    for(const anchor of doc.querySelectorAll("p[id]")){
+      const match=String(anchor.id||"").match(/^v(\d{2})(\d{3})(\d{3})$/);
+      if(!match||Number(match[1])!==bookNumber||Number(match[2])!==chapter)continue;
+      const verse=Number(match[3]);
+      if(byVerse.has(verse))continue;
+      let target=anchor;
+      if(anchor.classList?.contains("heading")||
+         anchor.classList?.contains("psalm-acrostic-title")){
+        const following=anchor.closest("header")?.nextElementSibling||
+          anchor.nextElementSibling;
+        if(following?.tagName==="P")target=following;
+      }
+      const copy=target.cloneNode(true);
+      for(const extra of copy.querySelectorAll(
+        ".crossref,.footnote,.verse-num,.book-name,.chapter-num,"+
+        ".crossref-popup,.footnote-popup,.note,.pop-link,aside,script,style"))
+        extra.remove();
+      for(const extra of copy.querySelectorAll("span[class]")){
+        if(Array.from(extra.classList||[]).some(c=>/^h\d{8}$/.test(c)))
+          extra.remove();
+      }
+      const piece=(copy.textContent||"").replace(/\s+/g," ").trim();
+      if(piece)byVerse.set(verse,piece);
+    }
     if(!byVerse.size)return null;
     const verses=Array.from({length:Math.max(...byVerse.keys())},(_,i)=>byVerse.get(i+1)||"");
     // Never claim that an unrelated/partial EPUB is a mapped complete chapter.
