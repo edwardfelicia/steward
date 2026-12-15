@@ -28,3 +28,17 @@
 #books-import-text{width:100%;min-height:110px;margin:8px 0 12px;resize:vertical}
 #screen-books button:focus-visible,#screen-books summary:focus-visible{outline:3px solid var(--focus)}
 @media(max-width:720px){.books-stack{grid-template-columns:1fr}.books-detail{padding:19px}.books-current h3{font-size:21px}}
+
+.books-reader-dialog{width:min(95vw,900px);max-width:950px;max-height:94vh;border:1px solid var(--line-strong);border-radius:16px;background:var(--paper);color:var(--ink);padding:0;box-shadow:0 30px 90px rgba(0,0,0,.27)}
+.books-reader-dialog::backdrop{background:rgba(10,20,16,.76)}
+.books-reader-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.books-reader-top strong{font-family:Georgia,serif;font-size:18px;max-width:75%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.books-reader-body{padding:16px 20px;overflow-y:auto;max-height:min(72vh,850px)}
+.books-reader-controls{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+.books-pdf-frame{width:100%;min-height:65vh;border:1px solid var(--line);background:white}
+.books-epub-chapter{max-width:680px;margin:auto;font-family:Georgia,"Times New Roman",serif;font-size:18px;line-height:1.85;white-space:normal}
+.books-epub-chapter h3{font-size:22px;line-height:1.4;margin:22px 0 8px}
+.books-epub-chapter p,.books-epub-chapter li{margin:0 0 15px}
+.books-epub-chapter blockquote{border-left:3px solid var(--line-strong);padding-left:16px;margin:16px}
+.books-epub-chapter li{padding-left:12px}
+@media(max-width:420px){.main-nav .nav-btn{padding:4px 5px;font-size:10px}.books-reader-body{padding:12px}.books-reader-controls{flex-wrap:wrap;justify-content:center}.books-pdf-frame{min-height:63vh}}
