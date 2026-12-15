@@ -41,3 +41,28 @@ body.public-family-open{background:var(--bg,#f7f8f4);color:var(--ink,#26352c)}
   color:var(--ink);background:var(--paper);font-size:12px}
 @media(max-width:600px){#public-family-view{padding:0}.public-family-sheet{border-radius:0;border:none}
 .public-family-share-dialog{width:96vw;padding:16px}.public-share-actions .btn{flex:1}}
+
+/* Guests can actually sing and read: visible resource button and readable Scripture. */
+.public-family-hymn-link{display:inline-flex;align-items:center;justify-content:center;
+  min-height:43px;margin:10px 0 0;text-decoration:none;font-size:13px;line-height:1.4;
+  padding:9px 15px;border:1px solid var(--line-strong,#657d70);
+  border-radius:10px;color:var(--ink,#e9efe7);background:var(--soft,#283d32)}
+.public-family-hymn-link:focus-visible{outline:3px solid var(--accent,#99c8b0);outline-offset:3px}
+.public-family-scripture{margin:19px 0 4px;max-width:100%}
+.public-family-quotation{margin:0;padding:19px 21px;border-left:3px solid var(--accent,#729a84);
+  border-radius:0 12px 12px 0;background:var(--soft,#20352a);color:var(--ink,#e5f0e8)}
+.public-family-quotation .public-family-verse{margin:0 0 12px;color:var(--ink,#e5f0e8);
+  font-family:Georgia,serif;font-size:clamp(16px,2.1vw,18px);line-height:1.8;
+  white-space:normal;overflow-wrap:break-word}
+.public-family-quotation .public-family-verse:last-child{margin-bottom:0}
+.public-family-verse sup{vertical-align:super;line-height:0;margin-right:3px;
+  font:700 10px/1 system-ui,sans-serif;color:var(--accent,#86b99d)}
+.public-family-scripture figcaption{margin-top:12px;color:var(--muted,#a7b8af);
+  font:11px/1.6 system-ui,sans-serif}
+.public-share-preview .public-family-scripture{margin:9px 0}
+.public-share-preview .public-family-quotation{padding:12px 15px}
+.public-share-preview .public-family-verse{font-size:14px;line-height:1.65;margin-bottom:7px}
+@media(max-width:580px){
+ .public-family-quotation{padding:15px 16px}
+ .public-family-hymn-link{width:100%;margin-top:12px}
+}
