@@ -11,8 +11,9 @@
   const summary = document.getElementById("worship-today-summary");
   const workBanner = document.getElementById("work-window-banner");
   const workSettings = document.getElementById("work-protection-panel");
+  const worshipSettings = document.getElementById("worship-preferences-panel");
   if (!bridge || typeof bridge.updateWorship !== "function" ||
-      !root || !privateTab || !familyTab || !summary || !workBanner || !workSettings || !passages.length) return;
+      !root || !privateTab || !familyTab || !summary || !workBanner || !workSettings || !worshipSettings || !passages.length) return;
 
   let view = "private";
   let sundayBrowse = false;
@@ -244,6 +245,25 @@
     <div class="worship-card-placeholder">Your notes remain available when you choose to open them during the week.</div>`;
   }
 
+  function renderWorshipSettings(w) {
+    const o = w.options;
+    const leads = [3,4,5,6,7,8,10,12];
+    worshipSettings.innerHTML = `<div class="section-top"><div>
+      <h2>Worship preferences</h2>
+      <p>Only show the modules you use. These settings belong to your account.</p>
+      </div></div>
+      <form id="worship-module-form" class="worship-setting-form">
+        <label class="small-toggle"><input type="checkbox" name="privateEnabled" ${o.privateEnabled ? "checked":""}>Private Scripture study</label>
+        <label class="small-toggle"><input type="checkbox" name="familyEnabled" ${o.familyEnabled ? "checked":""}>Family Scripture teaching</label>
+        <label for="worship-study-lead">Study lead (passages ahead)</label>
+        <select id="worship-study-lead" name="studyLead">
+          ${leads.map(n=>`<option value="${n}" ${o.studyLead===n?"selected":""}>${n} passages ${n===6?"· about one week":""}</option>`).join("")}
+        </select>
+        <p class="worship-small-copy">Not a deadline. Missed readings stay in place and family teaching never advances automatically.</p>
+        <button type="submit" class="btn secondary">Save worship settings</button>
+      </form>`;
+  }
+
   function renderWorkSettings(w) {
     const host = workSettings;
     const o = w.options;
@@ -268,7 +288,7 @@
 
   function renderTodaySummary() {
     const w = worship();
-    if (isLordsDay()) {
+    if (isLordsDay() || !current().profileReady) {
       summary.hidden = true;
       workBanner.hidden = true;
       return;
@@ -434,6 +454,19 @@
     }
   }
 
+  function saveWorshipSettings(event) {
+    if (event.target.id !== "worship-module-form") return;
+    event.preventDefault();
+    const fd = new FormData(event.target);
+    modify((w) => {
+      w.options.privateEnabled=fd.has("privateEnabled");
+      w.options.familyEnabled=fd.has("familyEnabled");
+      w.options.studyLead=Number(fd.get("studyLead"))||6;
+    });
+    renderWorshipSettings(worship());
+    showToast("Worship preferences saved.");
+  }
+
   function saveWorkSettings(event) {
     if(event.target.id!=="worship-work-form")return;
     event.preventDefault();
@@ -461,9 +494,10 @@
   summary.addEventListener("click",action);
   workBanner.addEventListener("click",action);
   workSettings.addEventListener("submit",saveWorkSettings);
+  worshipSettings.addEventListener("submit",saveWorshipSettings);
   privateTab.addEventListener("click",()=>setView("private"));
   familyTab.addEventListener("click",()=>setView("family"));
-  window.addEventListener("steward:worship-updated",()=>{if(!savingNotes){render();renderWorkSettings(worship());}else{renderTodaySummary();}});
+  window.addEventListener("steward:worship-updated",()=>{if(!savingNotes){render();renderWorkSettings(worship());renderWorshipSettings(worship());}else{renderTodaySummary();}});
   window.addEventListener("steward:data-updated",()=>{
     // Cloud readback is authoritative: don't overwrite incoming records with an
     // outdated on-screen textarea that survived from before the remote update.
@@ -472,7 +506,9 @@
     opened=null;
     render();
     renderWorkSettings(worship());
+    renderWorshipSettings(worship());
   });
+  window.addEventListener("steward:local-change",renderTodaySummary);
   window.addEventListener("pagehide",flushNotes);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)flushNotes();});
   window.setInterval(renderTodaySummary,60000);
@@ -483,5 +519,6 @@
     workOnShift:()=>onShift(worship())
   });
   renderWorkSettings(worship());
+  renderWorshipSettings(worship());
   render();
 })();
