@@ -382,6 +382,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   [hidden] { display: none !important; }
   </style>
   <link rel="stylesheet" href="./worship.css" />
+  <link rel="stylesheet" href="./bible-reader.css" />
   <title>Steward — Make room for what matters</title>
 </head>
 <body>
@@ -511,6 +512,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             </form>
           </section>
           <div class="settings-side">
+            <section class="panel" id="bible-preferences-panel" aria-label="Bible translation and offline texts"></section>
             <section class="panel" id="worship-preferences-panel" aria-label="Personal and family worship preferences"></section>
             <section class="panel" id="work-protection-panel" aria-label="Protect work hours and responsibilities"></section>
             <section class="panel" id="cloud-panel" aria-label="Cloud synchronization">
@@ -574,6 +576,35 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     <div class="energy-buttons" id="pace-choices" role="group" aria-label="Choose new pace"></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-action="close-pace">Keep current pace</button></div>
   </dialog>
+  <dialog id="bible-dialog" class="bible-dialog" aria-labelledby="bible-dialog-title">
+    <div class="bible-dialog-bar">
+      <div><span class="worship-eyebrow">BIBLE READER</span><h2 id="bible-dialog-title">Scripture</h2></div>
+      <button type="button" class="bible-close-btn" data-bible-action="close" aria-label="Close Bible reader">×</button>
+    </div>
+    <div class="bible-reader-tools">
+      <div class="bible-translation-slot"><label for="bible-reader-translation">Translation</label>
+        <select id="bible-reader-translation" aria-label="Bible translation">
+          <option value="BSB">BSB · Berean Standard Bible</option>
+          <option value="ESV">ESV · English Standard Version</option>
+          <option value="LSB">LSB · Legacy Standard Bible</option>
+          <option value="NASB">NASB · 1995 Edition</option>
+        </select>
+      </div>
+      <div><label for="bible-reader-book">Book</label><select id="bible-reader-book" aria-label="Bible book"></select></div>
+      <div><label for="bible-reader-chapter">Chapter</label><select id="bible-reader-chapter" aria-label="Bible chapter"></select></div>
+    </div>
+    <p id="bible-reader-status" class="bible-reader-progress" role="status" aria-live="polite">Opening Scripture…</p>
+    <p class="bible-reference-row" id="bible-reader-reference"></p>
+    <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
+    <div class="bible-reader-footer">
+      <div class="bible-paging">
+        <button class="btn secondary" type="button" data-bible-action="prev" aria-label="Previous chapter">← Previous</button>
+        <button class="btn secondary" type="button" data-bible-action="next" aria-label="Next chapter">Next →</button>
+      </div>
+      <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
+    </div>
+  </dialog>
+  <input type="file" id="bible-import-input" accept=".json,application/json" hidden aria-label="Import an authorized Bible JSON file" />
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="./shift-utils.js"></script>
 <script>
@@ -668,6 +699,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       options: {
         privateEnabled: opt.privateEnabled !== false,
         familyEnabled: opt.familyEnabled !== false,
+        translation: ['BSB','ESV','LSB','NASB'].includes(opt.translation) ? opt.translation : 'ESV',
         studyLead: [1,2,3,4,5,6,7,8,9,10,12].includes(Number(opt.studyLead)) ? Number(opt.studyLead) : 6,
         workStart: timeValue(opt.workStart),
         workEnd: timeValue(opt.workEnd),
@@ -1227,6 +1259,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./firebase-config.js"></script>
   <script src="./cloud-sync.js" defer></script>
   <script src="./reading-data.js" defer></script>
+  <script src="./bible-reader.js" defer></script>
   <script src="./worship.js" defer></script>
   <script src="./install.js" defer></script>
 </body>
