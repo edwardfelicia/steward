@@ -41,13 +41,14 @@ const ctx=vm.createContext({document,window:win,console,Date,Math,
  FormData:FormDataFake,Promise,setTimeout,clearTimeout,fetch:async path=>({
  ok:true,json:async()=>JSON.parse(fs.readFileSync(path.replace(/^\.\//,""),"utf8"))
  }),TextEncoder,TextDecoder,btoa,atob,Uint8Array,navigator:{clipboard:{async writeText(){}}}});
-for(const file of ["discipleship-hymns.js","discipleship-catechism.js","family-flow.js"]){
+for(const file of ["hymn-library.js","discipleship-hymns.js","discipleship-catechism.js","family-flow.js"]){
  const code=fs.readFileSync(file,"utf8");new Function(code);vm.runInContext(code,ctx,{filename:file});
 }
 async function run(){
  for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));
  const api=win.StewardDiscipleship;
  assert.ok(api.hymnLibrary&&api.chooseHymn&&api.toggleHymnPractice);
+ assert.match(api.hymn(),/hymn-words/,"Built-in hymn practice shows complete lyrics");
  assert.ok(api.catechismItem(1)?.answer);
  const firstHymn=api.hymnLibrary()[0].id;
  api.chooseHymn(firstHymn);
@@ -76,6 +77,8 @@ async function run(){
  }});};
  click("prepare");
  assert.match(family.render({passage:p,passages:[p]}),/Prepare family worship/);
+ assert.match(family.render({passage:p,passages:[p]}),/Preview hymn lyrics/);
+ assert.match(family.render({passage:p,passages:[p]}),/hymn-words/);
  const hymnId=api.hymnLibrary()[1].id;
  const preparation={passageId:p.id,hymnId,catechism:"3",questions:"What does Mark say?\nWho is Jesus?",
    explanation:"PRIVATE LEADER EXHORTATION",prayerCue:"PRIVATE PRAYER NAME"};
@@ -87,6 +90,10 @@ async function run(){
  assert.equal(state.discipleship.hymns.currentId,hymnId);
  assert.equal(state.discipleship.catechism.current,3);
  assert.match(family.render({passage:p,passages:[p]}),/Begin family worship/);
+ click("start");
+ assert.match(family.render({passage:p,passages:[p]}),/hymn-words/,
+   "Hymn words should be visible in presentation mode");
+ click("back");
  click("share");
  assert.equal(shared.length,1);
  const payload=shared[0],plain=JSON.stringify(payload);
