@@ -303,9 +303,11 @@
     workBanner.hidden = false;
     workBanner.dataset.onshift = String(shift);
     const start=w.options.workStart, end=w.options.workEnd;
-    const workText = shift ? "You're in your protected work window. Focus on paid responsibilities."
-      : start && end ? `Work window: ${escapeText(start)}–${escapeText(end)}. Keep optional church follow-ups in Later.`
-      : "Protect your job and a little certification/study time before taking on extra church commitments.";
+    const range = start && end ? displayClock(start) + " – " + displayClock(end) +
+      (bridge.workContext().overnight ? " (next day)" : "") : "";
+    const workText = shift ? "You're on shift: " + range + ". Give paid work your attention."
+      : range ? "Your shift: " + range + ". Keep optional church follow-ups in Later."
+      : "Protect your job and certification/study time before optional commitments.";
     workBanner.innerHTML = `<span aria-hidden="true">◷</span><div><strong>${shift ? "On shift · Work first" : "Work & professional growth"}</strong>
       <p>${workText}</p></div>
       <button type="button" class="text-action" data-worship-action="work-settings">Work hours →</button>`;
@@ -516,6 +518,11 @@
     renderWorshipSettings(worship());
   });
   window.addEventListener("steward:local-change",renderTodaySummary);
+  window.addEventListener("steward:day-changed",()=>{
+    opened = null;
+    sundayBrowse = false;
+    render();
+  });
   window.addEventListener("pagehide",flushNotes);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)flushNotes();});
   window.setInterval(renderTodaySummary,60000);
