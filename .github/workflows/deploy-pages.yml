@@ -27,6 +27,7 @@ jobs:
         run: |
           node test/smoke.cjs
           node test/shift.cjs
+          node test/bible.cjs
       - name: Stage site
         run: |
           mkdir -p _site/assets/bibles
