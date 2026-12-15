@@ -3,24 +3,102 @@
   "use strict";
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const decoder=new TextDecoder("utf-8");
-  let dialog,active=null,ticket=0;
+  let dialog,active=null,ticket=0,progressTimer=null;
+  function readerPref(name,fallback) {
+    try{return localStorage.getItem("steward.reader."+name)||fallback;}catch{return fallback;}
+  }
+  function readerSetting(name,value) {
+    try{localStorage.setItem("steward.reader."+name,value);}catch{}
+  }
+  function theme(){
+    const value=readerPref("theme","auto");
+    if(value==="light"||value==="dark")return value;
+    return document.documentElement.dataset.theme==="dark"?"dark":"light";
+  }
+  function applyReaderAppearance(){
+    if(!dialog)return;
+    dialog.dataset.readerTheme=theme();
+    dialog.style.setProperty("--book-font-size",readerPref("font","19")+"px");
+    const toggle=dialog.querySelector('[data-reader-action="theme"]');
+    if(toggle)toggle.textContent=theme()==="dark"?"☀ Day":"☾ Night";
+  }
+  function setProgress(percent){
+    if(!active||!dialog)return;
+    const value=Math.max(0,Math.min(99,Math.round(Number(percent)||0)));
+    active.percent=value;
+    const bar=dialog.querySelector("#local-reader-meter");
+    const label=dialog.querySelector("#local-reader-percent");
+    const wrapper=dialog.querySelector("#local-reader-progress");
+    if(bar){bar.style.width=value+"%";bar.parentElement.setAttribute("aria-valuenow",String(value));}
+    if(label)label.textContent=value+"%";
+    if(wrapper)wrapper.hidden=!active.session;
+  }
+  function setReaderTitle(opts){
+    const h=document.getElementById("local-reader-title"),sub=document.getElementById("local-reader-subtitle");
+    if(h)h.textContent=opts.title||"Reader";
+    if(sub)sub.textContent=opts.session?.label||"Personal library";
+    applyReaderAppearance();
+    setProgress(opts.progress?.percent||0);
+  }
+
   function asDialog(){
     if(dialog)return dialog;
     dialog=document.createElement("dialog");
     dialog.id="steward-file-reader";
     dialog.className="books-reader-dialog";
-    dialog.innerHTML='<div class="books-reader-top"><strong id="local-reader-title">Reading</strong><button class="btn text" type="button" data-reader-action="close">Close ✕</button></div><div id="local-reader-body" class="books-reader-body"></div><div id="local-reader-controls" class="books-reader-controls"></div>';
+    dialog.innerHTML='<div class="books-reader-top"><div class="books-reader-title"><small>FOCUSED READING</small><strong id="local-reader-title">Reading</strong><span id="local-reader-subtitle"></span></div><div class="books-reader-actions"><button class="books-reader-tool" type="button" data-reader-action="smaller" aria-label="Smaller text">A−</button><button class="books-reader-tool" type="button" data-reader-action="larger" aria-label="Larger text">A+</button><button class="books-reader-tool" type="button" data-reader-action="theme">☾ Night</button><button class="books-reader-tool" type="button" data-reader-action="close" aria-label="Close reader">✕</button></div></div><div id="local-reader-progress" class="books-reader-progress" hidden><div><span>Progress on this reading</span><strong id="local-reader-percent">0%</strong></div><div class="books-reader-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="local-reader-meter"></span></div></div><div id="local-reader-body" class="books-reader-body" tabindex="0"></div><div id="local-reader-controls" class="books-reader-controls"></div>';
     document.body.appendChild(dialog);
-    dialog.addEventListener("click",event=>{
+    dialog.addEventListener("click",async event=>{
       const action=event.target.closest("[data-reader-action]")?.dataset.readerAction;
       if(action==="close"){close();return;}
-      if(action==="prev")showChapter(-1);
-      if(action==="next")showChapter(1);
+      if(action==="prev"||action==="next"){await showChapter(action==="next"?1:-1);return;}
+      if(action==="theme"){
+        readerSetting("theme",theme()==="dark"?"light":"dark");
+        applyReaderAppearance();return;
+      }
+      if(action==="smaller"||action==="larger"){
+        const next=Math.max(16,Math.min(26,Number(readerPref("font","19"))+(action==="larger"?2:-2)));
+        readerSetting("font",String(next));applyReaderAppearance();return;
+      }
+      if(action==="pdf-prev"||action==="pdf-next"){
+        showPdfPage((active?.page||1)+(action==="pdf-next"?1:-1));return;
+      }
+      if(action==="complete"){
+        const ok=await active?.onComplete?.();
+        if(ok)close();
+      }
     });
+    dialog.addEventListener("submit",async event=>{
+      if(!["reader-map-epub","reader-map-pdf","reader-pdf-jump"].includes(event.target.id))return;
+      event.preventDefault();
+      const data=new FormData(event.target);
+      if(event.target.id==="reader-pdf-jump"){showPdfPage(Number(data.get("page")));return;}
+      const first=Number(data.get("first")),last=Number(data.get("last"));
+      if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||
+        (event.target.id==="reader-map-epub"&&last>active?.contents?.sections?.length)||
+        (event.target.id==="reader-map-pdf"&&last>100000))return;
+      if(event.target.id==="reader-map-epub"){
+        if(!active.onMap?.(first,last))return;
+        active.start=first-1;active.end=last-1;active.index=first-1;
+        await showChapter(0);return;
+      }
+      if(!active.onMapPages?.(first,last))return;
+      active.session={...active.session,pageStart:first,pageEnd:last};
+      showPdfPage(first);
+    });
+    dialog.querySelector("#local-reader-body").addEventListener("scroll",()=>{
+      if(active?.kind!=="epub"||!active.session)return;
+      updateEpubProgress();
+      clearTimeout(progressTimer);
+      progressTimer=setTimeout(persistEpubProgress,800);
+    },{passive:true});
     dialog.addEventListener("close",cleanup);
+    applyReaderAppearance();
     return dialog;
   }
   function cleanup(){
+    clearTimeout(progressTimer);
+    if(active?.kind==="epub"&&active.session)persistEpubProgress();
     ++ticket;
     if(active?.objectUrl)URL.revokeObjectURL(active.objectUrl);
     active=null;
