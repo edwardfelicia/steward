@@ -377,8 +377,10 @@
   }
   function open(ref) {
     current=parseRef(ref||"Mark 1");
-    if (typeof dialog.showModal === "function")dialog.showModal();
-    else dialog.setAttribute("open","");
+    if(!dialog.open){
+      if (typeof dialog.showModal === "function")dialog.showModal();
+      else dialog.setAttribute("open","");
+    }
     render();
   }
   function close() {
