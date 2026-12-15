@@ -381,6 +381,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   [hidden] { display: none !important; }
   </style>
+  <link rel="stylesheet" href="./worship.css" />
   <title>Steward — Make room for what matters</title>
 </head>
 <body>
@@ -395,6 +396,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </div>
       <nav class="main-nav" aria-label="Main navigation">
         <button type="button" class="nav-btn active" data-tab="today" aria-current="page"><span class="nav-symbol" aria-hidden="true">◉</span> Today</button>
+        <button type="button" class="nav-btn" data-tab="worship"><span class="nav-symbol" aria-hidden="true">✦</span> Worship</button>
         <button type="button" class="nav-btn" data-tab="later"><span class="nav-symbol" aria-hidden="true">▤</span> Later</button>
         <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
       </nav>
@@ -442,7 +444,21 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <button type="button" id="invite-dismiss" class="btn secondary">Not now</button>
           </div>
         </aside>
+        <div id="work-window-banner" class="work-window-card" hidden></div>
+        <section id="worship-today-summary" class="worship-today-link" aria-label="Continue private or family worship" hidden></section>
         <div id="today-content"></div>
+      </section>
+
+      <section id="screen-worship" class="screen" aria-labelledby="worship-title" hidden>
+        <div class="worship-head"><span class="eyebrow dark">SCRIPTURE · PREPARATION · FAMILY</span>
+          <h1 id="worship-title">Worship, without the busywork.</h1>
+          <p id="worship-subtitle">Continue where you left off.</p>
+        </div>
+        <div class="worship-switch" role="tablist" aria-label="Worship context">
+          <button type="button" role="tab" id="worship-private-tab" aria-selected="true" aria-controls="worship-content">Private</button>
+          <button type="button" role="tab" id="worship-family-tab" aria-selected="false" aria-controls="worship-content">Family</button>
+        </div>
+        <div id="worship-content" class="worship-content" role="tabpanel" aria-live="off"></div>
       </section>
 
       <section id="screen-later" class="screen" aria-labelledby="later-title" hidden>
@@ -475,7 +491,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <form id="settings-form" class="settings-form">
               <label for="setting-name">Name <span class="quiet">(optional)</span></label>
               <input id="setting-name" name="name" maxlength="50" placeholder="What should we call you?" />
-              <label for="setting-growth">One learning pursuit <span class="quiet">(optional)</span></label>
+              <label for="setting-growth">Certification or career-development skill <span class="quiet">(optional)</span></label>
               <input id="setting-growth" name="growth" maxlength="100" placeholder="e.g. Fire protection design" />
               <p class="field-hint">When you have capacity, Steward can suggest a small step toward this.</p>
               <label for="setting-hours">Work-hours boundary</label>
@@ -495,6 +511,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             </form>
           </section>
           <div class="settings-side">
+            <section class="panel" id="work-protection-panel" aria-label="Protect work hours and responsibilities"></section>
             <section class="panel" id="cloud-panel" aria-label="Cloud synchronization">
               <div class="section-top"><div><h2>Sync across devices</h2><p>One Google sign-in, the same plan everywhere.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">☁</span><div><strong id="cloud-heading">Local mode</strong><p id="cloud-status" role="status">Checking cloud availability…</p></div></div>
@@ -565,10 +582,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   const KEY = 'steward.daily.v1';
   const VERSION = 1;
   const CATEGORY = {
-    family: { label: 'Family', rank: 1 },
-    work: { label: 'Work', rank: 2 },
-    ministry: { label: 'Ministry', rank: 3 },
-    learning: { label: 'Learning', rank: 4 },
+    family: { label: 'Family', rank: 3 },
+    work: { label: 'Work', rank: 1 },
+    ministry: { label: 'Ministry', rank: 5 },
+    learning: { label: 'Career growth', rank: 2 },
     home: { label: 'Home', rank: 4 },
     health: { label: 'Health', rank: 4 },
     finances: { label: 'Finances', rank: 4 },
@@ -724,7 +741,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (meta) meta.content = value === 'dark' ? '#111e19' : '#f7f8f4';
   }
   function switchTab(name) {
-    activeTab = ['today','later','settings'].includes(name) ? name : 'today';
+    activeTab = ['today','worship','later','settings'].includes(name) ? name : 'today';
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
       const on = b.dataset.tab === activeTab;
@@ -751,7 +768,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section class="panel"><div class="section-top"><div><h2>A little about you</h2><p>Three questions. You can change these later.</p></div></div>
         <form id="onboard-form" class="onboard-form">
           <label for="onboard-name">What should we call you? <span class="quiet">(optional)</span></label><input id="onboard-name" name="name" maxlength="50" placeholder="Your name" />
-          <label for="onboard-growth">What skill are you building? <span class="quiet">(optional)</span></label><input id="onboard-growth" name="growth" maxlength="100" placeholder="e.g. Fire protection design" />
+          <label for="onboard-growth">What skill or certification are you pursuing? <span class="quiet">(optional)</span></label><input id="onboard-growth" name="growth" maxlength="100" placeholder="e.g. Fire protection design" />
           <label for="onboard-hours">What work limit would help you protect your time?</label><select id="onboard-hours" name="hours"><option value="4">4 hours</option><option value="5">5 hours</option><option value="6" selected>6 hours</option><option value="7">7 hours</option><option value="8">8 hours</option><option value="9">9 hours</option><option value="10">10 hours</option></select>
           <button type="submit" class="btn primary">Next: choose today's energy <span aria-hidden="true">→</span></button>
         </form>
@@ -797,12 +814,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (!isLordsDay) {
       const carryWork = findPriorUnfinished('work');
       const fromLater = carryWork ? null : takeFromLater('work');
-      const workTitle = carryWork?.title || fromLater?.title || 'Finish one meaningful work deliverable';
+      const workTitle = carryWork?.title || fromLater?.title || 'Complete my most important paid-work deliverable';
       items.push(makeItem(workTitle,'work','When I settle at my workspace',!!carryWork));
       if (ENERGY[selectedEnergy].max >= 2 && state.settings.growth.trim()) {
         const carryLearning = findPriorUnfinished('learning');
         items.push(makeItem(carryLearning?.title || `Take one focused step in ${state.settings.growth}`,
-          'learning','After my most important work is complete',!!carryLearning));
+          'learning','After my paid work is complete',!!carryLearning));
       }
       if (ENERGY[selectedEnergy].max >= 3) {
         const i = state.later.findIndex(item => ['family','home','health'].includes(item.category));
@@ -861,7 +878,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (sunday) return `<section class="panel"><div class="section-overline">A DIFFERENT KIND OF DAY</div><div class="section-top"><div><h2>No ordinary work list</h2><p>Make room for worship, the people of God, and rest.</p></div><span class="pill warm">Lord's Day</span></div>
       <div class="day-complete"><strong>Rest is not falling behind.</strong>Steward intentionally doesn't generate ordinary work or career-study tasks on Sundays. Attend to duties of necessity and mercy as needed.</div></section>`;
     const limit = ENERGY[d.energy].max;
-    return `<section class="panel"><div class="section-top"><div><div class="section-overline">FOCUS ON WHAT MATTERS</div><h2>My tasks for today</h2><p>Tap the square beside a task to check it off. Use Edit to make it your own.</p></div><span class="pill">${d.items.length > limit ? `${d.items.length} recorded · ${limit} suggested` : `${d.items.length}/${limit} planned`}</span></div>
+    return `<section class="panel"><div class="section-top"><div><div class="section-overline">FOCUS ON WHAT MATTERS</div><h2>Work & essential priorities</h2><p>Protect your job and career growth. Keep optional church commitments in Later until you have capacity.</p></div><span class="pill">${d.items.length > limit ? `${d.items.length} recorded · ${limit} suggested` : `${d.items.length}/${limit} planned`}</span></div>
       ${sorted.length ? `<div class="priority-list">${sorted.map(renderItem).join('')}</div>` : '<div class="empty-priority">Nothing you have to add. Start where you are.</div>'}
       <div class="priorities-bottom"><span class="work-boundary">${d.energy === 'low' ? 'A lighter plan is a wise plan.' : 'Margin is part of the plan.'}</span>
         <button class="btn secondary" type="button" data-action="add-task" ${d.items.length >= limit ? 'disabled' : ''}>+ Add a priority</button></div>
@@ -869,14 +886,20 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     </section>`;
   }
   function nextStep(d) {
-    const r = routinesForToday(d).find(item => !d.routines[item.key]);
-    if (r) return r.title;
     const task = [...d.items].sort((a,b) => CATEGORY[a.category].rank - CATEGORY[b.category].rank).find(x => !x.done);
     if (task) return task.title;
-    return isSunday() ? 'Be present in worship, fellowship and rest.' : 'Make good use of the margin you have.';
+    return isSunday() ? 'Be present in worship, fellowship and rest.' : 'Your work and essential responsibilities are covered. Make good use of your margin.';
   }
   function renderSide(d) {
     const sunday = isSunday();
+    if (sunday) return `<aside class="today-side" aria-label="Lord's Day reflection">
+      <section class="panel reflection-card">
+        <div class="section-top"><div><div class="section-overline">OPTIONAL REFLECTION</div>
+          <h2>Worship and rest</h2><p>Reflect, fellowship and rest as appropriate. No ordinary task targets.</p></div></div>
+        <label for="day-reflection">A gratitude, lesson, or note</label>
+        <textarea id="day-reflection" maxlength="2000" placeholder="Today I'm grateful for…">${escapeHtml(d.reflection)}</textarea>
+        <div style="margin-top:15px"><button type="button" class="btn secondary" data-action="close-day">${d.closed ? 'Reopen today':'Close today gently'}</button></div>
+      </section></aside>`;
     const energy = ENERGY[d.energy];
     return `<aside class="today-side" aria-label="Daily guidance">
       <section class="panel pace-card"><div class="pace-top"><span class="pill">${energy.icon} ${energy.label} capacity</span><span class="section-overline" style="margin:0">TODAY'S PACE</span></div>
@@ -904,9 +927,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const content = el('today-content');
     if (!state.profileReady) { content.innerHTML = renderOnboard(); return; }
     const d = day();
+    if (!d && sunday) { startPlan(); return; }
     if (!d) { content.innerHTML = renderCheckin(); return; }
-    content.innerHTML = `<div class="day-topline"><p><strong>Your daily checklist is ready.</strong> Check off each item as you complete it. Anything left unchecked can wait; this is a guide, not a grade.</p><span class="pill subtle">${d.closed ? 'Day gently closed' : 'Today in progress'}</span></div>
-      <div class="today-layout"><div class="today-main">${renderRoutines(d)}${renderPriorities(d)}</div>${renderSide(d)}</div>`;
+    content.innerHTML = `<div class="day-topline"><p>${sunday ? 'The Lord’s Day is set apart for worship and rest.' : '<strong>Paid work and a realistic workload come first.</strong> Add extra responsibilities only when you have room.'}</p><span class="pill subtle">${d.closed ? 'Day gently closed' : 'Today in progress'}</span></div>
+      <div class="today-layout"><div class="today-main">${sunday ? renderRoutines(d) : renderPriorities(d)}</div>${renderSide(d)}</div>`;
   }
   function renderLater() {
     const list = el('later-list');
@@ -1177,6 +1201,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   </script>
   <script src="./firebase-config.js"></script>
   <script src="./cloud-sync.js" defer></script>
+  <script src="./reading-data.js" defer></script>
+  <script src="./worship.js" defer></script>
   <script src="./install.js" defer></script>
 </body>
 </html>
