@@ -48,11 +48,6 @@
     console.info(message);
   }
 
-  function esvUrl(p) {
-    // The actual ESV text stays on Crossway's server until we have an approved proxy.
-    return "https://www.esv.org/" + encodeURIComponent(p.search).replace(/%20/g, "+") + "/";
-  }
-
   function position(w) {
     return {
       privateNext:firstOpen(w.read),
@@ -67,11 +62,11 @@
   function copyPrompt(p, forFamily) {
     return [
       "SCRIPTURE STUDY AND FAMILY WORSHIP PREPARATION",
-      "Passage: " + p.search + " (I will read the ESV myself).",
+      "Passage: " + p.search + " (I will read the selected Bible translation myself).",
       "",
       "Please help me study this passage carefully in its literary and historical context,",
       "from a Reformed Baptist perspective consistent with the 1689 LBCF where applicable.",
-      "Do not retrieve, reproduce, paraphrase, or process copyrighted ESV text.",
+      "Do not retrieve, reproduce, paraphrase, or process copyrighted Bible text.",
       "Use the reference only, general knowledge, and appropriately licensed sources.",
       "",
       "Explain the author's main point, structure, important doctrines, contextual cross-references,",
@@ -110,7 +105,7 @@
     const read = Boolean(w.read[p.id]);
     const prep = Boolean(w.prepared[p.id]);
     return `<div class="worship-actions">
-      <a class="worship-link" href="${escapeText(esvUrl(p))}" target="_blank" rel="noopener noreferrer" aria-label="Read ${escapeText(p.ref)} on the official ESV website">Read ESV ↗</a>
+      <button class="worship-link" type="button" data-worship-action="read-bible" data-id="${escapeText(p.id)}" aria-label="Read ${escapeText(p.ref)} in the Bible reader">Read Bible →</button>
       ${read
        ? `<span class="worship-status">✓ Read ${escapeText(prettyDate(w.read[p.id]))}</span>
           <button class="btn text" type="button" data-worship-action="undo-read" data-id="${escapeText(p.id)}">Undo read</button>`
@@ -161,10 +156,10 @@
     </div>
     <section class="worship-card main" aria-labelledby="private-reading-heading">
       <div class="worship-card-header"><div>
-        <span class="worship-eyebrow">${opened ? "OPEN PASSAGE" : "NEXT PRIVATE READING"} · ESV</span>
+        <span class="worship-eyebrow">${opened ? "OPEN PASSAGE" : "NEXT PRIVATE READING"} · ${escapeText(w.options.translation || "ESV")}</span>
         <h2 id="private-reading-heading">${escapeText(p.ref)}</h2>
       </div>${w.read[p.id] ? `<span class="worship-status">Read</span>` : `<span class="worship-status muted">Not yet read</span>`}</div>
-      <p class="worship-card-sub">Read in the ESV, then deliberately record completion. Your place stays here when you miss a day.</p>
+      <p class="worship-card-sub">Read the passage, then deliberately record completion. Your place stays here when you miss a day.</p>
       ${p.note ? `<div class="worship-lead-notice">${escapeText(p.note)}</div>` : ""}
       ${readControls(p,w)}
       ${opened ? `<button type="button" class="btn text" data-worship-action="close-passage">← Back to my next reading</button>` : ""}
@@ -181,7 +176,7 @@
     </section>` : ""}
     <section class="worship-card">
       ${passageList(w)}
-      <p class="worship-checklist-note">Passage references and notes are available offline. ESV Bible text itself is not cached or redistributed: reading it requires a connection to Crossway.</p>
+      <p class="worship-checklist-note">Passage references and notes remain offline. BSB is included for offline reading. ESV, LSB and NASB use authorized online readers or an imported local copy.</p>
     </section>`;
   }
 
@@ -198,13 +193,13 @@
       <span>${ahead} prepared ahead</span>
     </div>
     <section class="worship-card main">
-      <span class="worship-eyebrow">${opened ? "OPEN FAMILY PASSAGE" : "NEXT FAMILY SCRIPTURE"} · ESV</span>
+      <span class="worship-eyebrow">${opened ? "OPEN FAMILY PASSAGE" : "NEXT FAMILY SCRIPTURE"} · ${escapeText(w.options.translation || "ESV")}</span>
       <div class="worship-card-header"><div><h2>${escapeText(p.ref)}</h2>
       <p>Teach the passage you've already studied, in your family's own pace.</p>
       </div><span class="worship-status ${prepared?"":"muted"}">${taught ? "✓ Taught" : prepared ? "Ready" : "Not yet prepared"}</span></div>
       ${!prepared && !taught ? `<div class="worship-lead-notice">This passage has not been marked prepared yet. You can review it now or choose to teach anyway.</div>` : ""}
       <div class="worship-actions">
-        <a class="worship-link" href="${escapeText(esvUrl(p))}" rel="noopener noreferrer" target="_blank">Read ESV ↗</a>
+        <button class="worship-link" type="button" data-worship-action="read-bible" data-id="${escapeText(p.id)}">Read Bible →</button>
         <button type="button" class="btn secondary" data-worship-action="review-private" data-id="${escapeText(p.id)}">My preparation notes</button>
         ${taught
           ? `<span class="worship-status">✓ Taught ${escapeText(prettyDate(w.taught[p.id]))}</span><button class="btn text" type="button" data-worship-action="undo-taught" data-id="${escapeText(p.id)}">Undo taught</button>`
@@ -391,6 +386,12 @@
     const a=button.dataset.worshipAction,id=button.dataset.id;
     const p=getPassage(id),w=worship();
     if(a==="open-sunday-library"){sundayBrowse=true;opened=null;render();return;}
+    if(a==="read-bible"&&p){
+      flushNotes();
+      if(window.StewardBible?.open) window.StewardBible.open(p.search);
+      else showToast("Bible reader is not ready. Reload Steward to receive the update.");
+      return;
+    }
     if(a==="go-private") { goWorship("private");return; }
     if(a==="go-family") { goWorship("family");return; }
     if(a==="go-today") { document.querySelector('[data-tab="today"]')?.click();return; }
@@ -417,7 +418,7 @@
     const alreadyRead=Boolean(w.read[id]),prepared=Boolean(w.prepared[id]),taught=Boolean(w.taught[id]);
     if(a==="mark-read"){
       if(alreadyRead) return;
-      if(!window.confirm(`Finished reading ${p.ref} in the ESV? This will advance only your private reading queue.`))return;
+      if(!window.confirm(`Finished reading ${p.ref}? This will advance only your private reading queue.`))return;
       flushNotes();
       modify((next)=>{next.read[id]=new Date().toISOString();});
       if(opened?.id===id)opened=null;
