@@ -7,9 +7,9 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const snapshot=()=>bridge.snapshot().discipleship;
 const now=()=>new Date().toISOString(),tell=s=>bridge.notice?.(s);
 const states={new:"New",learning:"Learning",recite:"Can recite",review:"Review later"};
-let catalog=null,error="",loading=false;
+let catalog=null,error="",loading=false,attempted=false;
 function load(){
- if(loading||catalog)return;loading=true;
+ if(loading||catalog||attempted)return;loading=true;attempted=true;
  fetch("./assets/baptist-catechism-1695.json")
    .then(r=>{if(!r.ok)throw Error("Catechism data unavailable");return r.json();})
    .then(data=>{
@@ -72,7 +72,7 @@ function catechism(){
 root.addEventListener("click",event=>{
  const button=event.target.closest("[data-catechism]");if(!button)return;
  const action=button.dataset.catechism,d=snapshot(),number=d.catechism.current;
- if(action==="retry"){error="";load();return;}
+ if(action==="retry"){error="";attempted=false;load();return;}
  if(action==="status"){
    const key=button.dataset.status;if(!Object.hasOwn(states,key))return;
    bridge.updateDiscipleship(x=>{
