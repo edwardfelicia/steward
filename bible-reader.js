@@ -43,6 +43,41 @@
     return VALID.includes(value) ? value : "ESV";
   };
   const label = code => NAMES[code] || code;
+  const personalFileKey=code=>"personal-bible-"+code;
+  async function getPersonalFile(code) {
+    if(PUBLIC.has(code))return null;
+    try{return await window.StewardBookFiles?.get?.(personalFileKey(code))||null;}
+    catch{return null;}
+  }
+  async function savePersonalFile(code,file) {
+    if(!window.StewardBookFiles?.put)throw new Error("Local file storage has not loaded.");
+    if(file.size<=0||file.size>40_000_000)throw new Error("EPUB/PDF file limit is 40 MB.");
+    const name=String(file.name||"");
+    const kind=/\.epub$/i.test(name)?"epub":/\.pdf$/i.test(name)?"pdf":null;
+    if(!kind)throw new Error("Choose an EPUB or PDF file.");
+    const header=new Uint8Array(await file.slice(0,6).arrayBuffer());
+    if(kind==="epub"&&String.fromCharCode(...header.slice(0,2))!=="PK")
+      throw new Error("EPUB file has an invalid ZIP signature.");
+    if(kind==="pdf"&&String.fromCharCode(...header.slice(0,5))!=="%PDF-")
+      throw new Error("PDF file signature is invalid.");
+    if(!window.confirm("Confirm you are entitled to use this DRM-free "+code+" file locally in Steward. No copyrighted text will be shared with other users."))return false;
+    await window.StewardBookFiles.put({id:personalFileKey(code),kind,name,size:file.size,
+      blob:file,storedAt:new Date().toISOString(),position:"0"});
+    return true;
+  }
+  async function readPersonalFile(code) {
+    const record=await getPersonalFile(code);
+    if(!record)throw new Error("No EPUB/PDF file for this edition on this device.");
+    if(!window.StewardLocalReader?.openFile)throw new Error("Local book reader unavailable.");
+    close(); // Avoid stacking two modal dialogs on a phone.
+    await window.StewardLocalReader.openFile(record.blob,{
+      title:label(code),kind:record.kind,fileName:record.name,
+      position:record.position,onPosition:async value=>{
+        try{await window.StewardBookFiles.put({...record,position:String(value)});}
+        catch(e){console.warn("Could not save personal Bible reading position:",e);}
+      }
+    });
+  }
 
   function openDatabase() {
     return new Promise((resolve,reject)=>{
@@ -221,25 +256,28 @@
       if(first) first.scrollIntoView({block:"nearest"});
     }
   }
-  function missingTranslation(code,record) {
+  function missingTranslation(code,record,file=null) {
     const publicText=PUBLIC.has(code);
-    statusHost.textContent=publicText?"Public-domain text not installed on this device.":
-      "Online access or your own lawful local copy is required.";
+    statusHost.textContent=publicText?"Public-domain text not fully downloaded.":
+      file?"Personal EPUB/PDF ready on this device (general reader, not verse-mapped).":
+      "Online reading or your own licensed local text is needed.";
     referenceHost.textContent=`${current.book} ${current.chapter}`;
     textHost.innerHTML=`<div class="bible-empty">
-      <span class="worship-eyebrow">NOT STORED OFFLINE</span>
+      <span class="worship-eyebrow">${file?"PERSONAL COPY READY":"NOT STORED OFFLINE"}</span>
       <h3>${escapeHtml(label(code))}</h3>
       <p>${publicText?
-        "This public-domain translation is not yet installed. The bundled BSB remains available offline.":
-        "This copyrighted edition is not bundled. Use an authorized reader or a file you are licensed to use."}</p>
-      ${record?'<p>Your local Bible import does not contain this chapter.</p>':''}
+        "This public-domain translation is not installed. BSB is available as a fallback.":
+        file?"Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's book reader. It is not automatically mapped to individual verses.":
+        "This copyrighted translation is not bundled. Use the licensed online reader or import your own lawfully usable, DRM-free EPUB/PDF or structured JSON."}</p>
+      ${record?'<p>Partial structured JSON import: this chapter is not included.</p>':''}
       <div class="worship-actions">
         <a class="worship-link" href="${escapeHtml(externalLink(code,current.selection))}" target="_blank" rel="noopener noreferrer">Read online ↗</a>
         ${code==="WEB"?'<button type="button" class="btn secondary" data-bible-action="save-web">Install WEB Updated offline</button>':""}
+        ${file?'<button type="button" class="btn primary" data-bible-action="open-owned">Read my offline EPUB/PDF</button>':""}
         ${publicText?'':'<button type="button" class="btn secondary" data-bible-action="import">Import my copy</button>'}
         <button type="button" class="btn text" data-bible-action="switch-bsb">Use offline BSB</button>
       </div>
-      <p class="bible-footnote">Translation selection changes your preference, not the copyright or offline availability.</p>
+      <p class="bible-footnote">Bible passage checkmarks are linked to references; an imported EPUB/PDF has separate reading position and does not automatically mark passages read.</p>
     </div>`;
   }
   async function render() {
@@ -264,7 +302,7 @@
       }
       if(ticket!==readerTicket)return;
       if(book)showVerses(book,code);
-      else missingTranslation(code,stored);
+      else missingTranslation(code,stored,await getPersonalFile(code));
     } catch(error) {
       if(ticket!==readerTicket)return;
       if(code==="WEB"){
@@ -339,21 +377,31 @@
   async function importFile(file) {
     if(!file)return;
     const code=preference();
-    if(PUBLIC.has(code))throw new Error("Public-domain Bibles use their separate download controls.");
-    if(file.size>20000000)throw new Error("Choose a JSON Bible file under 20 MB.");
+    if(PUBLIC.has(code))throw new Error("Public-domain translations use their separate offline download controls.");
+    const name=String(file.name||"");
+    if(/\.(pdf|epub)$/i.test(name)){
+      const yes=await savePersonalFile(code,file);
+      if(yes){
+        renderSettings();if(dialog.open)render();
+        bridge.notice?.(label(code)+" EPUB/PDF saved privately on this device.");
+      }
+      return;
+    }
+    if(!/\.json$/i.test(name))throw new Error("Choose .json, .epub or .pdf.");
+    if(file.size>20_000_000)throw new Error("Structured JSON Bible import limit is 20 MB.");
     const m=await loadManifest();
     let parsed;
     try{parsed=JSON.parse(await file.text());}
-    catch{throw new Error("File must be valid JSON. Plain EPUB and PDF files aren't supported.");}
+    catch{throw new Error("The selected file isn't valid JSON.");}
     const books=normalizedBooks(parsed,m);
-    if(!books.length)throw new Error("No recognized Bible books found. Use a JSON with books/chapters/verses.");
+    if(!books.length)throw new Error("No canonical book/chapter/verse structure found.");
     const detected=String(parsed?.id||parsed?.abbrev||"").toUpperCase();
-    if(VALID.includes(detected)&&detected!==code)throw new Error("This file identifies itself as "+detected+". Select that translation before importing.");
-    // Only this device stores imported copyrighted text; cloud sync stores preferences and reading status only.
+    if(VALID.includes(detected)&&detected!==code)
+      throw new Error("File identifies itself as "+detected+". Select that translation first.");
+    if(!window.confirm("Confirm you have the right to import this "+code+" Bible text for personal local use."))return;
     await putImport({id:code,displayName:label(code),books,storedAt:new Date().toISOString()});
-    renderSettings();
-    if(dialog.open)render();
-    bridge.notice?.(`${code} saved on this device (${books.length} books).`);
+    renderSettings();if(dialog.open)render();
+    bridge.notice?.(code+" structured Bible saved on this device ("+books.length+" books).");
   }
   async function verifyOffline() {
     if(!window.caches)return false;
@@ -461,9 +509,11 @@
       <div class="bible-storage-row"><span class="bible-storage-icon" aria-hidden="true">◇</span><div>
         <strong>${escapeHtml(label(code))}</strong>
         <p id="bible-import-status">${PUBLIC.has(code)?
-          code==="BSB"?"Bundled public-domain translation.":"Public-domain WEB Updated can be installed in the next stage.":
+          code==="BSB"?"Bundled public-domain translation.":"Use Save WEB Updated offline above.":
           "Checking whether this device has an authorized personal copy…"}</p>
-        ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import authorized JSON Bible</button>
+        ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import my licensed EPUB/PDF/JSON</button>
+          <button type="button" class="btn secondary" id="bible-read-owned" hidden>Read imported EPUB/PDF</button>
+          <button type="button" class="btn text" id="bible-remove-owned" hidden>Remove EPUB/PDF</button>
           <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button>`:""}
       </div></div>
       <p class="bible-footnote">ESV, LSB, NASB 1995, NASB 2020, CSB and NKJV are copyrighted and are not redistributed by Steward. BSB and WEB Updated are public domain. Personal imports remain on this device, not in Firebase.</p>`;
@@ -486,19 +536,41 @@
       if(id!==offlineStatusTicket)return;
       const line=$("bible-web-status");if(line)line.textContent="WEB pack not yet available: "+e.message;
     });
-    if(!PUBLIC.has(code))getImport(code).then(record=>{
+    if(!PUBLIC.has(code)){
+      getPersonalFile(code).then(file=>{
+        if(id!==offlineStatusTicket)return;
+        const open=$("bible-read-owned"),remove=$("bible-remove-owned");
+        if(open)open.hidden=!file;
+        if(remove)remove.hidden=!file;
+        const line=$("bible-import-status");
+        if(line&&file)line.textContent=`✓ ${file.kind.toUpperCase()} stored locally (${(file.size/1048576).toFixed(1)} MB). Opens in general book reader, not verse-mapped.`;
+      });
+      getImport(code).then(record=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-import-status");
-      if(line)line.textContent=record?`✓ ${record.books.length} books saved on this device.`:
-        "No personal import. Use the authorized online reading link when connected.";
+      if(line&&record)line.textContent=`✓ Structured JSON: ${record.books.length} books mapped by chapter/verse.`;
+      else if(line)getPersonalFile(code).then(file=>{
+        if(id===offlineStatusTicket&&!file)line.textContent=
+          "No import on this device. Follow the licensed online reader or import your own file.";
+      });
       const remove=$("bible-remove-import");if(remove)remove.hidden=!record;
-    });
+      });
+    }
   }
   async function handleSettings(event) {
     const select=event.target.closest("#bible-default-translation");
     if(event.type==="change"&&select){setPreferred(select.value);return;}
     if(event.type!=="click")return;
     if(event.target.closest("#bible-import-button")){fileInput.click();return;}
+    if(event.target.closest("#bible-read-owned")){try{await readPersonalFile(preference());}catch(e){bridge.notice?.(e.message);}return;}
+    if(event.target.closest("#bible-remove-owned")){
+      const code=preference();
+      if(PUBLIC.has(code))return;
+      if(!window.confirm("Remove your personal "+code+" EPUB/PDF from this device?"))return;
+      try{await window.StewardBookFiles.remove(personalFileKey(code));renderSettings();bridge.notice?.("Device copy removed.");}
+      catch(e){bridge.notice?.(e.message);}
+      return;
+    }
     if(event.target.closest("#bible-save-offline")){await ensureOffline();return;}
     if(event.target.closest("#bible-install-web")){await installWebOffline();return;}
     if(event.target.closest("#bible-remove-web")){await removeWebOffline();return;}
@@ -529,6 +601,10 @@
     if(a==="prev"){changeChapter(-1);return;}
     if(a==="next"){changeChapter(1);return;}
     if(a==="import"){fileInput.click();return;}
+    if(a==="open-owned"){
+      try{await readPersonalFile(preference());}catch(e){bridge.notice?.(e.message);}
+      return;
+    }
     if(a==="switch-bsb"){setPreferred("BSB");return;}
     if(a==="save-web"){await installWebOffline();return;}
     if(a==="retry"){render();return;}
