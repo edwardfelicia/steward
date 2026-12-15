@@ -33,6 +33,23 @@ function reviewSuggestion(d){
    Number(key)!==d.catechism.current&&due(val,day)).map(([key])=>Number(key));
  return candidates.length?Math.min(...candidates):null;
 }
+function toggleQuestionPractice(number){
+ const n=Number(number);
+ if(!Number.isInteger(n)||n<1||n>114)return false;
+ const day=bridge.dayKey(),already=snapshot().catechism.practice?.[n]?.days?.includes(day);
+ return bridge.updateDiscipleship(x=>{
+   x.catechism.current=n;x.catechism.practice ||= {};
+   const log=x.catechism.practice[n]||{days:[],total:0};
+   if(already){
+     log.days=log.days.filter(k=>k!==day);
+     log.total=Math.max(0,log.total-1);
+   }else if(!log.days.includes(day)){
+     log.days=[...log.days,day].sort().slice(-370);
+     log.total=(log.total||0)+1;
+   }
+   x.catechism.practice[n]=log;
+ });
+}
 function catechism(){
  const d=snapshot();if(!d.modules.catechism)return "";
  if(!catalog){load();return `<section class="worship-card ds-catechism"><h2>Baptist Catechism</h2>
@@ -87,20 +104,9 @@ root.addEventListener("click",event=>{
  const action=button.dataset.catechism,d=snapshot(),number=d.catechism.current;
  if(action==="retry"){error="";attempted=false;load();return;}
  if(action==="practice"){
-   const day=bridge.dayKey(),isDone=snapshot().catechism.practice?.[number]?.days?.includes(day);
-   bridge.updateDiscipleship(x=>{
-     x.catechism.practice ||= {};
-     const log=x.catechism.practice[number]||{days:[],total:0};
-     if(isDone){
-       log.days=log.days.filter(k=>k!==day);
-       log.total=Math.max(0,log.total-1);
-     }else if(!log.days.includes(day)){
-       log.days=[...log.days,day].sort().slice(-370);
-       log.total=(log.total||0)+1;
-     }
-     x.catechism.practice[number]=log;
-   });
-   tell(isDone?"Today's practice undone.":"Question practice day recorded.");return;
+   const already=snapshot().catechism.practice?.[number]?.days?.includes(bridge.dayKey());
+   toggleQuestionPractice(number);
+   tell(already?"Today's practice undone.":"Question practice day recorded.");return;
  }
  if(action==="status"){
    const key=button.dataset.status;if(!Object.hasOwn(states,key))return;
@@ -136,7 +142,7 @@ root.addEventListener("submit",event=>{
 });
 Object.assign(window.StewardDiscipleship||{},{
  catechism,catechismReviewDue:due,catechismItem:n=>catalog?.items?.[Number(n)-1]||null,
- catechismItems:()=>catalog?.items||[]
+ catechismItems:()=>catalog?.items||[],toggleQuestionPractice
 });
 load();
 })();
