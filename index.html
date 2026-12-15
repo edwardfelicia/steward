@@ -773,6 +773,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     return {
       schema: 2,
       plans, activePlanId, planProgress, familyPrep,
+      familyFocusId:validId.test(raw.familyFocusId||"")?raw.familyFocusId:"",
       read: cleanStamps(raw.read),
       prepared: cleanStamps(raw.prepared),
       taught: cleanStamps(raw.taught),
