@@ -516,7 +516,14 @@
           <button type="button" class="btn text" id="bible-remove-owned" hidden>Remove EPUB/PDF</button>
           <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button>`:""}
       </div></div>
-      <p class="bible-footnote">ESV, LSB, NASB 1995, NASB 2020, CSB and NKJV are copyrighted and are not redistributed by Steward. BSB and WEB Updated are public domain. Personal imports remain on this device, not in Firebase.</p>`;
+      <p class="bible-footnote">ESV, LSB, NASB 1995, NASB 2020, CSB and NKJV are copyrighted. Steward does not redistribute them. Purchased ebooks may be DRM-protected or restricted from import; use only files you're entitled to store. BSB and WEB Updated are public domain. Personal files remain on this device.</p>
+      <p class="bible-footnote">Publisher editions and permissions:
+        <a href="https://www.crossway.org/bibles/" target="_blank" rel="noopener noreferrer">ESV</a> ·
+        <a href="https://lsbible.org/" target="_blank" rel="noopener noreferrer">LSB</a> ·
+        <a href="https://www.lockman.org/" target="_blank" rel="noopener noreferrer">NASB</a> ·
+        <a href="https://csbible.com/" target="_blank" rel="noopener noreferrer">CSB</a> ·
+        <a href="https://www.thomasnelsonbibles.com/" target="_blank" rel="noopener noreferrer">NKJV</a>.
+        Buying a file does not guarantee it is exportable or app-importable.</p>`;
     verifyOffline().then(yes=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-offline-status");
