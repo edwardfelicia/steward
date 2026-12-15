@@ -24,10 +24,11 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v5";
+  const SHELL_CACHE = "steward-shell-v6";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let manifestPromise;
+  let webManifestPromise;
   const chunkCache = new Map();
   const localBibleCache = new Map();
   let current = {book:"Mark",chapter:1,from:1,to:8,selection:"Mark 1:1-8"};
@@ -127,6 +128,32 @@
     return books.find(b=>b.name===bookName)||null;
   }
 
+  async function loadWebManifest() {
+    if(!webManifestPromise)webManifestPromise=fetch(url("assets/bibles/webu-manifest.json"))
+      .then(r=>{if(!r.ok)throw new Error("WEB Updated offline pack is not available yet.");return r.json();})
+      .then(m=>{
+        if(m?.code!=="WEB"||m.books?.length!==66||m.sourceEdition!=="engwebu")
+          throw new Error("The WEB Updated 66-book manifest is invalid.");
+        return m;
+      }).catch(e=>{webManifestPromise=undefined;throw e;});
+    return webManifestPromise;
+  }
+  async function loadWebBook(name) {
+    const index=await loadWebManifest();
+    const entry=index.books.find(b=>b.name===name);
+    if(!entry)return null;
+    let pending=chunkCache.get(entry.file);
+    if(!pending){
+      pending=fetch(url(entry.file))
+        .then(r=>{if(!r.ok)throw new Error("WEB Updated book is not installed.");return r.json();})
+        .then(data=>{
+          if(data?.id!=="WEB"||!Array.isArray(data.books))throw new Error("Invalid WEB Updated text.");
+          return data.books;
+        }).catch(e=>{chunkCache.delete(entry.file);throw e;});
+      chunkCache.set(entry.file,pending);
+    }
+    return (await pending).find(b=>b.name===name)||null;
+  }
   function parseRef(raw) {
     const m=String(raw||"").match(/^\s*(.+?)\s+(\d+)(?:\s*:\s*(\d+)(?:\s*[-–]\s*(\d+))?)?\s*$/);
     return m ? {book:m[1].trim(),chapter:Number(m[2]),from:m[3]?Number(m[3]):null,
@@ -183,10 +210,11 @@
         return `<p class="bible-verse${highlighted?" highlighted":""}" id="bible-verse-${i+1}">
           <span class="bible-verse-num">${i+1}</span><span>${escapeHtml(value)}</span></p>`;
       }).join("")}</div>
-      <div class="bible-attribution">${code==="BSB" ? "Berean Standard Bible · Public Domain · BSB Publishing, LLC" :
+      <div class="bible-attribution">${code==="BSB"?"Berean Standard Bible · Public Domain · BSB Publishing, LLC":
+        code==="WEB"?"World English Bible Updated · Public Domain · eBible.org · 66-book selection":
         "Imported personal copy · Kept only on this device"}</div>`;
-    statusHost.textContent= code==="BSB" ?
-      "Complete BSB available offline after app download." :
+    statusHost.textContent=code==="BSB"?"Complete BSB available offline after app download.":
+      code==="WEB"?"WEB Updated is public domain. Save the full Bible offline in Settings.":
       "Reading your locally imported copy; the file stays on this device.";
     if(haveRange) {
       const first=$("bible-verse-"+current.from);
@@ -207,6 +235,7 @@
       ${record?'<p>Your local Bible import does not contain this chapter.</p>':''}
       <div class="worship-actions">
         <a class="worship-link" href="${escapeHtml(externalLink(code,current.selection))}" target="_blank" rel="noopener noreferrer">Read online ↗</a>
+        ${code==="WEB"?'<button type="button" class="btn secondary" data-bible-action="save-web">Install WEB Updated offline</button>':""}
         ${publicText?'':'<button type="button" class="btn secondary" data-bible-action="import">Import my copy</button>'}
         <button type="button" class="btn text" data-bible-action="switch-bsb">Use offline BSB</button>
       </div>
@@ -228,6 +257,7 @@
       updateOptions(index);
       let book=null, stored=null;
       if(code==="BSB")book=await loadBsbBook(current.book,index);
+      else if(code==="WEB")book=await loadWebBook(current.book);
       else {
         stored=await getImport(code);
         book=stored?.books?.find(b=>b.name===current.book)||null;
@@ -237,6 +267,11 @@
       else missingTranslation(code,stored);
     } catch(error) {
       if(ticket!==readerTicket)return;
+      if(code==="WEB"){
+        missingTranslation(code,null);
+        statusHost.textContent="WEB Updated download unavailable: "+error.message;
+        return;
+      }
       statusHost.textContent="Bible reader could not load.";
       textHost.innerHTML=`<div class="bible-empty"><h3>Not available yet</h3>
         <p>${escapeHtml(error.message)}</p>
@@ -353,6 +388,51 @@
       renderSettings();
     }
   }
+  async function webFiles() {
+    const index=await loadWebManifest();
+    return ["assets/bibles/webu-manifest.json",...new Set(index.books.map(b=>b.file))];
+  }
+  async function verifyWebOffline() {
+    if(!window.caches)return false;
+    const files=await webFiles();
+    const results=await Promise.all(files.map(file=>window.caches.match(url(file))));
+    return results.every(Boolean);
+  }
+  async function installWebOffline() {
+    const button=$("bible-install-web"),line=$("bible-web-status");
+    if(button)button.disabled=true;
+    try{
+      if(!window.caches)throw new Error("Offline cache unavailable in this browser.");
+      const files=await webFiles();
+      const cache=await window.caches.open(SHELL_CACHE);
+      for(let i=0;i<files.length;i++){
+        const target=url(files[i]);
+        if(line)line.textContent="Downloading WEB Updated "+(i+1)+"/"+files.length+"…";
+        if(await cache.match(target))continue;
+        const response=await fetch(target);
+        if(!response.ok)throw new Error("Could not download "+files[i]+".");
+        await cache.put(target,response);
+      }
+      if(!await verifyWebOffline())throw new Error("WEB offline files could not be verified.");
+      if(line)line.textContent="✓ WEB Updated ready offline (66 books).";
+      bridge.notice?.("WEB Updated saved offline.");
+    }catch(e){
+      if(line)line.textContent="WEB offline download incomplete: "+e.message;
+      bridge.notice?.("WEB Updated download: "+e.message);
+    }finally{
+      if(button)button.disabled=false;
+      renderSettings();
+      if(dialog.open&&preference()==="WEB")render();
+    }
+  }
+  async function removeWebOffline() {
+    if(!window.confirm("Remove WEB Updated offline files from this device? BSB remains installed."))return;
+    const files=await webFiles();
+    const cache=await window.caches.open(SHELL_CACHE);
+    for(const path of files){await cache.delete(url(path));chunkCache.delete(path);}
+    renderSettings();bridge.notice?.("WEB Updated offline pack removed.");
+  }
+
   function selectHtml(id) {
     const value=preference();
     return `<select id="${id}" aria-label="Preferred Bible translation">
@@ -372,6 +452,12 @@
         <p id="bible-offline-status">Checking offline availability…</p>
         <button type="button" class="btn secondary" id="bible-save-offline">Save BSB offline</button>
       </div></div>
+      <div class="bible-storage-row"><span class="bible-storage-icon" aria-hidden="true">↓</span><div>
+        <strong>WEB Updated · Optional public-domain offline Bible</strong>
+        <p id="bible-web-status">Checking WEB offline availability…</p>
+        <button type="button" class="btn secondary" id="bible-install-web">Save WEB Updated offline</button>
+        <button type="button" class="btn text" id="bible-remove-web" hidden>Remove WEB device copy</button>
+      </div></div>
       <div class="bible-storage-row"><span class="bible-storage-icon" aria-hidden="true">◇</span><div>
         <strong>${escapeHtml(label(code))}</strong>
         <p id="bible-import-status">${PUBLIC.has(code)?
@@ -390,6 +476,16 @@
       if(id!==offlineStatusTicket)return;
       const line=$("bible-offline-status");if(line)line.textContent="Offline availability not yet verified.";
     });
+    verifyWebOffline().then(yes=>{
+      if(id!==offlineStatusTicket)return;
+      const line=$("bible-web-status");
+      if(line)line.textContent=yes?"✓ Complete 66-book WEB Updated ready offline.":
+        "Not fully installed. Tap Save WEB Updated offline while connected.";
+      const remove=$("bible-remove-web");if(remove)remove.hidden=!yes;
+    }).catch(e=>{
+      if(id!==offlineStatusTicket)return;
+      const line=$("bible-web-status");if(line)line.textContent="WEB pack not yet available: "+e.message;
+    });
     if(!PUBLIC.has(code))getImport(code).then(record=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-import-status");
@@ -404,6 +500,8 @@
     if(event.type!=="click")return;
     if(event.target.closest("#bible-import-button")){fileInput.click();return;}
     if(event.target.closest("#bible-save-offline")){await ensureOffline();return;}
+    if(event.target.closest("#bible-install-web")){await installWebOffline();return;}
+    if(event.target.closest("#bible-remove-web")){await removeWebOffline();return;}
     if(event.target.closest("#bible-remove-import")){
       const code=preference();
       if(PUBLIC.has(code))return;
@@ -432,6 +530,7 @@
     if(a==="next"){changeChapter(1);return;}
     if(a==="import"){fileInput.click();return;}
     if(a==="switch-bsb"){setPreferred("BSB");return;}
+    if(a==="save-web"){await installWebOffline();return;}
     if(a==="retry"){render();return;}
   }
   fileInput.addEventListener("change",async()=>{
@@ -457,6 +556,7 @@
     renderSettings();
     if(dialog.open)render();
   });
-  window.StewardBible=Object.freeze({open,preferred:preference,renderSettings,ensureOffline});
+  window.StewardBible=Object.freeze({open,preferred:preference,renderSettings,ensureOffline,
+    ensureWebOffline:installWebOffline});
   renderSettings();
 })();
