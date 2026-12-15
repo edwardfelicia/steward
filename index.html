@@ -670,8 +670,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const mode = ['mark','whole','book','custom'].includes(p.mode) ? p.mode : 'mark';
     const title = safeText(p.title,80).trim() || (mode === 'mark' ? 'Mark (original plan)' : 'My reading plan');
     const books = Array.isArray(p.books) ? [...new Set(p.books.slice(0,66).map(x=>safeText(x,40).trim()).filter(Boolean))] : [];
+    const candidateId = safeText(p.id,70);
     return {
-      id: safeText(p.id,70).replace(/[^a-zA-Z0-9_-]/g,'') || 'mark',
+      id: /^plan-[a-z0-9-]{4,64}$/i.test(candidateId) ? candidateId : 'mark',
       title, mode, books,
       startBook: safeText(p.startBook,40),
       startChapter: Math.max(1,Math.min(150,Number.isInteger(Number(p.startChapter)) ? Number(p.startChapter) : 1)),
@@ -704,7 +705,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if (plan.id !== 'mark' && !plans.some(p=>p.id === plan.id)) plans.push(plan);
     }
     const activePlanId = plans.some(p=>p.id === raw.activePlanId) ? raw.activePlanId : 'mark';
-    const planProgress = {};
+    const planProgress = Object.create(null);
     if (raw.planProgress && typeof raw.planProgress === 'object') {
       for (const plan of plans) {
         if (plan.id === 'mark') continue;
