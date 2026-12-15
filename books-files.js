@@ -101,7 +101,8 @@
       session,progress:original,
       onProgress:details=>window.StewardBooks?.saveSessionProgress?.(id,session.id,details),
       onComplete:()=>window.StewardBooks?.completeSession?.(id,session.id),
-      onMap:(first,last)=>window.StewardBooks?.saveSessionMapping?.(id,session.id,first,last)
+      onMap:(first,last)=>window.StewardBooks?.saveSessionMapping?.(id,session.id,first,last),
+      onMapPages:(first,last)=>window.StewardBooks?.savePageMapping?.(id,session.id,first,last)
     });
   }
   async function exportFile(id){
