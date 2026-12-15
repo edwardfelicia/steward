@@ -61,13 +61,27 @@
     if(kind==="pdf"&&String.fromCharCode(...header.slice(0,5))!=="%PDF-")
       throw new Error("PDF file signature is invalid.");
     if(!window.confirm("Confirm you are entitled to use this DRM-free "+code+" file locally in Steward. No copyrighted text will be shared with other users."))return false;
+    let navigation=null;
+    if(code==="ESV"&&kind==="epub"&&window.StewardLocalReader?.inspectBibleEpub){
+      try {
+        bridge.notice?.("Checking this ESV EPUB for automatic chapter and verse navigation…");
+        navigation=await window.StewardLocalReader.inspectBibleEpub(file);
+      } catch(error) {
+        // Unsupported EPUBs remain useful as ordinary personal books.
+        bridge.notice?.("Automatic ESV navigation is unavailable for this edition. It will still open as an EPUB.");
+      }
+    }
     await window.StewardBookFiles.put({id:personalFileKey(code),kind,name,size:file.size,
-      blob:file,storedAt:new Date().toISOString(),position:"0"});
+      blob:file,navigation,storedAt:new Date().toISOString(),position:"0"});
     return true;
   }
   async function readPersonalFile(code) {
     const record=await getPersonalFile(code);
     if(!record)throw new Error("No EPUB/PDF file for this edition on this device.");
+    if(record.navigation?.format==="crossway-esv-verses-v1"&&code==="ESV"){
+      open(current.selection||current.book+" "+current.chapter);
+      return;
+    }
     if(!window.StewardLocalReader?.openFile)throw new Error("Local book reader unavailable.");
     close(); // Avoid stacking two modal dialogs on a phone.
     await window.StewardLocalReader.openFile(record.blob,{
