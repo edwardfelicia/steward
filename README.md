@@ -2,6 +2,20 @@
 
 Steward is a calm, local-first personal planning and Scripture-preparation app. It protects ordinary paid work and professional development, while helping a father systematically study Scripture and teach his family from passages he has already prepared. Steward preserves the existing Today, Later, reflection, Google sign-in and cross-device sync workflows.
 
+## Focused book reading on Today
+
+The Books tab now configures a book **once** with a start date, selected reading weekdays, and either manual sessions or an AI-generated reading plan. A session is assigned the next selected weekday. The **Today** screen shows only the earliest scheduled, unfinished session for each book (including carryover from earlier days). Completing a reading removes it from Today until another session is due. Sunday stays free of scheduled book targets to preserve the corporate-worship-only Today experience; optional reading remains available in Books.
+
+Tap **Continue this reading** on Today to go to the corresponding book in Books; if a local EPUB/PDF file is available the focused reader opens automatically. Physical books open their page tracker. A per-session progress bar, saved page or EPUB section/scroll position, and explicit **Finished** action let you stop and resume the same planned reading another day. Reading progress is not automatically marked complete by opening or scrolling.
+
+The AI prompt has been updated to produce `schemaVersion: 2` ordered sessions with verified chapter/page ranges and optional `epubStart` / `epubEnd` mappings. It is a copyable prompt, not an automatic AI request. You can import older `schemaVersion: 1` plans too. When EPUB sections or PDF pages are not mapped, the reader offers a one-time setup, or the Books tab provides **Match PDF pages or EPUB sections** to configure all sessions at once. Do not invent section indexes or page ranges.
+
+The digital **reader** defaults to the **assigned** chapter(s) or page range, with clear progress feedback, a responsive reading column, comfortable serif typography, preserved emphasis, and A− / A+ size controls. Its **Day / Night** button persists a device preference independent of the new quick **light/dark** toggle in the application's top bar. For PDFs we use the browser's built-in viewer anchored to the selected page, so the app's controls stay within the assigned page range, but the browser's own PDF navigation may still expose the rest of the file. EPUB chapter navigation is restricted to the mapped assigned sections. If a user opens a licensed Bible EPUB/PDF without a personal-book session, its existing general reader behavior remains available.
+
+Implementation is additive to existing books and their completed history. Uploaded EPUB/PDF bytes are still device-only in IndexedDB, while session metadata and partial progress sync to the authenticated account through the existing Firestore state. The existing monolithic Firestore document can still have last-write-wins conflicts: avoid simultaneous multi-device edits. Verify offline resume on a phone; browser storage eviction remains possible. No licensed book bytes are sent to AI, shared to invitees, or put in GitHub.
+
+Manual QA: add a physical book with Tue/Thu schedule; create three sessions; verify Today appears Tue, remains Wed until complete, disappears until Thu; undo completion; test Sunday; add EPUB and map one or more sections; scroll midway, close and resume after reload; add PDF and map pages, switch day/night and app theme, export/restore a backup; verify that private book file bytes do not sync between devices. Run `node test/scheduled-reading.cjs` and `node test/reader-focus.cjs` for automated regression coverage.
+
 ## New worship and reading features (phases 1 through 5)
 
 This release includes Bible plan customization and a private personal-book library. The legacy curated **64-passage Mark plan remains available**, including previously recorded read/prepare/teach dates and notes.
