@@ -871,7 +871,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const meta = $('meta[name="theme-color"]');
     if (meta) meta.content = value === 'dark' ? '#111e19' : '#f7f8f4';
   }
-  function switchTab(name) {
+  function switchTab(name, options = {}) {
     activeTab = ['today','worship','books','later','settings'].includes(name) ? name : 'today';
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
@@ -883,7 +883,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (activeTab === 'later') renderLater();
     if (activeTab === 'books') window.StewardBooks?.render?.();
     if (activeTab === 'today') renderToday();
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    // Re-rendering after a save or cloud sync must not yank the user to the top.
+    // Only deliberate navigation should reset the scroll position.
+    if (options.resetScroll !== false) window.scrollTo({ top: 0, behavior: 'auto' });
   }
   function energyButtons() {
     return `<div class="energy-buttons" role="group" aria-label="Your capacity today">${Object.entries(ENERGY).map(([value,e]) => `
@@ -1083,7 +1085,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     form.elements.familyRhythm.checked = state.settings.familyRhythm;
     form.elements.presenceRhythm.checked = state.settings.presenceRhythm;
   }
-  function renderAll() { setTheme(); renderToday(); renderLater(); renderSettings(); switchTab(activeTab); }
+  function renderAll() { setTheme(); renderToday(); renderLater(); renderSettings(); switchTab(activeTab, { resetScroll: false }); }
 
   function openTask(item) {
     if (!day() || isSunday()) return;

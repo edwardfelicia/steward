@@ -488,6 +488,9 @@
     </select>`;
   }
   function renderSettings() {
+    // Updating a translation redraws the panel; keep the viewport in place.
+    const settingsVisible = document.getElementById("screen-settings")?.hidden === false;
+    const scrollPosition = settingsVisible ? window.scrollY : null;
     const code=preference(),id=++offlineStatusTicket;
     settings.innerHTML=`<div class="section-top"><div>
       <h2>Bible translation</h2><p>Select your preferred edition. Offline availability is shown separately.</p>
@@ -524,6 +527,7 @@
         <a href="https://csbible.com/" target="_blank" rel="noopener noreferrer">CSB</a> ·
         <a href="https://www.thomasnelsonbibles.com/" target="_blank" rel="noopener noreferrer">NKJV</a>.
         Buying a file does not guarantee it is exportable or app-importable.</p>`;
+    if (scrollPosition !== null) window.scrollTo({ top: scrollPosition, behavior: "instant" });
     verifyOffline().then(yes=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-offline-status");
