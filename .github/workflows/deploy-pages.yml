@@ -29,9 +29,10 @@ jobs:
           node test/shift.cjs
       - name: Stage site
         run: |
-          mkdir -p _site/assets
-          cp index.html cloud-sync.js firebase-config.js install.js reading-data.js shift-utils.js worship.js worship.css manifest.webmanifest sw.js _site/
+          mkdir -p _site/assets/bibles
+          cp index.html cloud-sync.js firebase-config.js install.js reading-data.js shift-utils.js worship.js worship.css bible-reader.js bible-reader.css manifest.webmanifest sw.js _site/
           cp assets/icon-192.png assets/icon-512.png assets/lbcf-1689.json assets/baptist-catechism-1695.json _site/assets/
+          cp assets/bibles/*.json _site/assets/bibles/
           touch _site/.nojekyll
       - name: Configure Pages
         uses: actions/configure-pages@v5
