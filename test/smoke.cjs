@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const html=fs.readFileSync('index.html','utf8');
 const css=fs.readFileSync('worship.css','utf8');
-const appScripts=['cloud-sync.js','reading-data.js','shift-utils.js','worship.js','install.js','sw.js'];
+const appScripts=['cloud-sync.js','reading-data.js','shift-utils.js','bible-reader.js','worship.js','install.js','sw.js'];
 for(const path of appScripts){
  const source=fs.readFileSync(path,'utf8');
  new Function(source);
@@ -17,7 +17,7 @@ const requiredIds=['screen-today','screen-worship','screen-later','screen-settin
 'worship-private-tab','worship-family-tab','worship-content','worship-today-summary',
 'work-window-banner','work-protection-panel','cloud-sign-in','sync-indicator'];
 for(const id of requiredIds) assert(html.includes('id="'+id+'"'),id+' missing');
-const requiredScripts=['reading-data.js','shift-utils.js','worship.js','worship.css'];
+const requiredScripts=['reading-data.js','shift-utils.js','bible-reader.js','bible-reader.css','worship.js','worship.css'];
 for(const path of requiredScripts) assert(html.includes(path),path+' not linked');
 assert(html.includes("activeTab = ['today','worship','later','settings']"),'Worship not navigable');
 assert(html.includes("base.worship = cleanWorship(parsed.worship)"),'Cloud data sanitizer must preserve worship');
