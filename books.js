@@ -254,6 +254,9 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
       <button type="button" class="btn primary" data-book-action="apply">Confirm and update plan</button></div>`;
   }
   function render(){
+    const visible=document.getElementById("screen-books")?.hidden===false;
+    const scroll=visible?window.scrollY:null;
+    const opened=Array.from(root.querySelectorAll?.("details")||[]).map((node,i)=>node.open?i:-1).filter(i=>i>=0);
     const list=books();
     if(!list.some(x=>x.id===selectedId))selectedId=list[0]?.id||null;
     root.innerHTML=`<section class="panel books-list">
@@ -278,6 +281,9 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
       </details>
     </section>
     ${selected()?renderBook(selected()):""}`;
+    if(opened.length)for(const [i,node] of Array.from(root.querySelectorAll?.("details")||[]).entries())
+      if(opened.includes(i))node.open=true;
+    if(scroll!==null)window.scrollTo({top:scroll,behavior:"instant"});
   }
   function modify(fn){
     const okay=bridge.updateBooks(fn);
@@ -456,11 +462,73 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     try{preview=parseImport(await file.text(),book);render();notice("AI reading-plan preview ready.");}
     catch(e){notice("Could not import plan: "+e.message);}
   }
+  function saveSessionProgress(bookId,sessionId,progress) {
+    const book=books().find(b=>b.id===bookId);
+    if(!book||!book.plan.sessions.some(item=>item.id===sessionId))return false;
+    return modify(all=>{
+      const b=all.find(item=>item.id===bookId);
+      b.sessionProgress ||= {};
+      const earlier=b.sessionProgress[sessionId]||{};
+      const pct=Number(progress.percent);
+      const page=Number(progress.page);
+      const section=Number(progress.epubIndex);
+      const fraction=Number(progress.scrollFraction);
+      b.sessionProgress[sessionId]={
+        ...earlier,
+        percent:Number.isFinite(pct)?Math.min(99,Math.max(0,Math.round(pct))):earlier.percent||0,
+        page:Number.isInteger(page)&&page>0&&page<=100000?page:earlier.page||null,
+        epubIndex:Number.isInteger(section)&&section>0&&section<=1500?section:earlier.epubIndex||null,
+        scrollFraction:Number.isFinite(fraction)?Math.max(0,Math.min(1,fraction)):earlier.scrollFraction||0,
+        updatedAt:stamp()
+      };
+      if(Number.isInteger(page)&&page>0)b.currentPage=page;
+      b.updatedAt=stamp();
+    });
+  }
+  function saveSessionMapping(bookId,sessionId,first,last) {
+    if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>1500)return false;
+    const result=modify(all=>{
+      const book=all.find(x=>x.id===bookId);
+      const session=book?.plan.sessions.find(x=>x.id===sessionId);
+      if(session){session.epubStart=first;session.epubEnd=last;book.updatedAt=stamp();}
+    });
+    if(result)notice("This reading is mapped to EPUB sections "+first+"–"+last+".");
+    return result;
+  }
+  function completeSession(bookId,sessionId) {
+    const book=books().find(b=>b.id===bookId);
+    const session=book?.plan.sessions.find(s=>s.id===sessionId);
+    if(!book||!session)return false;
+    if(!window.confirm('Mark "'+session.label+'" finished? This reading will leave Today and the next scheduled session will take its place.'))return false;
+    const result=modify(all=>{
+      const b=all.find(x=>x.id===bookId);
+      b.completed[sessionId]=stamp();
+      if(session.pageEnd)b.currentPage=Math.max(b.currentPage||0,session.pageEnd);
+      b.updatedAt=stamp();
+    });
+    if(result)notice("Reading finished. Your next session follows its schedule.");
+    return result;
+  }
+  async function openFromToday(bookId,sessionId){
+    const book=books().find(b=>b.id===bookId);
+    if(!book)return;
+    selectedId=bookId;preview=null;
+    document.querySelector('[data-tab="books"]')?.click();
+    render();
+    if(book.type==="physical"){
+      document.getElementById("books-current-session")?.scrollIntoView({block:"start",behavior:"smooth"});
+      notice("Continue this reading. Save your page when you stop.");
+      return;
+    }
+    try{await window.StewardBookFiles?.readBook?.(bookId,sessionId);}
+    catch(error){notice("Reader: "+error.message);}
+  }
   root.addEventListener("click",action);
   root.addEventListener("submit",submit);
   root.addEventListener("change",fileChanged);
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
-  window.StewardBooks=Object.freeze({render,aiPrompt,parseImport});
+  window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
+    saveSessionProgress,saveSessionMapping,completeSession});
   render();
 })();
