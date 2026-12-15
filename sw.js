@@ -1,6 +1,6 @@
 // Steward's static shell is cached for fast, offline home-screen launches.
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
-const CACHE_NAME = "steward-shell-v4";
+const CACHE_NAME = "steward-shell-v5";
 const PRELOAD = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const PRELOAD = [
   "./cloud-sync.js",
   "./shift-utils.js",
   "./reading-data.js",
+  "./reading-plan.js",
   "./worship.js",
   "./worship.css",
   "./bible-reader.js",
