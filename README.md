@@ -13,10 +13,10 @@ The workflow in `.github/workflows/deploy-pages.yml` publishes updates from `mai
 ## What's available in v1.1
 
 - **Today:** Important paid-work tasks and optional career/certification steps appear ahead of optional ministry and church follow-up. Keep optional commitments in **Later** until you have capacity. In **Settings → Protect my work time**, set work start/end times and the weekdays on which shifts **start**. Overnight shifts such as Monday 9 PM–Tuesday 2 AM belong to Monday until Tuesday 2 AM, so the checklist doesn't unexpectedly reset at midnight. Work protection highlights the shift but does not modify your employer's schedule or silence notifications.
-- **Worship → Private:** A curated 64-passage reading plan through the Gospel of Mark (each segment is a coherent portion of a chapter); explicit confirmed **Mark as read**, separate **Ready to teach**, passage notes with local autosave, and a copyable non-ESV AI study prompt. Missing a date does not skip the passage. Read and preparation checks can be undone.
+- **Worship → Private:** A curated 64-passage reading plan through the Gospel of Mark (each segment is a coherent portion of a chapter); explicit confirmed **Mark as read**, separate **Ready to teach**, passage notes with local autosave, and a copyable passage-reference-only AI study prompt. Missing a date does not skip the passage. Read and preparation checks can be undone.
 - **Worship → Family:** An independent family teaching queue using the same passages. Review your saved private study notes and deliberately mark **Taught** with confirmation/undo. About six passages of private preparation ahead is recommended, not mandatory or a hard blocker. Configure the lead and enable/disable Private/Family modules in Settings.
 - **Sunday:** Only the corporate-worship checklist and optional reflection are presented. Sunday bypasses energy selection. The Scripture plan is paused, but passages remain accessible voluntarily from Worship.
-- **Offline:** The app shell, interface, passage map, notes, completion state and two complete historical public-domain source data packs are cached after an online visit. Offline edits are saved in the browser and synchronized after you reconnect while signed in.
+- **Offline:** The app shell, interface, passage map, notes, completion state, **complete 66-book Berean Standard Bible (BSB)**, and two historical public-domain source packs are cached after an online visit. Offline edits are saved in the browser and synchronized after you reconnect while signed in. The installed app can read the BSB without an internet connection.
 - **Historical texts bundled for a later tracker release:** `assets/lbcf-1689.json` (all 32 chapters of the 1689 Confession) and `assets/baptist-catechism-1695.json` (114 Q&As from the historically distinct 1695 edition) are sourced from the public-domain materials in NonlinearFruit/Creeds.json, with provenance embedded in each asset. **Trackers for these texts, prayers and hymns are not yet part of phases 1–2.**
 
 ### Overnight and late-night scheduling
@@ -25,11 +25,20 @@ The work scheduler groups an overnight shift with the date it **started**. For e
 
 The app uses the current device's local time zone. It assumes the schedule is recurring; leave hours blank for variable shifts. This is not an automatic calendar integration, time tracker, reminder system, or notification blocker.
 
-### ESV status — important legal limitation
+### Full offline BSB and selectable Bible translations
 
-The user prefers the **English Standard Version**. The current Worship reader gives the exact reading reference and an **official Read ESV link to esv.org**; it does **not** render ESV text inside the app yet. This is deliberate: Crossway requires an official API key accessed from a secure server, the standard ESV API places limits on storage/caching, and copyrighted ESV text must not be passed into an AI model. Do not bundle ESV text in the public GitHub repo, service worker, or Firestore. Proper in-app ESV integration is a separate deployment step once a licensed server-side proxy is available.
+**Worship → Private/Family → Read Bible** opens a mobile-friendly reader. Pick a translation from inside the reader, or use **Settings → Bible translation** to save your preference. The same Scripture passage and progress remain attached to the reading plan regardless of translation.
 
-Current linked study prompts include the passage **reference only**, not ESV text or the user's personal notes. The study and lesson-preparation records themselves work offline.
+- **BSB (Berean Standard Bible):** all 66 books and 1,189 chapters are included in 10 versioned JSON volumes under `assets/bibles/`, with a book/chapter navigator. These files are self-hosted and pre-cached by `sw.js` so the entire BSB works offline after the updated PWA downloads. Go to **Settings → Bible translation → Save BSB offline** to verify or re-download any missing volumes.
+- **ESV:** preference, passage navigation and link to the official ESV.org reader; no copyrighted ESV text is distributed or stored offline by Steward.
+- **LSB:** preference and link to the authorized LSB reader; no copyrighted LSB text is bundled.
+- **NASB (1995):** preference and link to a licensed Bible Gateway reader; no copyrighted NASB text is bundled.
+- **Personal device-only import:** When ESV, LSB or NASB is selected, an authorized JSON Bible copy (book/chapter/verse data) may be imported into **IndexedDB** for offline reading. Files are **never pushed to Firestore** or the public GitHub repo. This is intended only for copies the user has permission to store; the import feature does not grant new copyright rights. EPUB and PDF import are not implemented. A device may need a separate import even when the selected translation preference syncs.
+- **When offline:** BSB works automatically once cached. If a selected copyrighted translation hasn't been imported on the current device, Steward makes that clear and offers **Use offline BSB**. It never relabels BSB as ESV/LSB/NASB.
+
+**BSB source and provenance:** the text was obtained from the normalized public-domain BSB dataset at [ScriptureDesk](https://github.com/malexander-ogletree/ScriptureDesk/blob/847ee02ed0d2ee19cad3c474b96d757287c3dc0a/bible-bsb.json), pinned to a specific upstream commit. The publisher dedicated BSB to the public domain in 2023; see [Berean Bible terms](https://berean.bible/terms.htm). The app retains BSB name and publisher attribution and a manifest with provenance.
+
+**Copyright boundaries:** unofficial GitHub mirrors of ESV, NASB, and LSB do not override Crossway's and Lockman's licenses. Crossway's official ESV API permits limited caching, not bundling the whole translation; the NASB/LSB quotation permissions similarly do not authorize distributing complete books. Authorized API integration is a potential separate future step. Study prompts copy Scripture references, not copyrighted text or the user's private notes.
 
 ## Install Steward on your phone or tablet
 
@@ -68,6 +77,6 @@ Sign into the **same Google account** on all devices. Firestore stores the user 
 
 ## Development
 
-This is a simple static site with no build tooling. `index.html` contains the UI, styles and core local-first daily planner. `cloud-sync.js` is the Firebase adapter, `firebase-config.js` supplies its public configuration, `reading-data.js` provides offline Scripture passage references, `shift-utils.js` handles cross-midnight local workdays, `worship.js` and `worship.css` implement the two worship flows, `install.js` manages optional installation, `manifest.webmanifest` describes the PWA, and `sw.js` caches the shell and public-domain reference packs. `node test/smoke.cjs` and `node test/shift.cjs` run syntax, structure, and midnight-boundary tests before deployment.
+This is a simple static site with no build tooling. `index.html` contains the UI, styles and core local-first daily planner. `cloud-sync.js` is the Firebase adapter, `firebase-config.js` supplies its public configuration, `reading-data.js` provides offline Scripture passage references, `shift-utils.js` handles cross-midnight local workdays, `worship.js` and `worship.css` implement the worship flows, `bible-reader.js` and `bible-reader.css` implement the Bible reader and local-only import, and `assets/bibles/` contains the 66-book BSB manifest and text volumes. `install.js` manages optional installation, `manifest.webmanifest` describes the PWA, and `sw.js` caches the shell and offline BSB. The deployment runs `node test/smoke.cjs`, `node test/shift.cjs`, `node test/bible.cjs`, and `node test/reader.cjs`.
 
 The app emphasizes realistic priorities and legitimate rest. It is not a spiritual scoring tool.
