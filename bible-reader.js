@@ -12,6 +12,12 @@
   const referenceHost = document.getElementById("bible-reader-reference");
   const onlineLink = document.getElementById("bible-online-link");
   const fileInput = document.getElementById("bible-import-input");
+  const noteToggle=document.getElementById("bible-note-toggle");
+  const notePane=document.getElementById("bible-note-pane");
+  const noteField=document.getElementById("bible-note-text");
+  const noteRef=document.getElementById("bible-note-reference");
+  const noteStatus=document.getElementById("bible-note-status");
+  const noteWorkspace=document.getElementById("bible-reader-workspace");
   if (!bridge?.updateWorship || !dialog || !settings || !textHost || !bookSelect ||
       !chapterSelect || !translationSelect || !statusHost || !fileInput) return;
 
@@ -33,6 +39,36 @@
   const localBibleCache = new Map();
   let current = {book:"Mark",chapter:1,from:1,to:8,selection:"Mark 1:1-8"};
   let readerTicket = 0;
+  let notePassageId=null,noteTimer=null,notesSaving=false;
+  function flushReaderNotes(){
+    if(noteTimer){clearTimeout(noteTimer);noteTimer=null;}
+    if(!notePassageId||!noteField||!window.StewardWorship?.saveReaderNote)return;
+    notesSaving=true;
+    try{
+      window.StewardWorship.saveReaderNote(notePassageId,noteField.value);
+      if(noteStatus)noteStatus.textContent="Saved with this passage";
+    }finally{notesSaving=false;}
+  }
+  function showReaderNotes(show){
+    if(!notePane||!noteWorkspace)return;
+    const open=Boolean(show&&notePassageId);
+    notePane.hidden=!open;noteWorkspace.classList.toggle("with-notes",open);
+    if(noteToggle){noteToggle.hidden=!notePassageId;
+      noteToggle.setAttribute("aria-expanded",String(open));
+      noteToggle.textContent=open?"Hide notes":"Notes";
+    }
+  }
+  function configureReaderNotes(){
+    if(!noteField)return;
+    const active=Boolean(notePassageId);
+    noteField.value=active?(window.StewardWorship?.noteFor?.(notePassageId)||""):"";
+    if(noteRef)noteRef.textContent=active?"My notes · "+(current.selection||current.book+" "+current.chapter):"My observations";
+    const wide=window.matchMedia?.("(min-width: 790px)").matches===true;
+    let wants=wide;
+    try{const pref=localStorage.getItem("steward.bible.showNotes");
+      if(pref==="true"||pref==="false")wants=pref==="true";}catch{}
+    showReaderNotes(active&&wants);
+  }
   const themeButton=dialog.querySelector('[data-bible-action="theme"]');
   function savedReaderTheme(){
     try{const chosen=localStorage.getItem("steward.bible.readerTheme");
@@ -389,9 +425,11 @@
         <div class="worship-actions"><button class="btn secondary" type="button" data-bible-action="retry">Try again</button></div></div>`;
     }
   }
-  function open(ref) {
+  function open(ref,options={}) {
+    flushReaderNotes();
+    notePassageId=typeof options?.passageId==="string"?options.passageId:null;
     current=parseRef(ref||current.selection||"Mark 1");
-    applyReaderTheme();
+    applyReaderTheme();configureReaderNotes();
     if(!dialog.open){
       if (typeof dialog.showModal === "function")dialog.showModal();
       else dialog.setAttribute("open","");
@@ -399,6 +437,7 @@
     render();
   }
   function close() {
+    flushReaderNotes();
     ++readerTicket;
     if(typeof dialog.close==="function")dialog.close();
     else dialog.removeAttribute("open");
@@ -693,6 +732,12 @@
     if(event.type!=="click")return;
     const a=target.closest("[data-bible-action]")?.dataset.bibleAction;
     if(!a)return;
+    if(a==="notes"){
+      const wanted=Boolean(notePane?.hidden);
+      showReaderNotes(wanted);
+      try{localStorage.setItem("steward.bible.showNotes",String(wanted));}catch{}
+      return;
+    }
     if(a==="theme"){
       const next=dialog.dataset.readerTheme==="dark"?"light":"dark";
       try{localStorage.setItem("steward.bible.readerTheme",next);}catch{}
@@ -723,12 +768,30 @@
   });
   settings.addEventListener("change",handleSettings);
   settings.addEventListener("click",handleSettings);
+  noteField?.addEventListener("input",()=>{
+    if(!notePassageId)return;
+    if(noteStatus)noteStatus.textContent="Saving…";
+    if(noteTimer)clearTimeout(noteTimer);
+    noteTimer=setTimeout(()=>{noteTimer=null;flushReaderNotes();},650);
+  });
+  noteField?.addEventListener("focusout",flushReaderNotes);
+  textHost.addEventListener("click",event=>{
+    if(notePane?.hidden||!notePassageId||!noteField)return;
+    const node=event.target.closest?.(".bible-verse");
+    if(!node?.id?.startsWith("bible-verse-"))return;
+    const n=Number(node.id.slice("bible-verse-".length));
+    if(!Number.isInteger(n)||n<1||n>190)return;
+    const anchor="["+current.book+" "+current.chapter+":"+n+"] ";
+    const prefix=noteField.value&& !noteField.value.endsWith("\n")?"\n":"";
+    noteField.setRangeText(prefix+anchor,noteField.selectionStart,noteField.selectionEnd,"end");
+    noteField.focus();noteField.dispatchEvent(new Event("input",{bubbles:true}));
+  });
   dialog.addEventListener("change",handleReader);
   dialog.addEventListener("click",handleReader);
   dialog.addEventListener("close",()=>{readerTicket++;});
   window.addEventListener("steward:worship-updated",()=>{
     renderSettings();
-    if(dialog.open)render();
+    if(dialog.open&&!notesSaving)render();
   });
   window.addEventListener("steward:data-updated",()=>{
     renderSettings();
