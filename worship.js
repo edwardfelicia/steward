@@ -29,7 +29,7 @@
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const current = () => bridge.snapshot();
   const worship = () => current().worship;
-  const isLordsDay = () => new Date().getDay() === 0;
+  const isLordsDay = () => new Date(bridge.dayKey() + "T12:00:00").getDay() === 0;
   const getPassage = (id) => passages.find((p) => p.id === id);
   const firstOpen = (map) => passages.find((p) => !map[p.id]) || null;
   const count = (map) => passages.filter((p) => Boolean(map[p.id])).length;
@@ -39,18 +39,8 @@
     const date = new Date(stamp);
     return Number.isFinite(date.getTime()) ? date.toLocaleDateString(undefined, { month:"short", day:"numeric" }) : "";
   };
-  const onShift = (w) => {
-    const o = w.options;
-    if (!o.workProtection || !o.workStart || !o.workEnd || o.workStart === o.workEnd) return false;
-    const now = new Date();
-    const minutes = now.getHours()*60+now.getMinutes();
-    const parse = (v) => Number(v.slice(0,2))*60+Number(v.slice(3));
-    const start = parse(o.workStart), end = parse(o.workEnd);
-    const today = now.getDay(), previous = (today + 6)%7;
-    if (start < end) return o.workDays.includes(today) && minutes >= start && minutes < end;
-    return (o.workDays.includes(today) && minutes >= start) ||
-      (o.workDays.includes(previous) && minutes < end);
-  };
+  const onShift = () => bridge.workContext().protectedNow;
+  const displayClock = (value) => window.StewardShift.formatTime(value);
   const modify = (fn) => bridge.updateWorship(fn);
 
   function showToast(message) {
