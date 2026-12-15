@@ -238,7 +238,7 @@
     chapterSelect.innerHTML=Array.from({length:idx.chapters},(_,i)=>
       `<option value="${i+1}"${i+1===current.chapter?" selected":""}>${i+1}</option>`).join("");
   }
-  function showVerses(book,code) {
+  function showVerses(book,code,{focus=false}={}) {
     const chapters=book?.chapters;
     const verses=chapters?.[current.chapter-1];
     if (!Array.isArray(verses) || !verses.length) {
@@ -248,22 +248,27 @@
     }
     const haveRange=Number.isInteger(current.from)&&Number.isInteger(current.to);
     const selected=haveRange?`${current.book} ${current.chapter}:${current.from}–${current.to}`:`${current.book} ${current.chapter}`;
+    const plannedOnly=focus&&haveRange;
     referenceHost.textContent=selected;
     textHost.innerHTML=`<div class="bible-reading-header"><span>${escapeHtml(label(code))}</span>
-        <h3>${escapeHtml(current.book)} ${current.chapter}</h3>
-        ${haveRange?`<p>The highlighted verses match your reading plan.</p>`:""}
+        <h3>${escapeHtml(selected)}</h3>
+        ${plannedOnly?`<p>Automatically opened your assigned passage from your ESV EPUB.</p>`:
+          haveRange?`<p>The highlighted verses match your reading plan.</p>`:""}
       </div>
       <div class="bible-verse-list">${verses.map((value,i)=>{
         if(value==null || value==="")return "";
         const highlighted=haveRange&&(i+1>=current.from&&i+1<=current.to);
+        if(plannedOnly&&!highlighted)return "";
         return `<p class="bible-verse${highlighted?" highlighted":""}" id="bible-verse-${i+1}">
           <span class="bible-verse-num">${i+1}</span><span>${escapeHtml(value)}</span></p>`;
       }).join("")}</div>
       <div class="bible-attribution">${code==="BSB"?"Berean Standard Bible · Public Domain · BSB Publishing, LLC":
         code==="WEB"?"World English Bible Updated · Public Domain · eBible.org · 66-book selection":
+        plannedOnly?"ESV · Your personal EPUB · Exact planned passage":
         "Imported personal copy · Kept only on this device"}</div>`;
     statusHost.textContent=code==="BSB"?"Complete BSB available offline after app download.":
       code==="WEB"?"WEB Updated is public domain. Save the full Bible offline in Settings.":
+      plannedOnly?"Your scheduled ESV verses opened automatically from your offline EPUB.":
       "Reading your locally imported copy; the file stays on this device.";
     if(haveRange) {
       const first=$("bible-verse-"+current.from);
