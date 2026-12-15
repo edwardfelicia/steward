@@ -182,7 +182,7 @@ root.addEventListener("click",event=>{
  else if(action==="finish"){
    const completed=window.StewardWorship?.completeFamilyPassage?.(p.id);
    if(!completed)return;
-   mode="overview";step=0;
+   mode="overview";step=0;chosenId="";
    document.querySelector('[data-tab="today"]')?.click();return;
  }else return;
  window.StewardWorship?.refresh?.();
