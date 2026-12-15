@@ -245,7 +245,9 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button type="button" class="btn secondary" data-book-action="mark"
             data-session="${esc(current.id)}">Mark finished ✓</button>
         </div>
-        <form id="books-session-progress-form" class="books-session-progress">
+        ${book.type==="epub"&&book.plan.outlineId?
+          '<p class="books-hint">Your EPUB position and reading progress save automatically as you read. No page numbers or section setup needed.</p>':
+          `<form id="books-session-progress-form" class="books-session-progress">
           <label for="books-progress-page">Page reached
             <input id="books-progress-page" name="page" type="number" min="0" max="100000"
               value="${progressData.page||""}" placeholder="${current.pageStart||"Page number"}"></label>
@@ -253,7 +255,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
             <input id="books-progress-percent" name="percent" type="number" min="0" max="99"
               value="${progress}" placeholder="0"></label>
           <button class="btn secondary" type="submit">Save my place</button>
-        </form>
+        </form>`}
         <p class="books-hint">Stop anytime. This stays your next reading until you explicitly finish it.</p>
       </div>`:
       all.length?`<div class="books-current"><strong>Plan complete.</strong>
@@ -658,12 +660,14 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       const pct=Number(progress.percent);
       const page=Number(progress.page);
       const section=Number(progress.epubIndex);
+      const unit=Number(progress.unitIndex);
       const fraction=Number(progress.scrollFraction);
       b.sessionProgress[sessionId]={
         ...earlier,
         percent:Number.isFinite(pct)?Math.min(99,Math.max(0,Math.round(pct))):earlier.percent||0,
         page:Number.isInteger(page)&&page>0&&page<=100000?page:earlier.page||null,
         epubIndex:Number.isInteger(section)&&section>0&&section<=1500?section:earlier.epubIndex||null,
+        unitIndex:Number.isInteger(unit)&&unit>0&&unit<=700?unit:earlier.unitIndex||null,
         scrollFraction:Number.isFinite(fraction)?Math.max(0,Math.min(1,fraction)):earlier.scrollFraction||0,
         updatedAt:stamp()
       };
