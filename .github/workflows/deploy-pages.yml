@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Check scripts, app structure and offline content
+        run: node test/smoke.cjs
       - name: Stage site
         run: |
           mkdir -p _site/assets
