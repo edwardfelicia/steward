@@ -398,6 +398,45 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(!okay)notice("Library update was not saved. Consider exporting a backup.");
     return okay;
   }
+  function createFromEpub(outline){
+    if(!outline?.id||!outline?.units?.length||books().length>=35)return null;
+    const id=makeId("book");
+    const title=String(outline.title||"My EPUB").trim().slice(0,180);
+    const author=String(outline.author||"").trim().slice(0,150);
+    const saved=modify(all=>all.push({
+      id,title,author,type:"epub",edition:"",totalPages:null,toc:"",
+      daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:currentDay(),
+      plan:{title:"",outlineId:"",sessions:[]},planVersion:1,completed:{},
+      history:[],sessionProgress:{},currentPage:0,lastPosition:"",note:"",
+      mediaSize:0,epubOutlineId:outline.id,updatedAt:stamp()
+    }));
+    if(!saved)return null;
+    selectedId=id;preview=null;preparedPrompt=null;
+    render();
+    return id;
+  }
+  function cancelNewEpub(id){
+    modify(all=>{
+      const index=all.findIndex(book=>book.id===id);
+      if(index>=0&&all[index].plan.sessions.length===0)all.splice(index,1);
+    });
+    if(selectedId===id)selectedId=null;
+    preparedPrompt=null;render();
+  }
+  async function showEpubPrompt(id){
+    const book=books().find(b=>b.id===id);
+    if(!book)throw Error("Book not found in your library.");
+    if(book.type==="epub"){
+      const outline=await window.StewardBookFiles?.getOutline?.(id);
+      if(!outline?.units?.length)
+        throw Error("Upload the EPUB to this device first. Steward needs the actual book's chapters to generate its prompt.");
+      preparedPrompt={bookId:id,text:aiPrompt(book,outline),outlineId:outline.id};
+    }else preparedPrompt={bookId:id,text:aiPrompt(book)};
+    selectedId=id;
+    render();
+    const details=document.getElementById("books-ai-import");
+    if(details)details.open=true;
+  }
   async function action(event){
     const button=event.target.closest("[data-book-action]");
     if(!button)return;
@@ -686,6 +725,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
+    createFromEpub,cancelNewEpub,showEpubPrompt,
     saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();
 })();
