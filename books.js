@@ -267,7 +267,11 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
           <label>Format<select name="type"><option value="physical">Physical book</option><option value="epub">EPUB digital book</option><option value="pdf">PDF digital book</option></select></label>
           <label>Edition (optional)<input type="text" name="edition" maxlength="100"></label>
           <label>Total pages (optional)<input type="number" min="1" max="100000" name="totalPages"></label>
-          <label>Reading days per week <select name="daysPerWeek">${[1,2,3,4,5,6,7].map(n=>`<option value="${n}" ${n===5?"selected":""}>${n} ${n===1?"day":"days"}</option>`).join("")}</select></label>
+          <label>Start reading on <input type="date" name="startDate" value="${currentDay()}" required></label>
+          <fieldset class="books-weekday-fieldset"><legend>Choose weekly reading days</legend>
+            <div class="books-weekdays">${weekdays.map(([label,n])=>`<label><input type="checkbox" name="readingDay" value="${n}" ${n<=5?"checked":""}>${label}</label>`).join("")}</div>
+            <small>Sunday stays for corporate worship; optional reading is always available in Books.</small>
+          </fieldset>
           <label>Table of contents (optional)<textarea name="toc" rows="3" maxlength="5000" placeholder="List the chapter names and pages you know"></textarea></label>
           <button class="btn primary" type="submit">Add to my library</button>
         </form>
@@ -287,6 +291,18 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     if(kind==="select"){selectedId=button.dataset.id;preview=null;render();return;}
     const book=selected();
     if(!book)return;
+    if(kind==="read-session"){
+      const session=book.plan.sessions.find(item=>item.id===button.dataset.session);
+      if(!session)return;
+      if(book.type==="physical"){
+        document.getElementById("books-session-progress-form")?.querySelector('input[name="page"]')?.focus();
+        notice("Record where you stopped, or mark this session finished when you have read it.");
+      }else{
+        try{await window.StewardBookFiles?.readBook?.(book.id,session.id);}
+        catch(error){notice("Reader: "+error.message);}
+      }
+      return;
+    }
     if(kind==="prompt"){
       const okay=await copyText(aiPrompt(book));
       notice(okay?"AI prompt copied. Paste it into your preferred AI.":"Copy failed; select the prompt in a supported browser.");
@@ -310,9 +326,13 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
           }
         }
         b.history=b.history.slice(-350);
+        const prior=b.sessionProgress||{},progress={};
+        for(const item of proposed.sessions) {
+          if(old.get(item.id)?.label===item.label&&prior[item.id])progress[item.id]=prior[item.id];
+        }
         b.plan={title:proposed.title,sessions:proposed.sessions};
         b.planVersion=(b.planVersion||1)+1;
-        b.completed=kept;b.updatedAt=stamp();
+        b.completed=kept;b.sessionProgress=progress;b.updatedAt=stamp();
       });
       preview=null;render();notice("Reading plan applied.");
     }else if(kind==="mark"||kind==="undo"){
@@ -338,7 +358,8 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
   }
   function submit(event){
     const form=event.target;
-    if(!["books-add-form","books-session-form","books-progress-form"].includes(form.id))return;
+    if(!["books-add-form","books-session-form","books-progress-form",
+      "books-schedule-form","books-session-progress-form"].includes(form.id))return;
     event.preventDefault();
     const fd=new FormData(form),book=selected();
     if(form.id==="books-add-form"){
@@ -346,11 +367,15 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
       if(!title)return;
       if(books().length>=35){notice("Library currently supports up to 35 books.");return;}
       const newId=makeId("book");
+      const days=fd.getAll("readingDay").map(Number).filter(n=>n>=1&&n<=6);
+      const startDate=String(fd.get("startDate")||currentDay());
+      if(!days.length||!schedule.validKey(startDate)){notice("Choose a start date and at least one reading day.");return;}
       if(modify(all=>all.push({id:newId,title,author:String(fd.get("author")||"").trim(),
         edition:String(fd.get("edition")||"").trim(),type:String(fd.get("type")||"physical"),
         totalPages:cleanPage(fd.get("totalPages")),toc:String(fd.get("toc")||""),
-        daysPerWeek:Number(fd.get("daysPerWeek"))||5,
-        plan:{title:"",sessions:[]},planVersion:1,completed:{},history:[],currentPage:0,updatedAt:stamp()}))){
+        daysPerWeek:days.length,readingDays:days,startDate,
+        plan:{title:"",sessions:[]},planVersion:1,completed:{},history:[],sessionProgress:{},
+        currentPage:0,updatedAt:stamp()}))){
         selectedId=newId;preview=null;render();notice("Book added.");
       }
       return;
@@ -359,7 +384,9 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
     if(form.id==="books-session-form"){
       const label=String(fd.get("label")||"").trim().slice(0,200);
       const pageStart=cleanPage(fd.get("from")),pageEnd=cleanPage(fd.get("to"));
-      if(!label||pageStart&&pageEnd&&pageEnd<pageStart){notice("Check your session name and page range.");return;}
+      const epubStart=cleanPage(fd.get("epubFrom")),epubEnd=cleanPage(fd.get("epubTo"));
+      if(!label||pageStart&&pageEnd&&pageEnd<pageStart||
+        epubStart&&epubEnd&&epubEnd<epubStart){notice("Check your session name and reading ranges.");return;}
       if(book.totalPages&&(pageStart>book.totalPages||pageEnd>book.totalPages)){
         notice("Page range exceeds the total pages recorded for the book.");return;
       }
@@ -367,10 +394,46 @@ progress bar that lets me stop and continue another day. Don't invent content.`;
       modify(all=>{
         const b=all.find(x=>x.id===book.id);
         b.plan.sessions.push({id:makeId("session"),order:b.plan.sessions.length+1,label,
-          chapterStart:"",chapterEnd:"",pageStart,pageEnd,notes:""});
+          chapterStart:"",chapterEnd:"",pageStart,pageEnd,epubStart,epubEnd,dueDate:"",notes:""});
         b.plan.title ||= "My reading plan";b.updatedAt=stamp();
       });
       render();notice("Reading session added.");
+    }else if(form.id==="books-schedule-form"){
+      const days=fd.getAll("readingDay").map(Number).filter(n=>n>=1&&n<=6);
+      const startDate=String(fd.get("startDate")||"");
+      if(!days.length||!schedule.validKey(startDate)){
+        notice("Choose a valid start date and at least one weekday.");return;
+      }
+      if(!window.confirm("Update scheduled days for this book? Your completed readings and saved progress remain untouched."))return;
+      modify(all=>{
+        const b=all.find(x=>x.id===book.id);if(!b)return;
+        b.readingDays=days;b.daysPerWeek=days.length;b.startDate=startDate;b.updatedAt=stamp();
+      });
+      render();notice("Your reading schedule is saved.");
+    }else if(form.id==="books-session-progress-form"){
+      const entry=currentReading(book),session=entry?.session;
+      if(!session)return;
+      const rawPage=String(fd.get("page")||"").trim();
+      const page=rawPage?cleanPage(rawPage):null;
+      const rawPct=Number(fd.get("percent")||0);
+      if(rawPage&&!page||!Number.isInteger(rawPct)||rawPct<0||rawPct>99||
+        page&&book.totalPages&&page>book.totalPages||
+        page&&session.pageStart&&page<session.pageStart||
+        page&&session.pageEnd&&page>session.pageEnd){
+        notice("Choose a page within this reading, and 0–99% until finished.");return;
+      }
+      const calculated=page&&session.pageStart&&session.pageEnd?
+        Math.max(0,Math.min(99,Math.round((page-session.pageStart+1)/
+          (session.pageEnd-session.pageStart+1)*100))):rawPct;
+      modify(all=>{
+        const b=all.find(x=>x.id===book.id);if(!b)return;
+        b.sessionProgress ||= {};
+        const existing=b.sessionProgress[session.id]||{};
+        b.sessionProgress[session.id]={...existing,page,percent:calculated,updatedAt:stamp()};
+        if(page)b.currentPage=page;
+        b.updatedAt=stamp();
+      });
+      render();notice("Saved your place. Resume whenever you like.");
     }else if(form.id==="books-progress-form"){
       const page=Number(fd.get("page")||0);
       if(!Number.isInteger(page)||page<0||page>100000||(book.totalPages&&page>book.totalPages)){
