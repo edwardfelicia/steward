@@ -335,6 +335,110 @@
       title:contents.title||String(file.name||"").replace(/\.epub$/i,""),
       author:contents.author,fileSize:file.size});
   }
+  // Crossway's ESV Classic Reference EPUB uses canonical book and verse IDs.
+  // All detection and text extraction happens on the importing device, not Firebase.
+  function bibleTextFiles(contents){
+    const byBook=new Map();
+    for(const path of contents.sections){
+      const match=path.match(/(?:^|\/)b(\d{2})\.\d{2}\.[^/]+\.text\.xhtml$/i);
+      if(!match)continue;
+      const number=Number(match[1]);
+      if(number<1||number>66)continue;
+      if(!byBook.has(number))byBook.set(number,[]);
+      byBook.get(number).push(path);
+    }
+    return byBook;
+  }
+  async function inspectBibleEpub(file){
+    const contents=await epubContents(file);
+    const books=bibleTextFiles(contents);
+    // Never call a random ebook a verse-mapped ESV. This recognizer is
+    // deliberately specific to the supported publisher's known layout.
+    if(!/\bESV\b/i.test(contents.title||"")||books.size!==66)
+      throw Error("This EPUB does not have the supported 66-book ESV verse anchors. It can still be read as a normal EPUB.");
+    const first=books.get(1)?.[0],last=books.get(66)?.[0];
+    if(!first||!last)throw Error("The ESV book index is incomplete.");
+    const firstText=await decodeEntry(contents.zip,first);
+    const lastText=await decodeEntry(contents.zip,last);
+    if(!/class=["'][^"']*\bh01001001\b/i.test(firstText)||
+       !/class=["'][^"']*\bh66001001\b/i.test(lastText))
+      throw Error("This EPUB's verse anchors do not match Steward's supported ESV format.");
+    return {format:"crossway-esv-verses-v1",books:66,
+      sections:[...books.values()].reduce((sum,paths)=>sum+paths.length,0),
+      title:contents.title,edition:contents.title};
+  }
+  function extractEsvVerseText(doc,bookNumber,chapter){
+    const bookKey=String(bookNumber).padStart(2,"0");
+    const chapterKey=String(chapter).padStart(3,"0");
+    const prefix="h"+bookKey+chapterKey;
+    const byVerse=new Map();
+    for(const element of doc.querySelectorAll("span[class]")){
+      const verseClass=Array.from(element.classList||[]).find(c=>/^h\d{8}$/.test(c));
+      if(!verseClass||!verseClass.startsWith(prefix))continue;
+      const verse=Number(verseClass.slice(6));
+      if(!Number.isInteger(verse)||verse<1||verse>190)continue;
+      const copy=element.cloneNode(true);
+      for(const extra of copy.querySelectorAll(
+        ".crossref,.footnote,.verse-num,.book-name,.chapter-num,"+
+        ".crossref-popup,.footnote-popup,.note,.pop-link,aside,script,style"))
+        extra.remove();
+      const piece=(copy.textContent||"").replace(/\s+/g," ").trim();
+      if(!piece)continue;
+      const previous=byVerse.get(verse)||"";
+      byVerse.set(verse,previous?(previous+" "+piece):piece);
+    }
+    // Some Crossway headings (especially Psalms acrostics) carry a verse ID
+    // on a paragraph instead of the usual hNNNNNNNN span. Recover those
+    // exceptional verses from the associated paragraph, without headings or
+    // footnote/cross-reference popup text.
+    for(const anchor of doc.querySelectorAll("p[id]")){
+      const match=String(anchor.id||"").match(/^v(\d{2})(\d{3})(\d{3})$/);
+      if(!match||Number(match[1])!==bookNumber||Number(match[2])!==chapter)continue;
+      const verse=Number(match[3]);
+      if(byVerse.has(verse))continue;
+      let target=anchor;
+      if(anchor.classList?.contains("heading")||
+         anchor.classList?.contains("psalm-acrostic-title")){
+        const following=anchor.closest("header")?.nextElementSibling||
+          anchor.nextElementSibling;
+        if(following?.tagName==="P")target=following;
+      }
+      const copy=target.cloneNode(true);
+      for(const extra of copy.querySelectorAll(
+        ".crossref,.footnote,.verse-num,.book-name,.chapter-num,"+
+        ".crossref-popup,.footnote-popup,.note,.pop-link,aside,script,style"))
+        extra.remove();
+      for(const extra of copy.querySelectorAll("span[class]")){
+        if(Array.from(extra.classList||[]).some(c=>/^h\d{8}$/.test(c)))
+          extra.remove();
+      }
+      const piece=(copy.textContent||"").replace(/\s+/g," ").trim();
+      if(piece)byVerse.set(verse,piece);
+    }
+    if(!byVerse.size)return null;
+    const verses=Array.from({length:Math.max(...byVerse.keys())},(_,i)=>byVerse.get(i+1)||"");
+    // Never claim that an unrelated/partial EPUB is a mapped complete chapter.
+    if(!verses[0])throw Error("The EPUB's selected chapter has no first verse.");
+    return verses;
+  }
+  async function readBibleChapter(file,bookNumber,chapter){
+    if(!Number.isInteger(bookNumber)||bookNumber<1||bookNumber>66||
+       !Number.isInteger(chapter)||chapter<1||chapter>150)
+      throw Error("Invalid Bible book or chapter.");
+    const contents=await epubContents(file);
+    const files=bibleTextFiles(contents).get(bookNumber)||[];
+    if(!files.length)throw Error("The imported EPUB does not contain this Bible book.");
+    const marker="h"+String(bookNumber).padStart(2,"0")+
+      String(chapter).padStart(3,"0");
+    for(const path of files){
+      const raw=await decodeEntry(contents.zip,path);
+      if(!raw.includes(marker))continue;
+      const parsed=new DOMParser().parseFromString(raw,"text/html");
+      const verses=extractEsvVerseText(parsed,bookNumber,chapter);
+      if(verses?.length)return verses;
+    }
+    throw Error("The EPUB does not contain a mappable "+bookNumber+":"+chapter+" passage.");
+  }
   function updateEpubProgress(){
     const local=active;
     if(!local||local.kind!=="epub"||!local.session)return;
@@ -519,5 +623,5 @@
         '<p class="books-warning">'+esc(error.message)+'</p><p>Use a lawful DRM-free EPUB. Steward does not bypass publisher restrictions.</p>';
     }
   }
-  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub});
+  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter});
 })();

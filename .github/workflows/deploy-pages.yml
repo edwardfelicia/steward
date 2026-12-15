@@ -36,6 +36,7 @@ jobs:
           node test/scheduled-reading.cjs
           node test/reader-focus.cjs
           node test/epub-auto-plan.cjs
+          node test/esv-epub.cjs
           node test/settings-scroll.cjs
       - name: Stage site
         run: |

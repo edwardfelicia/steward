@@ -2,6 +2,16 @@
 
 Steward is a calm, local-first personal planning and Scripture-preparation app. It protects ordinary paid work and professional development, while helping a father systematically study Scripture and teach his family from passages he has already prepared. Steward preserves the existing Today, Later, reflection, Google sign-in and cross-device sync workflows.
 
+## Personal ESV EPUB: automatic navigation from the Bible reading plan
+
+If you already acquired the **Crossway ESV Classic Reference Bible EPUB** and are permitted to keep a local app copy, you no longer have to scroll through its table of contents or manually find each passage. Go to **Settings → Bible translation → ESV**, and import the DRM-free EPUB. Steward detects the Crossway book/chapter/verse anchor structure locally, then on **Worship → Private / Family → Read Bible** it opens the exact assigned passage automatically. When a reading is a specific verse range, only those verses appear. For chapter-sized readings, the entire chapter opens. The 66-book Bible navigator stays available for optional browsing.
+
+**Already imported this ESV EPUB?** Refresh Steward while online; the app automatically checks and indexes the existing device-local import the next time you open ESV. No second upload is required as long as the original file is still stored on that device. The ESV text and EPUB remain in IndexedDB on that device; only a small publisher-layout descriptor is stored with the file. Nothing is uploaded to GitHub, Firestore, Claude, or other users.
+
+The imported edition must contain the publisher's supported canonical `bNN.xx.Book.text.xhtml` and `hNNCCCVVV` verse anchors. The known ESV Classic Reference EPUB has this structure, but other Crossway, NASB, LSB or differently formatted EPUB editions may not. Such files still open in the general EPUB reader and display an honest compatibility message, rather than pretending to know their verses. The reader retains deliberate completion: navigating or scrolling **does not automatically mark the Bible passage as read**. If a public PWA cache was previously installed, updating the service worker may require a connected reopen.
+
+This Bible-specific feature is different from the **Books → Claude reading-plan flow** below, which creates schedules for ordinary nonfiction/fiction EPUBs. Your existing Book reading schedule and progress are not changed by importing a personal ESV Bible.
+
 ## Automatic EPUB-to-Claude reading plans (one-time setup)
 
 **Updated workflow:** In **Books**, choose **Upload EPUB**. Steward creates the book, reads the EPUB structure locally, extracts the chapter headings and approximate word counts, and groups the actual EPUB contents into stable, numbered reading units. It shows a fully prepared **Copy for Claude** prompt using those verified units. Nothing is automatically sent to Claude, and the prompt does not contain the book's full copyrighted text. Copy it into Claude, copy the JSON response, paste it **once** under the book's AI reading plan, select Preview, and explicitly Confirm. You do **not** need to invent print page numbers, identify EPUB spine files, or map each session by hand.
