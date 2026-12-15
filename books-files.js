@@ -46,8 +46,9 @@
         <button class="btn text" type="button" data-file-action="export" data-id="${esc(book.id)}">Export device copy</button>
         <button class="btn text" type="button" data-file-action="remove" data-id="${esc(book.id)}">Remove device copy</button>
       </div>
-      <p class="books-hint">Stored size: ${book.mediaSize?(book.mediaSize/1048576).toFixed(1)+" MB":"not yet attached on this device"}.
-        Browser storage may be cleared; keep your own backup of the original file.</p>
+      <p class="books-hint">Last attached file size: ${book.mediaSize?(book.mediaSize/1048576).toFixed(1)+" MB":"none recorded"}.
+        File bytes do not sync. On a different phone or computer you must upload your own lawful copy again.
+        Browser storage may be cleared, so keep your original file backed up.</p>
     </section>`;
   }
   async function saveFile(input,bookId){
