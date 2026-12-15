@@ -53,7 +53,11 @@
     dialog.addEventListener("click",async event=>{
       const action=event.target.closest("[data-reader-action]")?.dataset.readerAction;
       if(action==="close"){close();return;}
-      if(action==="prev"||action==="next"){await showChapter(action==="next"?1:-1);return;}
+      if(action==="prev"||action==="next"){
+        if(active?.unitMode)await showUnit(action==="next"?1:-1);
+        else await showChapter(action==="next"?1:-1);
+        return;
+      }
       if(action==="theme"){
         readerSetting("theme",theme()==="dark"?"light":"dark");
         applyReaderAppearance();return;
@@ -337,8 +341,10 @@
     const body=document.getElementById("local-reader-body");
     const max=Math.max(1,body.scrollHeight-body.clientHeight);
     const fraction=Math.min(1,Math.max(0,body.scrollTop/max));
-    const count=Math.max(1,local.end-local.start+1);
-    const percent=Math.min(99,Math.floor(((local.index-local.start)+fraction)/count*100));
+    const count=local.unitMode?Math.max(1,local.unitEnd-local.unitStart+1):
+      Math.max(1,local.end-local.start+1);
+    const current=local.unitMode?(local.unitIndex-local.unitStart):(local.index-local.start);
+    const percent=Math.min(99,Math.floor((current+fraction)/count*100));
     local.scrollFraction=fraction;
     setProgress(percent);
   }
@@ -348,8 +354,54 @@
     if(local.session){
       updateEpubProgress();
       local.onProgress?.({percent:local.percent||0,
-        epubIndex:local.index+1,scrollFraction:local.scrollFraction||0});
+        epubIndex:local.unitMode?null:local.index+1,
+        unitIndex:local.unitMode?local.unitIndex:null,
+        scrollFraction:local.scrollFraction||0});
     }else local.onPosition?.(String(local.index));
+  }
+  async function showUnit(delta){
+    const local=active;
+    if(!local||local.kind!=="epub"||!local.unitMode)return;
+    if(delta!==0)persistEpubProgress();
+    const requested=Math.max(local.unitStart,Math.min(local.unitEnd,local.unitIndex+delta));
+    local.unitIndex=requested;
+    const unit=local.outline.units[requested-1];
+    if(!unit)throw Error("This EPUB unit is no longer available. Import the matching book.");
+    const sequence=++ticket;
+    const body=document.getElementById("local-reader-body");
+    body.innerHTML='<p class="books-reader-note">Opening your planned reading…</p>';
+    const savedFraction=delta===0&&local.progress?.unitIndex===requested?
+      Number(local.progress?.scrollFraction)||0:0;
+    try{
+      const path=local.contents.sections[unit.spineIndex-1];
+      if(!path)throw Error("This EPUB edition does not match the saved plan.");
+      const text=await decodeEntry(local.contents.zip,path);
+      const blocks=chapterBlocks(text);
+      if(unit.fromBlock<1||unit.toBlock>blocks.length||unit.toBlock<unit.fromBlock)
+        throw Error("EPUB content changed. Re-import the original file or regenerate your plan.");
+      const html=blocks.slice(unit.fromBlock-1,unit.toBlock).map(b=>b.html).join("");
+      if(sequence!==ticket||active!==local)return;
+      body.innerHTML='<article class="books-epub-chapter">'+html+'</article>';
+      body.scrollTop=0;
+      local.scrollFraction=0;
+      const restore=()=>{
+        if(active!==local)return;
+        body.scrollTop=Math.max(0,body.scrollHeight-body.clientHeight)*savedFraction;
+        updateEpubProgress();
+      };
+      if(typeof requestAnimationFrame==="function")requestAnimationFrame(restore);
+      else setTimeout(restore,0);
+    }catch(error){
+      if(sequence===ticket)body.innerHTML='<p class="books-warning">'+esc(error.message)+'</p>';
+    }
+    document.getElementById("local-reader-controls").innerHTML=`
+      <button class="btn secondary" type="button" data-reader-action="prev"
+        ${requested===local.unitStart?"disabled":""}>← Previous</button>
+      <span class="books-reader-section-count">Today's reading · portion
+        ${requested-local.unitStart+1} of ${local.unitEnd-local.unitStart+1}</span>
+      <button class="btn secondary" type="button" data-reader-action="next"
+        ${requested===local.unitEnd?"disabled":""}>Next →</button>
+      <button class="btn primary" type="button" data-reader-action="complete">Finished ✓</button>`;
   }
   async function showChapter(delta){
     const local=active;
@@ -417,6 +469,19 @@
       const local=active;
       if(!local)return;
       local.contents=contents;
+      if(local.session?.unitStart&&local.session?.unitEnd){
+        const outline=opts.outline;
+        if(!outline?.units?.length||outline.id!==local.session.outlineId)
+          throw Error("This EPUB does not match the Claude-generated reading plan. Upload the matching edition.");
+        const first=Number(local.session.unitStart),last=Number(local.session.unitEnd);
+        if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||
+          last>outline.units.length)throw Error("The assigned EPUB unit range is invalid.");
+        local.outline=outline;local.unitMode=true;local.unitStart=first;local.unitEnd=last;
+        const bookmark=Number(opts.progress?.unitIndex)||first;
+        local.unitIndex=Math.max(first,Math.min(last,bookmark));
+        await showUnit(0);
+        return;
+      }
       if(local.session){
         const first=Number(local.session.epubStart)||0;
         const last=Number(local.session.epubEnd)||first;
