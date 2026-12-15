@@ -1,0 +1,66 @@
+'use strict';
+const fs=require('node:fs');
+const vm=require('node:vm');
+const assert=require('node:assert/strict');
+async function main(){
+ const ids=['bible-dialog','bible-preferences-panel','bible-text','bible-reader-status',
+ 'bible-reader-book','bible-reader-chapter','bible-reader-translation',
+ 'bible-reader-reference','bible-online-link','bible-import-input'];
+ const nodes=Object.fromEntries(ids.map(id=>[id,{
+  id,open:false,value:'',textContent:'',innerHTML:'',hidden:false,href:'',
+  listeners:{},addEventListener(type,handler){this.listeners[type]=handler},
+  showModal(){this.open=true},close(){this.open=false},scrollIntoView(){},click(){}
+ }]));
+ const state={worship:{options:{translation:'BSB'}}};
+ const events={};
+ const win={
+  location:{href:'https://example.test/steward/index.html'},
+  indexedDB:null,caches:null,confirm:()=>true,
+  addEventListener(type,handler){events[type]=handler},
+  StewardBridge:{
+   snapshot:()=>JSON.parse(JSON.stringify(state)),
+   updateWorship(fn){fn(state.worship);events['steward:worship-updated']?.();return true},
+   notice(){}
+  }
+ };
+ const document={getElementById:id=>nodes[id]||null};
+ const fetch=async request=>{
+  const path=new URL(request).pathname.replace('/steward/','');
+  const name=path.startsWith('./')?path.slice(2):path;
+  if(!name.startsWith('assets/bibles/'))return{ok:false,status:404};
+  if(!fs.existsSync(name))return{ok:false,status:404};
+  return{ok:true,status:200,async json(){return JSON.parse(fs.readFileSync(name,'utf8'))}};
+ };
+ const context=vm.createContext({window:win,document,fetch,URL,console,Date,Promise});
+ vm.runInContext(fs.readFileSync('bible-reader.js','utf8'),context,{filename:'bible-reader.js'});
+ assert.ok(win.StewardBible,'Bible interface initialized');
+ win.StewardBible.open('Mark 1:1-8');
+ const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve))};
+ await flush();
+ assert.equal(nodes['bible-dialog'].open,true,'Reader should open');
+ assert.match(nodes['bible-text'].innerHTML,/beginning of the gospel/i,'BSB Scripture must render');
+ assert.match(nodes['bible-text'].innerHTML,/highlighted/,'Passage selection highlighted');
+ assert.match(nodes['bible-reader-book'].innerHTML,/Genesis/,'Book navigator should show all books');
+ assert.match(nodes['bible-reader-status'].textContent,/offline/i);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='NASB'});
+ await flush();
+ assert.match(nodes['bible-text'].innerHTML,/NOT STORED OFFLINE/i);
+ assert.match(nodes['bible-text'].innerHTML,/Import my copy/i);
+ assert.match(nodes['bible-online-link'].href,/NASB1995/);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='ESV'});
+ await flush();
+ assert.match(nodes['bible-online-link'].href,/esv[.]org/);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='LSB'});
+ await flush();
+ assert.match(nodes['bible-online-link'].href,/lsbible[.]org/);
+ win.StewardBridge.updateWorship(w=>{w.options.translation='BSB'});
+ await flush();
+ assert.match(nodes['bible-text'].innerHTML,/beginning of the gospel/i);
+ const evt=nodes['bible-dialog'].listeners.change;
+ nodes['bible-reader-book'].value='Genesis';
+ evt({type:'change',target:nodes['bible-reader-book']});
+ await flush();
+ assert.match(nodes['bible-text'].innerHTML,/In the beginning/i);
+ console.log('Bible reader integration tests passed: BSB reading, passage, books, and translation switching.');
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});
