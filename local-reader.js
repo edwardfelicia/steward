@@ -261,7 +261,12 @@
     let sections=[...packageDoc.querySelectorAll("spine itemref")].map(x=>items.get(x.getAttribute("idref"))).filter(x=>zip.entries.has(x));
     if(!sections.length)sections=[...items.values()].filter(x=>zip.entries.has(x));
     if(!sections.length)throw Error("No readable EPUB chapters were found.");
-    return {zip,sections:sections.slice(0,1500)};
+    const meta=packageDoc.querySelector("metadata")||
+      packageDoc.getElementsByTagNameNS?.("*","metadata")?.[0];
+    const fields=meta?Array.from(meta.children):[];
+    const byName=name=>String(fields.find(n=>n.localName===name)?.textContent||"").trim();
+    return {zip,sections:sections.slice(0,1500),
+      title:byName("title"),author:byName("creator")};
   }
   function safeChapter(markup){
     const documentHtml=new DOMParser().parseFromString(markup,"text/html");
@@ -297,6 +302,34 @@
       result.push("<"+tag+clazz+">"+inline(node)+"</"+tag+">");
     }
     return result.join("")||"<p>No readable text in this section.</p>";
+  }
+  function chapterBlocks(markup){
+    const safe=safeChapter(markup);
+    if(safe==="<p>No readable text in this section.</p>")return [];
+    const dom=new DOMParser().parseFromString(safe,"text/html");
+    return Array.from(dom.body.children).map(node=>{
+      const plain=(node.textContent||"").trim();
+      return {html:node.outerHTML,
+        words:plain?plain.split(/\s+/).length:0,
+        heading:node.tagName==="H3"?plain.slice(0,90):""};
+    }).filter(b=>b.words>0);
+  }
+  async function inspectEpub(file,onProgress){
+    if(!window.StewardEpubOutline?.build)
+      throw Error("EPUB planner is unavailable. Reopen Steward while online to update it.");
+    const contents=await epubContents(file);
+    const chapters=[];
+    for(let i=0;i<contents.sections.length;i++){
+      const path=contents.sections[i];
+      const raw=await decodeEntry(contents.zip,path);
+      const blocks=chapterBlocks(raw);
+      chapters.push({spineIndex:i+1,path,blocks,
+        heading:blocks.find(b=>b.heading)?.heading||""});
+      if(i%10===0||i===contents.sections.length-1)onProgress?.(i+1,contents.sections.length);
+    }
+    return window.StewardEpubOutline.build(chapters,{
+      title:contents.title||String(file.name||"").replace(/\.epub$/i,""),
+      author:contents.author,fileSize:file.size});
   }
   function updateEpubProgress(){
     const local=active;
@@ -421,5 +454,5 @@
         '<p class="books-warning">'+esc(error.message)+'</p><p>Use a lawful DRM-free EPUB. Steward does not bypass publisher restrictions.</p>';
     }
   }
-  window.StewardLocalReader=Object.freeze({openFile,close});
+  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub});
 })();
