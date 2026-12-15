@@ -508,7 +508,7 @@
     if(a==="open-sunday-library"){sundayBrowse=true;opened=null;render();return;}
     if(a==="read-bible"&&p){
       flushNotes();
-      if(window.StewardBible?.open) window.StewardBible.open(p.search);
+      if(window.StewardBible?.open) window.StewardBible.open(p.search,{passageId:view==="private"?p.id:null});
       else showToast("Bible reader is not ready. Reload Steward to receive the update.");
       return;
     }
@@ -747,6 +747,8 @@
     openPrivate:()=>goWorship("private"),
     openFamily:()=>goWorship("family"),
     refresh:render,completeFamilyPassage,
+    noteFor:id=>progressFor(worship()).notes[id]?.text||"",
+    saveReaderNote:(id,text)=>{if(getPassage(id))saveNotes(id,text);},
     workOnShift:()=>onShift(worship())
   });
   renderWorkSettings(worship());
