@@ -356,6 +356,21 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   .cloud-invite-actions { padding-left: 0; }
   .cloud-invite-actions .btn { flex: 1; }
 }
+/* Six clear destinations including the quick Bible, without overflow on a folded phone. */
+@media(min-width:761px) and (max-width:1050px){
+  .topbar{gap:9px}
+  .brand{min-width:140px}
+  .main-nav{gap:2px;padding:4px}
+  .main-nav .nav-btn{padding:7px 8px;gap:4px;font-size:12px}
+  .nav-symbol{font-size:16px}
+  .topbar-account{gap:5px}
+  .topbar-status{font-size:10px}
+}
+@media(max-width:760px){
+  .main-nav{gap:0;padding:7px 4px calc(7px + env(safe-area-inset-bottom))}
+  .main-nav .nav-btn{padding:5px 3px;min-width:0;gap:4px;font-size:10px;max-width:none}
+  .main-nav .nav-symbol{font-size:19px}
+}
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 
   .priority-row { grid-template-columns: 40px minmax(0,1fr) auto; }
