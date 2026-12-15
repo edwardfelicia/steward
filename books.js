@@ -6,6 +6,7 @@
   if(!root||!bridge?.updateBooks)return;
   let selectedId=null;
   let preview=null;
+  let preparedPrompt=null;
   const schedule=window.StewardBookSchedule;
   const currentDay=()=>bridge.dayKey?.()||new Date().toISOString().slice(0,10);
   const weekdays=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]];
@@ -281,7 +282,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           </div>`;
         }).join("")||"<p>No reading sessions yet.</p>"}</div>
       </details>
-      ${all.length&&book.type!=="physical"?`<details class="books-detail-toggle" id="books-digital-ranges">
+      ${all.length&&book.type!=="physical"&&!(book.type==="epub"&&book.plan.outlineId)?`<details class="books-detail-toggle" id="books-digital-ranges">
         <summary>Match PDF pages or EPUB sections to your plan · set up once</summary>
         <p class="books-hint">Use verified pages from your PDF or section numbers shown when opening your EPUB.
           You can map the whole plan here instead of setting a range every reading day.
@@ -318,10 +319,19 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="books-detail-toggle" id="books-ai-import"><summary>AI reading plan · set up once</summary>
-        <p class="books-hint">Copy a tailored prompt for your AI, then paste its result or upload JSON/TXT/Markdown.
-          No book text or account data is sent automatically. Only assigned sections will open in the reader.</p>
-        <button type="button" class="btn secondary" data-book-action="prompt">Copy AI reading-plan prompt</button>
+      <details class="books-detail-toggle" id="books-ai-import" ${preparedPrompt?.bookId===book.id?"open":""}>
+        <summary>${book.plan.outlineId?"AI reading plan · already configured":"AI reading plan · set up once"}</summary>
+        <p class="books-hint">${book.type==="epub"?
+          "Your uploaded EPUB is analyzed privately on this device. Its numbered reading units and chapter headings form a Claude-ready prompt. Claude chooses the daily portions; you paste the JSON once and Steward automatically maps everything. No paging or section setup.":
+          "Copy a tailored prompt for Claude, then paste its JSON or upload a .json, .txt or .md file."}
+          No book paragraphs or private notes are sent automatically.</p>
+        <button type="button" class="btn secondary" data-book-action="prompt">Prepare and copy prompt for Claude</button>
+        ${preparedPrompt?.bookId===book.id?`<div class="books-prompt-ready">
+          <p class="books-hint"><strong>Step 1:</strong> Copy this prompt into Claude. It describes the EPUB chapter structure and approximate word counts, not the full copyrighted book text.</p>
+          <textarea id="books-generated-prompt" rows="5" readonly aria-label="Prompt for Claude">${esc(preparedPrompt.text)}</textarea>
+          <button class="btn secondary" type="button" data-book-action="copy-prepared">Copy for Claude</button>
+        </div>`:""}
+        <p class="books-hint"><strong>Step 2:</strong> Paste Claude's JSON below once, preview it, then confirm. Your scheduled readings appear on Today automatically.</p>
         <label for="books-import-text">Paste the AI result</label>
         <textarea id="books-import-text" rows="5" placeholder="Paste JSON or numbered sessions here…"></textarea>
         <div class="worship-actions">
@@ -352,6 +362,13 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(!list.some(x=>x.id===selectedId))selectedId=list[0]?.id||null;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
+      <div class="books-quick-epub">
+        <div><strong>Upload EPUB → plan with Claude → read from Today</strong>
+          <p>Just upload the book. Steward extracts its chapter structure and prepares your one-time AI prompt.</p></div>
+        <label class="btn primary books-file-button">Upload EPUB
+          <input id="books-quick-epub-upload" type="file" accept=".epub,application/epub+zip" hidden>
+        </label>
+      </div>
       <div class="books-pills">${list.map(b=>`<button class="books-pill ${b.id===selectedId?"chosen":""}"
         type="button" data-book-action="select" data-id="${esc(b.id)}">${esc(b.title)}<small>${esc(readingStatus(b))}</small></button>`).join("")||"<p>No books added yet.</p>"}</div>
       <details class="books-detail-toggle" ${!list.length?"open":""}><summary>+ Add book</summary>
@@ -385,7 +402,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const button=event.target.closest("[data-book-action]");
     if(!button)return;
     const kind=button.dataset.bookAction;
-    if(kind==="select"){selectedId=button.dataset.id;preview=null;render();return;}
+    if(kind==="select"){selectedId=button.dataset.id;preview=null;preparedPrompt=null;render();return;}
     const book=selected();
     if(!book)return;
     if(kind==="read-session"){
@@ -401,11 +418,24 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       return;
     }
     if(kind==="prompt"){
-      const okay=await copyText(aiPrompt(book));
-      notice(okay?"AI prompt copied. Paste it into your preferred AI.":"Copy failed; select the prompt in a supported browser.");
+      try{
+        await showEpubPrompt(book.id);
+        const text=preparedPrompt?.text||aiPrompt(book);
+        const okay=await copyText(text);
+        notice(okay?"Claude prompt copied. Paste it into Claude, then return with its JSON.":
+          "The prompt is displayed below. Select and copy it into Claude.");
+      }catch(error){notice(error.message);}
+    }else if(kind==="copy-prepared"){
+      if(preparedPrompt?.bookId===book.id) {
+        const okay=await copyText(preparedPrompt.text);
+        notice(okay?"Prompt copied for Claude.":"Select and copy the prompt text above.");
+      }
     }else if(kind==="preview"){
-      try{preview=parseImport(document.getElementById("books-import-text")?.value,book);render();}
-      catch(e){notice(e.message);}
+      try{
+        const outline=book.type==="epub"?await window.StewardBookFiles?.getOutline?.(book.id):null;
+        preview=parseImport(document.getElementById("books-import-text")?.value,book,outline);
+        render();
+      }catch(e){notice("AI plan needs correction: "+e.message);}
     }else if(kind==="apply"&&preview?.bookId===book.id){
       if(!window.confirm("Apply "+preview.sessions.length+" reading sessions to "+book.title+"? Existing plan sessions will be replaced. Historic completed sessions remain in your reading history."))return;
       const proposed=preview;
@@ -572,7 +602,11 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const book=selected();if(!book)return;
     if(file.size>200000){notice("Plan file must be under 200 KB.");return;}
     if(!/\.(json|txt|md)$/i.test(file.name)){notice("Only .json, .txt or .md plans are supported.");return;}
-    try{preview=parseImport(await file.text(),book);render();notice("AI reading-plan preview ready.");}
+    try{
+      const outline=book.type==="epub"?await window.StewardBookFiles?.getOutline?.(book.id):null;
+      preview=parseImport(await file.text(),book,outline);
+      render();notice("AI reading-plan preview ready. Confirm to install the schedule.");
+    }
     catch(e){notice("Could not import plan: "+e.message);}
   }
   function saveSessionProgress(bookId,sessionId,progress) {
