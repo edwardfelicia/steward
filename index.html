@@ -1500,7 +1500,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if(!cleanTitle||state.later.length>=500)return false;
       if(state.later.some(x=>!x.done&&x.title===cleanTitle))return true;
       state.later.push({id:id(),title:cleanTitle,category:categoryOf(category),
-        createdAt:new Date().toISOString()});
+        addedAt:new Date().toISOString()});
       const ok=save();
       if(ok)renderLater();
       return ok;
