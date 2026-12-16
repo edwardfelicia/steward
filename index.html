@@ -649,6 +649,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
     </div>
   </dialog>
+  <dialog id="setup-dialog" class="modal setup-modal" aria-label="Review my Steward setup"></dialog>
   <dialog id="public-family-share-dialog" class="public-family-share-dialog" aria-label="Preview public worship share"></dialog>
   <input type="file" id="bible-import-input" accept=".json,.epub,.pdf,application/json,application/epub+zip,application/pdf" hidden aria-label="Import an authorized Bible JSON, EPUB or PDF file" />
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -1420,6 +1421,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const value = button.dataset.value;
     const itemId = button.dataset.id;
     const d = day();
+    if (action === 'setup-back') {onboardStep=Math.max(1,onboardStep-1);redrawSetup();return;}
+    if (action === 'setup-finish') {finishSetup();return;}
+    if (action === 'setup-cancel') {editingSetup=false;onboardStep=1;el('setup-dialog')?.close();return;}
+    if (action === 'review-setup') {beginSetupReview();return;}
     if (action === 'choose-energy' && ENERGY[value]) { selectedEnergy = value; renderToday(); return; }
     if (action === 'start-plan') { startPlan(); return; }
     if (action === 'toggle-routine' && d) {
@@ -1518,15 +1523,22 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   function handleSubmit(event) {
     const form = event.target;
-    if (form.id === 'onboard-form') {
+    if (form.id === 'onboard-step1') {
       event.preventDefault();
-      const data = new FormData(form);
-      state.settings.name = safeText(data.get('name'),50).trim();
-      state.settings.growth = safeText(data.get('growth'),100).trim();
-      state.settings.workHours = Number(data.get('hours')) || 6;
-      state.profileReady = true;
-      save(); renderAll(); toast('Welcome. Begin with the capacity you actually have.');
-      return;
+      const fd = new FormData(form);
+      for(const key of ['personal','books','family','planning','presence'])onboardDraft[key]=fd.has(key);
+      onboardStep=2;redrawSetup();return;
+    }
+    if (form.id === 'onboard-step2') {
+      event.preventDefault();
+      const fd = new FormData(form);
+      onboardDraft.name=safeText(fd.get('name'),50).trim();
+      const trans=String(fd.get('translation')||'BSB');
+      onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB'].includes(trans)?trans:'BSB';
+      const total=Number(fd.get('householdSize'));
+      onboardDraft.householdSize=Number.isInteger(total)?Math.max(1,Math.min(15,total)):1;
+      onboardDraft.includeSpouse=onboardDraft.householdSize>1&&fd.has('includeSpouse');
+      onboardStep=3;redrawSetup();return;
     }
     if (form.id === 'later-form') {
       event.preventDefault();
