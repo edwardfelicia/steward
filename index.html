@@ -1593,9 +1593,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       onboardDraft.name=safeText(fd.get('name'),50).trim();
       const trans=String(fd.get('translation')||'BSB');
       onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB'].includes(trans)?trans:'BSB';
-      const total=Number(fd.get('householdSize'));
-      onboardDraft.householdSize=Number.isInteger(total)?Math.max(1,Math.min(15,total)):1;
-      onboardDraft.includeSpouse=onboardDraft.householdSize>1&&fd.has('includeSpouse');
+      const sizeValue=fd.get('householdSize');
+      if(sizeValue!==null){
+        const total=Number(sizeValue);
+        onboardDraft.householdSize=Number.isInteger(total)?Math.max(1,Math.min(15,total)):1;
+        onboardDraft.includeSpouse=onboardDraft.householdSize>1&&fd.has('includeSpouse');
+      }
       onboardStep=3;redrawSetup();return;
     }
     if (form.id === 'later-form') {
