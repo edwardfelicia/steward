@@ -118,4 +118,28 @@ assert.match(simple,/steward-setup/);
 assert.match(simple,/presence-compact/);
 const sw=fs.readFileSync("sw.js","utf8");
 assert.match(sw,/steward-simple.css/);
+
+const shortcutSource=slice("  function renderTodayWorshipShortcuts() {","  function renderTodayBookQueue() {");
+const shortcutContext=vm.createContext({
+  state:{profileReady:true,worship:{options:{privateEnabled:true,familyEnabled:false}}},
+  isSunday:()=>false
+});
+vm.runInContext(shortcutSource+"\nthis.renderShortcut=renderTodayWorshipShortcuts;",shortcutContext);
+assert.match(shortcutContext.renderShortcut(),/data-today-worship="private"/);
+assert.doesNotMatch(shortcutContext.renderShortcut(),/data-today-worship="family"/);
+shortcutContext.state.worship.options.familyEnabled=true;
+assert.match(shortcutContext.renderShortcut(),/data-today-worship="family"/);
+shortcutContext.state.worship.options.privateEnabled=false;
+assert.doesNotMatch(shortcutContext.renderShortcut(),/data-today-worship="private"/);
+shortcutContext.isSunday=()=>true;
+assert.equal(shortcutContext.renderShortcut(),"","Sunday shows only corporate worship");
+shortcutContext.isSunday=()=>false;
+shortcutContext.state.worship.options.familyEnabled=false;
+assert.equal(shortcutContext.renderShortcut(),"","Disabled worship modules produce no card");
+const todaySource=slice("  function renderToday() {","  function renderLater() {");
+assert.equal((todaySource.match(/renderTodayWorshipShortcuts\(\)/g)||[]).length,2,
+  "Shortcuts appear whether optional responsibilities have started or not");
+assert.match(app,/window\.StewardWorship\?\.openPrivate\?\.\(\)/);
+assert.match(app,/window\.StewardWorship\?\.openFamily\?\.\(\)/);
+
 console.log("PASS: new user opt-in, older-account preservation, optional multiple interests, ungated Today and no automatic Later promotion.");
