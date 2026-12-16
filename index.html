@@ -519,25 +519,21 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <div class="settings-grid">
           <section class="panel">
             <div class="section-top"><div><h2>Personalize</h2><p>Small adjustments make daily planning more useful.</p></div></div>
+            <button type="button" class="btn secondary setup-review-button" data-action="review-setup">Review my setup →</button>
             <form id="settings-form" class="settings-form">
-              <label for="setting-name">Name <span class="quiet">(optional)</span></label>
-              <input id="setting-name" name="name" maxlength="50" placeholder="What should we call you?" />
-              <label for="setting-growth">Certification or career-development skill <span class="quiet">(optional)</span></label>
-              <input id="setting-growth" name="growth" maxlength="100" placeholder="e.g. Fire protection design" />
-              <p class="field-hint">When you have capacity, Steward can suggest a small step toward this.</p>
-              <label for="setting-hours">Work-hours boundary</label>
-              <select id="setting-hours" name="hours">
-                <option value="3">3 hours</option><option value="4">4 hours</option><option value="5">5 hours</option><option value="6">6 hours</option><option value="7">7 hours</option><option value="8">8 hours</option><option value="9">9 hours</option><option value="10">10 hours</option><option value="12">12 hours</option>
-              </select>
-              <p class="field-hint">This is a planning reminder, not yet a time tracker or automatic work cutoff.</p>
+              <label for="setting-name">Name (optional)</label>
+              <input id="setting-name" name="name" maxlength="50" placeholder="Your name" />
               <label for="setting-theme">Appearance</label>
               <select id="setting-theme" name="theme"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
-              <div class="settings-divider"></div>
-              <fieldset class="rhythm-options"><legend>Daily rhythms</legend>
-                <label class="switch-row"><span><strong>Private Scripture & prayer</strong><small>A gentle prompt, never a spiritual score</small></span><input type="checkbox" name="personalRhythm" /></label>
-                <label class="switch-row"><span><strong>Family worship</strong><small>Scripture, prayer, and singing together</small></span><input type="checkbox" name="familyRhythm" /></label>
-                <label class="switch-row"><span><strong>Family presence</strong><small>A reminder to give undivided attention</small></span><input type="checkbox" name="presenceRhythm" /></label>
-              </fieldset>
+              <details class="settings-extra" id="learning-interests-details">
+                <summary>Learning interests · optional</summary>
+                <label for="setting-interests">What would you like to learn?</label>
+                <textarea id="setting-interests" name="interests" rows="3" maxlength="600" placeholder="Project management, fire protection design…"></textarea>
+                <p class="field-hint">Separate interests with commas or new lines. They are saved for reference, never added automatically to Today.</p>
+              </details>
+              <div class="settings-schedule-summary" id="settings-work-duration">
+                Work hours are managed separately under Work schedule.
+              </div>
               <button class="btn primary" type="submit">Save preferences</button>
             </form>
           </section>
@@ -1377,12 +1373,19 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   function renderSettings() {
     const form = el('settings-form');
     form.elements.name.value = state.settings.name;
-    form.elements.growth.value = state.settings.growth;
-    form.elements.hours.value = String(state.settings.workHours);
     form.elements.theme.value = state.settings.theme;
-    form.elements.personalRhythm.checked = state.settings.personalRhythm;
-    form.elements.familyRhythm.checked = state.settings.familyRhythm;
-    form.elements.presenceRhythm.checked = state.settings.presenceRhythm;
+    form.elements.interests.value = state.settings.learningInterests.join(', ');
+    const o=state.worship.options, summary=el('settings-work-duration');
+    if(summary){
+      const start=window.StewardShift.parseClock?.(o.workStart);
+      const end=window.StewardShift.parseClock?.(o.workEnd);
+      const a=typeof start==='number'?start:null,b=typeof end==='number'?end:null;
+      const duration=a!==null&&b!==null&&a!==b?(b-a+1440)%1440:null;
+      summary.textContent=duration===null?'Work schedule: not set. Optional under Work schedule below.':
+        'Work schedule: '+window.StewardShift.formatTime(o.workStart)+'–'+window.StewardShift.formatTime(o.workEnd)+
+        ' · '+(Math.floor(duration/60)?Math.floor(duration/60)+'h ':'')+(duration%60?duration%60+'m':'')+
+        ' per scheduled shift. Automatically calculated.';
+    }
   }
   function renderAll() { setTheme(); renderToday(); renderLater(); renderSettings(); switchTab(activeTab, { resetScroll: false }); }
 
@@ -1552,10 +1555,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (form.id === 'settings-form') {
       event.preventDefault();
       const data = new FormData(form);
-      state.settings = cleanSettings({
-        name:data.get('name'), growth:data.get('growth'), workHours:Number(data.get('hours')),
-        theme:data.get('theme'), personalRhythm:form.elements.personalRhythm.checked,
-        familyRhythm:form.elements.familyRhythm.checked, presenceRhythm:form.elements.presenceRhythm.checked
+      const interests=String(data.get('interests')||'').split(/[,\n]+/)
+        .map(x=>safeText(x.trim(),70)).filter(Boolean);
+      state.settings = cleanSettings({...state.settings,
+        name:data.get('name'), learningInterests:interests, theme:data.get('theme')
       });
       save(); setTheme(); renderToday(); renderSettings(); toast('Preferences saved.');
       return;
