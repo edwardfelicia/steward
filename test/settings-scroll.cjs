@@ -16,9 +16,9 @@ function extract(start, end) {
 const switchTab = extract("  function switchTab(", "  function energyButtons()");
 const renderAll = extract("  function renderAll()", "  function openTask(");
 const actions = [];
-const screens = ["today", "worship", "books", "later", "settings"].map(tab => ({id: "screen-" + tab, hidden: true}));
+const screens = ["today", "worship", "books", "more", "later", "settings"].map(tab => ({id: "screen-" + tab, hidden: true}));
 const nav = screens.map(s => ({
-  dataset: {tab: s.id.slice(7)}, classList: {toggle() {}},
+  dataset: {tab: s.id.slice(7)}, classList: {toggle() {},contains(){return true;}},
   setAttribute() {},removeAttribute() {}
 }));
 const document = {
@@ -29,7 +29,7 @@ const document = {
   }
 };
 const window = {scrollTo(args) { actions.push({scroll: args.top}); }, StewardBooks: {render() {}}};
-const context = vm.createContext({document,window,setTheme() {},renderToday() {},renderLater() {},renderSettings() {}});
+const context = vm.createContext({document,window,setTheme() {},renderNavigation() {},renderToday() {},renderLater() {},renderSettings() {}});
 vm.runInContext(`let activeTab="settings";${switchTab}\n${renderAll}
   window.testNav=tab=>switchTab(tab);
   window.testRender=()=>renderAll();`,context);
