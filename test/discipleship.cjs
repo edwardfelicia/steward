@@ -86,9 +86,9 @@ for(const name of ["discipleship-prayer.js","discipleship-hymns.js","discipleshi
  assert.match(api.catechism(),/114/);
  assert.match(api.confession(),/Of the Last Judgment/);
  assert.match(api.confession(),/CHAPTER 32 OF 32/);
- assert.match(api.presenceToday(),/FAMILY PRESENCE/);
+ assert.match(api.presenceToday(),/UNHURRIED TIME/);
  assert.ok(!api.presenceToday().includes("score"),"No spiritual productivity score");
- assert.ok(panel.innerHTML.includes("Worship sections"));
+ assert.ok(panel.innerHTML.includes("Optional study sections"));
  const cat=JSON.parse(fs.readFileSync("assets/baptist-catechism-1695.json","utf8"));
  const conf=JSON.parse(fs.readFileSync("assets/lbcf-1689.json","utf8"));
  assert.equal(cat.items.length,114);assert.equal(conf.items.length,32);
@@ -96,6 +96,6 @@ for(const name of ["discipleship-prayer.js","discipleship-hymns.js","discipleshi
    "discipleship-catechism.js","discipleship-confession.js","discipleship-presence.js"])
    assert.ok(html.includes(file)||fs.readFileSync("sw.js","utf8").includes(file));
  const sw=fs.readFileSync("sw.js","utf8");
- assert.ok(sw.includes("steward-shell-v17"));
+ assert.ok(sw.includes("steward-shell-v18"));
  console.log("PASS: private/family prayer isolation, independent logs, historical trackers, hymns, presence, and offline assets.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
