@@ -9,7 +9,11 @@ const clean=vm.runInNewContext("(function(safeText){"+html.slice(start,end)+
 let day="2026-12-15",calls=[];
 let state={discipleship:clean({}),worship:{familyPrep:{},options:{},read:{},prepared:{},taught:{}}};
 const listeners={},events={},actions={};
-const root={innerHTML:"",addEventListener(t,fn){(listeners[t]||=[]).push(fn)},querySelectorAll(){return[]}};
+const focused=[];
+const root={innerHTML:"",addEventListener(t,fn){(listeners[t]||=[]).push(fn)},querySelectorAll(){return[]},
+ querySelector(sel){return sel.startsWith(".family-flow")?{
+   setAttribute(){},focus(){focused.push(sel)}
+ }:null}};
 const shareView={innerHTML:"",hidden:true};
 const classes=new Set();
 const dialog={innerHTML:"",open:false,addEventListener(){},showModal(){this.open=true},
@@ -91,8 +95,20 @@ async function run(){
  assert.equal(state.discipleship.catechism.current,3);
  assert.match(family.render({passage:p,passages:[p]}),/Begin family worship/);
  click("start");
- assert.match(family.render({passage:p,passages:[p]}),/hymn-words/,
+ const openingStage=family.render({passage:p,passages:[p]});
+ assert.match(openingStage,/hymn-words/,
    "Hymn words should be visible in presentation mode");
+ assert.match(openingStage,/<ol class="family-flow-steps" aria-label="Family worship steps">/);
+ assert.match(openingStage,/aria-current="step">Hymn/);
+ assert.match(openingStage,/aria-label="Step 1 of 5: Hymn"/);
+ click("next");
+ const scriptureStage=family.render({passage:p,passages:[p]});
+ assert.match(scriptureStage,/aria-current="step">Scripture/);
+ assert.match(scriptureStage,/aria-label="Step 2 of 5: Scripture"/);
+ click("previous");
+ assert.match(family.render({passage:p,passages:[p]}),/aria-current="step">Hymn/);
+ assert.ok(focused.includes(".family-flow-stage"),
+   "Keyboard focus returns to the new stage after navigation");
  click("back");
  click("share");
  assert.equal(shared.length,1);

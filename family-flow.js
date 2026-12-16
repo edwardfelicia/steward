@@ -8,7 +8,7 @@ const text=(v,n)=>String(v??"").trim().slice(0,n);
 const notify=s=>bridge.notice?.(s);
 const disciple=()=>window.StewardDiscipleship||{};
 let mode="overview",step=0,chosenId="",current=null,available=[];
-const steps=["Hymn","Word","Questions","Catechism","Prayer"];
+const steps=["Hymn","Scripture","Discuss","Catechism","Prayer"];
 function passage(){return available.find(p=>p.id===chosenId)||current;}
 function snapshot(){return bridge.snapshot();}
 function prepared(p){return snapshot().worship.familyPrep?.[p.id]||{};}
@@ -41,8 +41,8 @@ function overview(p){
    '<div class="worship-actions family-primary-actions">'+
      '<button type="button" class="btn primary" data-family-flow="start">Begin family worship →</button>'+
      '<button type="button" class="btn secondary" data-family-flow="prepare">Prepare session</button>'+
-     '<button type="button" class="btn secondary" data-family-flow="share">Share public view ↗</button>'+
-   '</div><p class="ds-hint">Hymn → Word → Questions → Catechism → Prayer</p>'+
+     '<button type="button" class="btn text" data-family-flow="share">Share public view ↗</button>'+
+   '</div><p class="ds-hint">Hymn → Scripture → Discuss → Catechism → Prayer</p>'+
    '</section>'+
    '<details class="worship-detail family-flow-practice"><summary>Practice more hymns or catechism questions</summary>'+
      (disciple().hymn?.()||"")+(disciple().catechism?.()||"")+
@@ -117,9 +117,9 @@ function presentation(p){
  const isLast=step===steps.length-1;
  return '<section class="worship-card main family-flow-present">'+
    '<span class="worship-eyebrow">FAMILY WORSHIP · '+(step+1)+' OF '+steps.length+'</span>'+
-   '<div class="family-flow-steps">'+steps.map((name,i)=>
-     '<span class="'+(i===step?'current':'')+'">'+esc(name)+'</span>').join("")+'</div>'+
-   '<div class="family-flow-stage">'+stageContent(p)+'</div>'+
+   '<ol class="family-flow-steps" aria-label="Family worship steps">'+steps.map((name,i)=>
+     '<li'+(i===step?' class="current" aria-current="step"':'')+'>'+esc(name)+'</li>').join("")+'</ol>'+
+   '<div class="family-flow-stage" tabindex="-1" role="group" aria-label="Step '+(step+1)+' of '+steps.length+': '+esc(steps[step])+'">'+stageContent(p)+'</div>'+
    '<div class="worship-actions family-primary-actions">'+
      (step>0?'<button class="btn secondary" type="button" data-family-flow="previous">← Back</button>':
        '<button class="btn text" type="button" data-family-flow="back">Exit session</button>')+
@@ -210,6 +210,13 @@ root.addEventListener("click",event=>{
    document.querySelector('[data-tab="today"]')?.click();return;
  }else return;
  window.StewardWorship?.refresh?.();
+ // The previous button disappears on rerender; focus the newly visible stage or heading.
+ const destination=root.querySelector?.(mode==="present"?".family-flow-stage":
+   mode==="prepare"?".family-flow-prep h2":".family-flow-home h2");
+ if(destination){
+   destination.setAttribute?.("tabindex","-1");
+   destination.focus?.({preventScroll:true});
+ }
 });
 root.addEventListener("submit",event=>{
  if(event.target.id!=="family-flow-prep")return;
