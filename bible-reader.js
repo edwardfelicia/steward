@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v18";
+  const SHELL_CACHE = "steward-shell-v19";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let manifestPromise;
@@ -356,7 +356,7 @@
         "This public-domain translation is not installed. BSB is available as a fallback.":
         file?.navigation?.format==="crossway-esv-verses-v1"?"Your ESV EPUB is locally indexed by chapter and verse. Open any Scripture plan passage to navigate directly there.":
         file?"Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's general book reader. This edition is not yet verse-mapped.":
-        "This copyrighted translation is not bundled. Use the licensed online reader or import your own lawfully usable, DRM-free EPUB/PDF or structured JSON."}</p>
+        "This translation is not included for offline reading. You can read it online, import a lawfully obtained copy, or switch to the offline BSB."}</p>
       ${record?'<p>Partial structured JSON import: this chapter is not included.</p>':''}
       <div class="worship-actions">
         <a class="worship-link" href="${escapeHtml(externalLink(code,current.selection))}" target="_blank" rel="noopener noreferrer">Read online ↗</a>
