@@ -704,6 +704,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   let toastTimeout;
   let draftTaskId = null;
   let saveNoteTimeout;
+  let onboardStep = 1;
+  let editingSetup = false;
+  let onboardDraft = { personal:true, books:false, family:false, planning:false, presence:false,
+    translation:'BSB', name:'', householdSize:1, includeSpouse:false };
 
   function cleanSettings(input = {}) {
     const rawInterests = Array.isArray(input.learningInterests) ? input.learningInterests :
@@ -1091,20 +1095,88 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </button>`).join('')}</div>`;
   }
   function renderOnboard() {
-    return `<div class="onboard-layout">
-      <section class="panel onboard-intro"><div class="section-overline">WELCOME TO STEWARD · STEP 1 OF 3</div><h2>Make your first daily checklist.</h2>
-        <p>Answer three quick questions. Then Steward will create a short daily checklist that you can tap to mark as done. No complicated setup or performance scores.</p>
-        <div class="simple-steps"><div class="simple-step"><span class="step-number">1</span><span>Tell us a little about your routine.</span></div><div class="simple-step"><span class="step-number">2</span><span>Choose a realistic pace for today.</span></div><div class="simple-step"><span class="step-number">3</span><span>Tap each checklist item as you complete it. Leave room for rest.</span></div></div>
-      </section>
-      <section class="panel"><div class="section-top"><div><h2>A little about you</h2><p>Three questions. You can change these later.</p></div></div>
-        <form id="onboard-form" class="onboard-form">
-          <label for="onboard-name">What should we call you? <span class="quiet">(optional)</span></label><input id="onboard-name" name="name" maxlength="50" placeholder="Your name" />
-          <label for="onboard-growth">What skill or certification are you pursuing? <span class="quiet">(optional)</span></label><input id="onboard-growth" name="growth" maxlength="100" placeholder="e.g. Fire protection design" />
-          <label for="onboard-hours">What work limit would help you protect your time?</label><select id="onboard-hours" name="hours"><option value="4">4 hours</option><option value="5">5 hours</option><option value="6" selected>6 hours</option><option value="7">7 hours</option><option value="8">8 hours</option><option value="9">9 hours</option><option value="10">10 hours</option></select>
-          <button type="submit" class="btn primary">Next: choose today's energy <span aria-hidden="true">→</span></button>
-        </form>
-      </section>
-    </div>`;
+    const d=onboardDraft;
+    const checked=k=>d[k]?'checked':'';
+    const heading='<div class="setup-top"><span class="section-overline">WELCOME · '+onboardStep+' OF 3</span>'+
+      '<h2>'+(['Choose what matters to you','Choose your preferences','You are ready'][onboardStep-1])+'</h2>'+
+      '<p>Start simply. You can change everything later in Settings.</p></div>';
+    let content='';
+    if(onboardStep===1){
+      const options=[
+        ['personal','Read Scripture and pray','Private Bible reading and prayer'],
+        ['books','Read books','Continue planned books and notes'],
+        ['family','Prepare and lead family worship','Hymns, Scripture, catechism and prayer'],
+        ['presence','Make unhurried time for family','Gentle ideas, chosen for your household'],
+        ['planning','Plan personal responsibilities','Optional work and household priorities']
+      ];
+      content='<form id="onboard-step1" class="setup-form"><div class="setup-choices">'+
+        options.map(([id,title,caption])=>'<label class="setup-choice"><input type="checkbox" name="'+id+'" '+
+          checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>').join('')+
+        '</div><p class="setup-footnote">Anyone can follow a shared family worship link without creating an account.</p>'+
+        '<button type="submit" class="btn primary">Continue →</button></form>';
+    }else if(onboardStep===2){
+      content='<form id="onboard-step2" class="setup-form">'+
+        '<label>Your name (optional)<input name="name" maxlength="50" value="'+escapeHtml(d.name)+'" placeholder="Your name"></label>'+
+        '<label>Preferred Bible translation<select name="translation">'+
+          [['BSB','Berean Standard Bible · offline'],['WEB','World English Bible Updated · offline pack'],
+           ['ESV','ESV · import your own EPUB'],['NKJV','NKJV · online / import'],
+           ['LSB','LSB · online / import'],['NASB','NASB 1995 · online / import']].map(([id,label])=>
+            '<option value="'+id+'" '+(d.translation===id?'selected':'')+'>'+label+'</option>').join('')+
+        '</select></label>'+
+        ((d.presence||d.family)?'<div class="setup-family-group"><h3>Your household (optional)</h3>'+
+          '<label>How many people are in your household, including you?'+
+            '<input type="number" name="householdSize" min="1" max="15" value="'+d.householdSize+'"></label>'+
+          '<label class="setup-check-inline"><input type="checkbox" name="includeSpouse" '+(d.includeSpouse?'checked':'')+
+            '> Include spouse in activity suggestions</label>'+
+          '<p class="setup-footnote">Other household members can receive child or family suggestions. You can turn this off anytime.</p></div>':'')+
+        '<div class="setup-actions"><button type="button" class="btn secondary" data-action="setup-back">← Back</button>'+
+        '<button type="submit" class="btn primary">Review my setup →</button></div></form>';
+    }else{
+      const selected=[d.personal?'Bible & prayer':null,d.books?'Books':null,d.family?'Family leader':null,
+        d.presence?'Family presence':null,d.planning?'Optional responsibilities':null].filter(Boolean);
+      content='<div class="setup-finish"><p><strong>Your Steward:</strong> '+
+        escapeHtml(selected.join(', ')||'Quick Bible reading only')+'</p>'+
+        '<p>You can read without completing a work checklist. Energy is asked only if you choose to plan extra priorities.</p>'+
+        '<div class="setup-actions"><button type="button" class="btn secondary" data-action="setup-back">← Back</button>'+
+        '<button type="button" class="btn primary" data-action="setup-finish">Open Steward →</button></div></div>';
+    }
+    return '<section class="panel setup-panel" aria-label="Steward first-time setup">'+heading+content+
+      (editingSetup?'<div class="setup-cancel"><button type="button" class="btn text" data-action="setup-cancel">Cancel changes</button></div>':'')+
+      '</section>';
+  }
+  function redrawSetup() {
+    if(editingSetup){const dialog=el('setup-dialog');if(dialog)dialog.innerHTML=renderOnboard();}
+    else renderToday();
+  }
+  function finishSetup() {
+    const d=onboardDraft;
+    state.settings=cleanSettings({...state.settings,
+      name:d.name,personalRhythm:d.personal,familyRhythm:d.family,presenceRhythm:d.presence,
+      booksEnabled:d.books,responsibilitiesEnabled:d.planning,
+      familyRole:d.family?'leader':'none',householdSize:d.householdSize,includeSpouse:d.includeSpouse});
+    state.worship=cleanWorship({...state.worship,options:{...state.worship.options,
+      privateEnabled:d.personal,familyEnabled:d.family,translation:d.translation,
+      workProtection:d.planning}});
+    state.discipleship=cleanDiscipleship({...state.discipleship,modules:{
+      ...state.discipleship.modules,prayer:d.personal,hymn:d.family,catechism:d.family,
+      confession:editingSetup?state.discipleship.modules.confession:false,presence:d.presence}});
+    state.profileReady=true;
+    const wasEditing=editingSetup;
+    editingSetup=false;onboardStep=1;
+    el('setup-dialog')?.close();
+    save();renderAll();
+    window.dispatchEvent(new CustomEvent('steward:data-updated'));
+    toast(wasEditing?'Your setup was updated. Your earlier progress is preserved.':'Welcome to Steward. Start with one simple step.');
+  }
+  function beginSetupReview() {
+    const d=state.settings;
+    editingSetup=true;onboardStep=1;
+    onboardDraft={personal:d.personalRhythm,books:d.booksEnabled,family:d.familyRole==='leader',
+      planning:d.responsibilitiesEnabled,presence:d.presenceRhythm,
+      translation:state.worship.options.translation||'BSB',
+      name:d.name,householdSize:d.householdSize,includeSpouse:d.includeSpouse};
+    const dialog=el('setup-dialog');
+    if(dialog){dialog.innerHTML=renderOnboard();dialog.showModal();}
   }
   function renderCheckin() {
     const sunday = isSunday();
