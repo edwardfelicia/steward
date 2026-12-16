@@ -146,3 +146,52 @@
 .steward-ready #screen-worship .worship-head p{font-size:12px}
 .steward-ready #screen-worship .worship-card{padding:18px 20px}
 @media(max-width:600px){.steward-ready #screen-worship .worship-card{padding:15px}}
+
+
+/* Phase T: keyboard clarity and comfortable mobile controls.
+   Presentation only: no changes to account state, progress or synchronization. */
+.setup-choice:focus-within,
+.today-quick-task:focus-within,
+.presence-compact:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.setup-choice input:focus-visible,
+.setup-actions .btn:focus-visible,
+.today-task-select:focus-visible,
+.today-quick-task .check-circle:focus-visible,
+.today-focused-actions .btn:focus-visible,
+.more-option:focus-visible,
+.today-completed summary:focus-visible,
+.today-reflection summary:focus-visible,
+.today-books-more summary:focus-visible,
+.settings-advanced>summary:focus-visible,
+.settings-extra summary:focus-visible,
+.presence-custom-details summary:focus-visible,
+.presence-compact button:focus-visible{
+ outline:3px solid var(--accent);outline-offset:3px
+}
+.setup-actions .btn,
+.more-option,
+.today-task-select,
+.today-quick-task .check-circle,
+.today-focused-actions .btn,
+.today-completed summary,
+.today-reflection summary,
+.today-books-more summary,
+.settings-advanced>summary,
+.settings-extra summary,
+.presence-custom-details summary{
+ min-height:44px
+}
+.today-quick-task{min-height:54px}
+.today-task-select span,
+.more-option strong,
+.setup-choice strong{overflow-wrap:anywhere}
+@media(max-width:600px){
+ .today-focused-actions .btn{min-height:44px}
+ .presence-compact .ds-actions .btn{min-height:44px;font-size:12px}
+ .presence-compact .ds-actions{gap:8px}
+ .setup-actions .btn{min-height:44px}
+ .today-priority-bottom{align-items:stretch}
+}
+@media(prefers-reduced-motion:reduce){
+ .setup-choice,.more-option,.today-quick-task{scroll-behavior:auto;transition:none}
+}
