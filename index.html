@@ -547,9 +547,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           </section>
           <div class="settings-side">
             <section class="panel" id="bible-preferences-panel" aria-label="Bible translation and offline texts"></section>
+            <details class="settings-advanced" id="settings-advanced">
+              <summary>More preferences <span>Plans, study sections & work schedule</span></summary>
+              <div class="settings-advanced-inner">
             <section class="panel" id="worship-preferences-panel" aria-label="Personal and family worship preferences"></section>
             <section class="panel" id="discipleship-settings-panel" aria-label="Optional discipleship modules"></section>
             <section class="panel" id="work-protection-panel" aria-label="Protect work hours and responsibilities"></section>
+              </div>
+            </details>
             <section class="panel" id="cloud-panel" aria-label="Cloud synchronization">
               <div class="section-top"><div><h2>Sync across devices</h2><p>One Google sign-in, the same plan everywhere.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">☁</span><div><strong id="cloud-heading">Local mode</strong><p id="cloud-status" role="status">Checking cloud availability…</p></div></div>
@@ -1405,14 +1410,18 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const end=window.StewardShift.parseClock?.(o.workEnd);
       const a=typeof start==='number'?start:null,b=typeof end==='number'?end:null;
       const duration=a!==null&&b!==null&&a!==b?(b-a+1440)%1440:null;
-      summary.textContent=duration===null?'Work schedule: not set. Optional under Work schedule below.':
-        'Work schedule: '+window.StewardShift.formatTime(o.workStart)+'–'+window.StewardShift.formatTime(o.workEnd)+
-        ' · '+(Math.floor(duration/60)?Math.floor(duration/60)+'h ':'')+(duration%60?duration%60+'m':'')+
-        ' per scheduled shift. Automatically calculated.';
+      summary.innerHTML=(duration===null?'Work schedule not set.':
+        'Work schedule: '+escapeHtml(window.StewardShift.formatTime(o.workStart))+'–'+
+        escapeHtml(window.StewardShift.formatTime(o.workEnd))+
+        ' · '+(Math.floor(duration/60)?Math.floor(duration/60)+'h ':'')+
+        (duration%60?duration%60+'m':'')+' per shift.')+
+        ' <button type="button" class="text-action" data-action="go-work-hours">Edit schedule →</button>';
     }
   }
   function renderNavigation() {
     const setupDone=state.profileReady;
+    document.body.classList.toggle('steward-ready',setupDone);
+    document.body.classList.toggle('steward-setup',!setupDone);
     const worship=document.querySelector('.main-nav [data-tab="worship"]');
     const books=document.querySelector('.main-nav [data-tab="books"]');
     const more=document.querySelector('.main-nav [data-tab="more"]');
@@ -1454,6 +1463,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (action === 'setup-finish') {finishSetup();return;}
     if (action === 'setup-cancel') {editingSetup=false;onboardStep=1;el('setup-dialog')?.close();return;}
     if (action === 'review-setup') {beginSetupReview();return;}
+    if (action === 'go-work-hours') {
+      const disclosure=el('settings-advanced');if(disclosure)disclosure.open=true;
+      el('work-protection-panel')?.scrollIntoView({behavior:'smooth',block:'start'});
+      return;
+    }
     if (action === 'choose-energy' && ENERGY[value]) { selectedEnergy = value; renderToday(); return; }
     if (action === 'start-plan') { startPlan(); return; }
     if (action === 'toggle-routine' && d) {
@@ -1731,6 +1745,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         window.dispatchEvent(new CustomEvent('steward:day-changed'));
       }
       const ok = save();
+      renderSettings();
       window.dispatchEvent(new CustomEvent('steward:worship-updated'));
       return ok;
     },
