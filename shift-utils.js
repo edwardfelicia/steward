@@ -56,5 +56,5 @@
       endsAt: end
     };
   }
-  window.StewardShift = Object.freeze({ context, dateKey, formatTime });
+  window.StewardShift = Object.freeze({ context, dateKey, formatTime, parseClock });
 })();
