@@ -1,0 +1,134 @@
+/* Steward first-run and calm daily experience.
+   Existing records, Scripture progress, and optional features remain available. */
+.steward-ready #screen-today .hero{min-height:0;padding:19px 24px;border-radius:17px;margin-bottom:17px}
+.steward-ready #screen-today .hero-art,
+.steward-ready #screen-today .hero-footer{display:none}
+.steward-ready #screen-today .hero h1{font-size:clamp(25px,3.6vw,35px);letter-spacing:-.6px;line-height:1.16;
+ margin:6px 0 6px}
+.steward-ready #screen-today .hero p{font-size:12px}
+.steward-setup #screen-today .hero{display:none}
+.setup-panel{max-width:640px;margin:12px auto 28px;padding:clamp(18px,4vw,30px)}
+.setup-top h2{font:500 clamp(26px,5vw,35px)/1.2 Georgia,serif;margin:8px 0 7px}
+.setup-top p{color:var(--muted);font-size:13px;margin:0 0 20px}
+.setup-choices{display:grid;gap:9px;margin-bottom:13px}
+.setup-choice{display:flex;align-items:center;gap:13px;margin:0;padding:12px 14px;border:1px solid var(--line);
+ border-radius:11px;cursor:pointer;color:var(--ink);background:var(--paper);font-weight:400}
+.setup-choice:hover{background:var(--soft-2)}
+.setup-choice:has(input:checked){background:var(--soft);border-color:var(--accent)}
+.setup-choice input{flex-shrink:0;width:20px;height:20px;accent-color:#2f664a}
+.setup-choice strong{display:block;font-size:13px;line-height:1.35}
+.setup-choice small{display:block;font-size:11px;line-height:1.5;color:var(--muted);margin-top:2px}
+.setup-footnote{font-size:11px;color:var(--muted);line-height:1.6;margin:10px 0 15px}
+.setup-form label:not(.setup-choice):not(.setup-check-inline){display:block;margin-top:16px}
+.setup-form .btn.primary{margin-top:10px;min-width:180px}
+.setup-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.setup-family-group{border-radius:12px;background:var(--soft-2);padding:14px 16px;margin-top:18px}
+.setup-family-group h3{margin:0;font-size:15px}
+.setup-family-group input[type=number]{width:100%;padding:10px 12px;min-height:44px;
+ background:var(--paper);color:var(--ink);border:1px solid var(--line-strong);border-radius:9px}
+.setup-check-inline{display:flex;align-items:center;gap:10px;margin:13px 0 0}
+.setup-check-inline input{width:18px;height:18px}
+.setup-finish{padding:16px 0 4px}.setup-finish p{font-size:14px;line-height:1.7}
+.setup-cancel{margin-top:11px}
+.setup-modal{width:min(680px,calc(100vw - 20px));padding:0}
+.setup-modal .setup-panel{margin:0;max-width:none;border:0;box-shadow:none}
+.setup-review-button{margin:0 0 15px}
+.settings-extra{margin:19px 0 12px;padding:12px 15px;background:var(--soft-2);border-radius:11px;
+ border:1px solid var(--line)}
+.settings-extra summary{cursor:pointer;font-weight:700;font-size:13px}
+.settings-extra label{margin-top:16px}
+.settings-extra .field-hint{margin:8px 0 0}
+.settings-schedule-summary{font-size:12px;color:var(--muted);margin:15px 0 2px;line-height:1.5}
+.settings-schedule-summary button{font-size:12px}
+.settings-advanced{grid-column:1/-1;border:1px solid var(--line);border-radius:15px;
+ background:var(--paper);padding:14px 16px}
+.settings-advanced>summary{cursor:pointer;font-weight:750;font-size:14px;padding:5px}
+.settings-advanced>summary span{display:block;font-weight:400;font-size:11px;color:var(--muted);
+ margin-top:2px}
+.settings-advanced-inner{display:grid;gap:15px;margin-top:17px}
+.settings-advanced-inner .panel{box-shadow:none;margin:0}
+.more-options{display:grid;gap:12px;max-width:700px;margin-bottom:30px}
+.more-option{display:grid;grid-template-columns:45px 1fr auto;align-items:center;gap:12px;
+ width:100%;padding:16px 18px;border:1px solid var(--line);border-radius:14px;
+ background:var(--paper);color:var(--ink);text-align:left}
+.more-option:hover{background:var(--soft-2)}
+.more-option>span:first-child{display:grid;place-items:center;width:42px;height:42px;
+ border-radius:11px;color:var(--accent);background:var(--soft);font-size:23px}
+.more-option strong{display:block;font-size:15px}
+.more-option small{display:block;color:var(--muted);font-size:12px;line-height:1.45}
+.more-option b{font-size:25px;font-weight:400;color:var(--muted)}
+.today-stack{display:grid;gap:13px;max-width:1030px;margin-bottom:22px}
+.today-stack>.panel,.today-stack>.ds-presence,.today-stack>.today-side{margin:0}
+.today-stack .panel{padding:19px 20px}
+.today-reflection{background:var(--paper);border:1px solid var(--line);
+ border-radius:12px;padding:12px 16px}
+.today-reflection summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--muted)}
+.today-reflection summary span{float:right}
+.today-reflection-body{padding:14px 0 5px}
+.today-reflection-body textarea{min-height:85px}
+.today-priorities .section-top{margin-bottom:12px;align-items:center}
+.today-priorities .section-top h2{font-size:23px}
+.today-focused-task{padding:17px 18px;background:var(--soft-2);border:1px solid var(--line);
+ border-radius:13px}
+.today-focused-task h3{font:500 21px/1.3 Georgia,serif;margin:5px 0 14px}
+.today-focused-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.today-focused-actions .btn{min-height:40px}
+.today-other-tasks{margin:16px 0}
+.today-quick-list{display:grid;gap:6px;margin-top:9px}
+.today-quick-task{display:flex;align-items:center;gap:10px;padding:8px 10px;
+ border:1px solid var(--line);border-radius:11px}
+.today-quick-task .check-circle{width:36px;height:36px;font-size:17px;flex-shrink:0}
+.today-task-select{flex:1;display:flex;justify-content:space-between;gap:8px;align-items:center;
+ text-align:left;background:transparent;border:0;color:var(--ink);padding:3px}
+.today-task-select span{font-size:13px;font-weight:650}
+.today-task-select small{font-size:11px;color:var(--accent);white-space:nowrap}
+.today-task-finished{font-size:12px;color:var(--muted);text-decoration:line-through}
+.today-completed{border-top:1px solid var(--line);padding:12px 0 0;margin:12px 0 0}
+.today-completed summary{font-size:12px;color:var(--muted);cursor:pointer;font-weight:700}
+.today-all-done{font-size:13px;color:var(--muted);padding:12px 0}
+.today-priority-bottom{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:13px}
+.today-priority-bottom .ds-hint{font-size:11px;color:var(--muted)}
+.today-book-queue{padding:16px 18px!important}
+.today-book-queue .section-top{margin-bottom:9px}
+.today-book-queue .section-top h2{font-size:23px}
+.today-book-queue .section-top p{display:none}
+.today-book-card{padding:12px!important}
+.today-book-card p{font-size:12px}
+.today-book-card .today-book-progress{margin-top:7px}
+.today-routines{max-width:650px}
+.today-routines h2{font-family:Georgia,serif;font-size:24px;font-weight:500}
+.today-start-bible{max-width:550px}
+.today-start-bible h2{font:500 23px Georgia,serif;margin:0 0 12px}
+.presence-compact{border:1px solid var(--line);border-radius:13px;background:var(--paper);
+ padding:15px 19px;margin:0}
+.presence-compact .presence-heading{display:flex;flex-wrap:wrap;justify-content:space-between;
+ gap:8px;align-items:center}
+.presence-compact .presence-heading strong{font-size:13px}
+.presence-compact p{font-size:13px;line-height:1.6;margin:8px 0}
+.presence-compact .ds-actions{gap:6px}
+.presence-compact .ds-actions .btn{font-size:11px;min-height:36px;padding:6px 10px}
+.presence-compact.presence-done{padding:10px 16px;background:var(--soft-2)}
+.presence-compact.presence-done p{font-size:12px;margin:5px 0}
+.presence-custom-details{margin:10px 0 0;border-top:1px solid var(--line);padding-top:9px}
+.presence-custom-details summary{cursor:pointer;color:var(--accent);font-size:11px;font-weight:700}
+.presence-custom-form{display:grid;gap:8px;margin-top:12px}
+.presence-custom-form input{width:100%}
+.presence-custom-form label{font-size:12px}
+.presence-custom-form .btn{justify-self:start}
+@media(max-width:760px){
+ .steward-ready #screen-today .hero{padding:18px 18px}
+ .steward-ready #screen-today .hero h1{font-size:27px}
+ .today-stack .panel{padding:15px}
+ .today-task-select{align-items:flex-start;flex-direction:column;gap:3px}
+ .more-option{padding:14px}
+ .settings-advanced{padding:12px}
+ .settings-advanced-inner .panel{padding:15px}
+}
+@media(max-width:420px){
+ .today-focused-actions .btn{flex:1}
+ .setup-panel{padding:17px}
+ .setup-choice{padding:11px}
+ .presence-compact{padding:12px}
+ .today-priorities .section-top{align-items:flex-start}
+ .today-priorities .section-top h2{font-size:21px}
+}
