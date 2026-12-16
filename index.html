@@ -1331,6 +1331,19 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       '<button type="button" class="btn text" data-action="close-day">'+
       (d.closed?'Reopen today':'Finish today')+'</button></div></details></aside>';
   }
+  function renderTodayWorshipShortcuts() {
+    if(isSunday() || !state.profileReady)return "";
+    const options=state.worship?.options||{};
+    const personal=Boolean(options.privateEnabled),family=Boolean(options.familyEnabled);
+    if(!personal&&!family)return "";
+    return '<section class="panel today-worship-shortcuts" aria-label="Continue worship">'+
+      '<div class="today-worship-copy"><span class="section-overline">SCRIPTURE & PRAYER</span>'+
+      '<h2>Continue worship</h2><p>Pick up where you left off, at your own pace.</p></div>'+
+      '<div class="today-worship-buttons">'+
+      (personal?'<button type="button" class="btn primary" data-today-worship="private">Personal Scripture →</button>':"")+
+      (family?'<button type="button" class="btn '+(personal?'secondary':'primary')+'" data-today-worship="family">Family worship →</button>':"")+
+      '</div></section>';
+  }
   function renderTodayBookQueue() {
     if(isSunday()||!state.profileReady||!state.settings.booksEnabled||!window.StewardBookSchedule)
       return "";
@@ -1377,7 +1390,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       startPlan({silent:true});return;
     }
     if(!d){
-      content.innerHTML='<div class="today-stack">'+renderTodayBookQueue()+
+      content.innerHTML='<div class="today-stack">'+renderTodayWorshipShortcuts()+renderTodayBookQueue()+
         (window.StewardDiscipleship?.presenceToday?.()||'')+renderCheckin()+'</div>';
       return;
     }
@@ -1385,7 +1398,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const empty=!state.settings.personalRhythm&&!state.settings.familyRhythm&&
       !state.settings.booksEnabled&&!state.settings.presenceRhythm&&!state.settings.responsibilitiesEnabled;
     content.innerHTML='<div class="today-stack">'+
-      (sunday?renderRoutines(d):book+presence+
+      (sunday?renderRoutines(d):renderTodayWorshipShortcuts()+book+presence+
         (empty?'<section class="panel today-start-bible"><h2>Open Scripture anytime.</h2>'+
           '<button type="button" class="btn primary" data-open-bible="true">Open Bible →</button></section>':'')+
         renderPriorities(d))+
@@ -1645,6 +1658,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         const systemDark=window.matchMedia?.("(prefers-color-scheme: dark)").matches===true;
         state.settings.theme=option==="dark"||(option==="system"&&systemDark)?"light":"dark";
         save();setTheme();renderSettings();toast("Appearance switched to "+state.settings.theme+" mode.");
+        return;
+      }
+      const worshipShortcut=e.target.closest('[data-today-worship]');
+      if(worshipShortcut){
+        if(worshipShortcut.dataset.todayWorship==='private'&&state.worship.options.privateEnabled)
+          window.StewardWorship?.openPrivate?.();
+        else if(worshipShortcut.dataset.todayWorship==='family'&&state.worship.options.familyEnabled)
+          window.StewardWorship?.openFamily?.();
         return;
       }
       const bookLink=e.target.closest('[data-today-book]');
