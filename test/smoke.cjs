@@ -19,11 +19,14 @@ const requiredIds=['screen-today','screen-worship','screen-later','screen-settin
 for(const id of requiredIds) assert(html.includes('id="'+id+'"'),id+' missing');
 const requiredScripts=['reading-data.js','shift-utils.js','bible-reader.js','bible-reader.css','worship.js','worship.css'];
 for(const path of requiredScripts) assert(html.includes(path),path+' not linked');
-assert(html.includes("activeTab = ['today','worship','books','later','settings']"),'Worship not navigable');
+assert(html.includes("activeTab = ['today','worship','books','more','later','settings']"),'More navigation missing');
+assert(html.includes('id="screen-more"'),'More screen must exist');
+assert(html.includes('id="setup-dialog"'),'Existing users must be able to review setup');
+assert(html.includes('href="./steward-simple.css"'),'Compact visual styles must be shipped');
 assert(html.includes("base.worship = cleanWorship(parsed.worship)"),'Cloud data sanitizer must preserve worship');
 assert(html.includes("updateWorship: (mutator)"),'Worship sync bridge missing');
 assert(html.includes("if (sunday) {\n      // Sunday has one simple worship reminder"),'Sunday must remain corporate worship only');
-assert(html.includes("if (!d && sunday) { startPlan(); return; }"),'Sunday should not require energy check-in');
+assert(html.includes("sunday||!state.settings.responsibilitiesEnabled"),'Sunday and Bible-only users must bypass energy check-in');
 assert(html.includes("work: { label: 'Work', rank: 1 }"),'Paid work needs protected priority');
 assert(html.includes("currentKey = nowDayKey();"),'Planning day initialized from shift context');
 assert(html.includes("window.StewardShift.context(state.worship.options)"),'Night shift date calculation missing');

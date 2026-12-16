@@ -419,14 +419,14 @@
       return;
     }
     const pos=position(w), shift=onShift(w);
-    workBanner.hidden = false;
+    workBanner.hidden = !current().settings.responsibilitiesEnabled;
     workBanner.dataset.onshift = String(shift);
     const start=w.options.workStart, end=w.options.workEnd;
     const range = start && end ? displayClock(start) + " – " + displayClock(end) +
       (bridge.workContext().overnight ? " (next day)" : "") : "";
-    const workText = shift ? "You're on shift: " + range + ". Give paid work your attention."
-      : range ? "Your shift: " + range + ". Keep optional church follow-ups in Later."
-      : "Protect your job and certification/study time before optional commitments.";
+    const workText = shift ? "On your scheduled shift: " + range + "."
+      : range ? "Scheduled work window: " + range + "."
+      : "Choose your hours in Settings if you use optional work planning.";
     workBanner.innerHTML = `<span aria-hidden="true">◷</span><div><strong>${shift ? "On shift · Work first" : "Work & professional growth"}</strong>
       <p>${workText}</p></div>
       <button type="button" class="text-action" data-worship-action="work-settings">Work hours →</button>`;
@@ -434,7 +434,8 @@
     const next=pos.privateNext, fam=pos.familyNext;
     summary.innerHTML = `<div class="worship-today-compact"><div>
       <span class="worship-eyebrow">WORSHIP · CONTINUE WHERE YOU STOPPED</span>
-      <h2>Scripture & family worship</h2>
+      <h2>${w.options.privateEnabled&&w.options.familyEnabled?'Scripture & family worship':
+         w.options.privateEnabled?'Scripture & prayer':'Family worship'}</h2>
       <p>${w.options.privateEnabled && next ? `Private: ${escapeText(next.ref)}` : ""}${w.options.privateEnabled&&w.options.familyEnabled?" · ":""}${w.options.familyEnabled && fam ? `Family: ${escapeText(fam.ref)}` : ""}</p>
     </div>
     <div class="worship-actions">
@@ -454,7 +455,10 @@
     if (view === "family" && !w.options.familyEnabled && w.options.privateEnabled) view="private";
     privateTab.setAttribute("aria-selected",String(view==="private"));
     familyTab.setAttribute("aria-selected",String(view==="family"));
-    if (header) header.textContent = "Continue where you left off. Your place and notes stay saved.";
+    if (header) header.textContent = "Continue where you left off.";
+    const eyebrow=document.querySelector('#screen-worship .worship-head .eyebrow');
+    if(eyebrow)eyebrow.textContent=w.options.familyEnabled?'SCRIPTURE · PREPARATION · FAMILY':
+      'SCRIPTURE · PRAYER · STUDY';
     if (isLordsDay() && !sundayBrowse) {
       root.innerHTML=renderSunday();
     } else if (!w.options.privateEnabled && !w.options.familyEnabled) {
@@ -472,8 +476,9 @@
         privatePanel(w)+(modules.prayer?.("private")||"")+
         '<section class="worship-card worship-finish"><span class="worship-eyebrow">PRIVATE WORSHIP · FINISH</span>'+
           '<button class="btn primary" type="button" data-worship-action="go-today">Finish → Today</button></section>'+
-        '<details class="worship-detail worship-confession-optional"><summary>Personal 1689 Confession study · optional</summary>'+
-          (modules.confession?.()||"")+'</details>';
+        (current().discipleship?.modules.confession?
+          '<details class="worship-detail worship-confession-optional"><summary>Personal 1689 Confession study · optional</summary>'+
+            (modules.confession?.()||"")+'</details>':"");
       for(const id of openedDetails){
         const details=document.getElementById(id);
         if(details&&details.tagName==="DETAILS")details.open=true;

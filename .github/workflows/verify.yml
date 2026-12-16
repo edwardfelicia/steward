@@ -31,6 +31,8 @@ jobs:
           node test/public-family-reading.cjs
           node test/hymn-library.cjs
           node test/settings-scroll.cjs
+          node test/onboarding-today.cjs
+          node test/presence-rotation.cjs
       - name: Verify optional WEB pack
         run: |
           python3 - <<'PY'

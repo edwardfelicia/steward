@@ -402,6 +402,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <link rel="stylesheet" href="./discipleship.css" />
   <link rel="stylesheet" href="./hymn-library.css" />
   <link rel="stylesheet" href="./public-family.css" />
+  <link rel="stylesheet" href="./steward-simple.css" />
   <title>Steward — Make room for what matters</title>
 </head>
 <body>
@@ -420,8 +421,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button type="button" class="nav-btn" data-tab="worship"><span class="nav-symbol" aria-hidden="true">✦</span> Worship</button>
          <button type="button" class="nav-btn" data-open-bible="true"><span class="nav-symbol" aria-hidden="true">✝</span> Bible</button>
         <button type="button" class="nav-btn" data-tab="books"><span class="nav-symbol" aria-hidden="true">▣</span> Books</button>
-        <button type="button" class="nav-btn" data-tab="later"><span class="nav-symbol" aria-hidden="true">▤</span> Later</button>
-        <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
+        <button type="button" class="nav-btn" data-tab="more"><span class="nav-symbol" aria-hidden="true">☰</span> More</button>
       </nav>
       <div class="topbar-account">
         <button type="button" class="header-theme-toggle" id="header-theme-toggle"
@@ -492,6 +492,15 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <p>Physical books and digital copies, at a pace that serves you.</p></div></div>
         <div id="books-root" aria-live="off"><p>Opening your library…</p></div>
       </section>
+      <section id="screen-more" class="screen" aria-labelledby="more-title" hidden>
+        <div class="page-heading"><div><span class="eyebrow dark">YOUR SPACE</span><h1 id="more-title">More, when you need it.</h1></div></div>
+        <div class="more-options">
+          <button type="button" class="more-option" data-tab="later"><span aria-hidden="true">▤</span>
+            <span><strong>Saved for Later</strong><small>Ideas and responsibilities you've chosen to keep.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" data-tab="settings"><span aria-hidden="true">⚙</span>
+            <span><strong>Settings</strong><small>Reading, worship, household and account preferences.</small></span><b aria-hidden="true">›</b></button>
+        </div>
+      </section>
       <section id="screen-later" class="screen" aria-labelledby="later-title" hidden>
         <div class="page-heading"><div><div class="eyebrow dark">SPACE FOR LATER</div><h1 id="later-title">Park it. Keep your peace.</h1><p>Capture a responsibility without letting it take over today.</p></div><div class="heading-icon" aria-hidden="true">↗</div></div>
         <div class="split-stack">
@@ -519,33 +528,34 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <div class="settings-grid">
           <section class="panel">
             <div class="section-top"><div><h2>Personalize</h2><p>Small adjustments make daily planning more useful.</p></div></div>
+            <button type="button" class="btn secondary setup-review-button" data-action="review-setup">Review my setup →</button>
             <form id="settings-form" class="settings-form">
-              <label for="setting-name">Name <span class="quiet">(optional)</span></label>
-              <input id="setting-name" name="name" maxlength="50" placeholder="What should we call you?" />
-              <label for="setting-growth">Certification or career-development skill <span class="quiet">(optional)</span></label>
-              <input id="setting-growth" name="growth" maxlength="100" placeholder="e.g. Fire protection design" />
-              <p class="field-hint">When you have capacity, Steward can suggest a small step toward this.</p>
-              <label for="setting-hours">Work-hours boundary</label>
-              <select id="setting-hours" name="hours">
-                <option value="3">3 hours</option><option value="4">4 hours</option><option value="5">5 hours</option><option value="6">6 hours</option><option value="7">7 hours</option><option value="8">8 hours</option><option value="9">9 hours</option><option value="10">10 hours</option><option value="12">12 hours</option>
-              </select>
-              <p class="field-hint">This is a planning reminder, not yet a time tracker or automatic work cutoff.</p>
+              <label for="setting-name">Name (optional)</label>
+              <input id="setting-name" name="name" maxlength="50" placeholder="Your name" />
               <label for="setting-theme">Appearance</label>
               <select id="setting-theme" name="theme"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
-              <div class="settings-divider"></div>
-              <fieldset class="rhythm-options"><legend>Daily rhythms</legend>
-                <label class="switch-row"><span><strong>Private Scripture & prayer</strong><small>A gentle prompt, never a spiritual score</small></span><input type="checkbox" name="personalRhythm" /></label>
-                <label class="switch-row"><span><strong>Family worship</strong><small>Scripture, prayer, and singing together</small></span><input type="checkbox" name="familyRhythm" /></label>
-                <label class="switch-row"><span><strong>Family presence</strong><small>A reminder to give undivided attention</small></span><input type="checkbox" name="presenceRhythm" /></label>
-              </fieldset>
+              <details class="settings-extra" id="learning-interests-details">
+                <summary>Learning interests · optional</summary>
+                <label for="setting-interests">What would you like to learn?</label>
+                <textarea id="setting-interests" name="interests" rows="3" maxlength="600" placeholder="Project management, fire protection design…"></textarea>
+                <p class="field-hint">Separate interests with commas or new lines. They are saved for reference, never added automatically to Today.</p>
+              </details>
+              <div class="settings-schedule-summary" id="settings-work-duration">
+                Work hours are managed separately under Work schedule.
+              </div>
               <button class="btn primary" type="submit">Save preferences</button>
             </form>
           </section>
           <div class="settings-side">
             <section class="panel" id="bible-preferences-panel" aria-label="Bible translation and offline texts"></section>
+            <details class="settings-advanced" id="settings-advanced">
+              <summary>More preferences <span>Plans, study sections & work schedule</span></summary>
+              <div class="settings-advanced-inner">
             <section class="panel" id="worship-preferences-panel" aria-label="Personal and family worship preferences"></section>
             <section class="panel" id="discipleship-settings-panel" aria-label="Optional discipleship modules"></section>
             <section class="panel" id="work-protection-panel" aria-label="Protect work hours and responsibilities"></section>
+              </div>
+            </details>
             <section class="panel" id="cloud-panel" aria-label="Cloud synchronization">
               <div class="section-top"><div><h2>Sync across devices</h2><p>One Google sign-in, the same plan everywhere.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">☁</span><div><strong id="cloud-heading">Local mode</strong><p id="cloud-status" role="status">Checking cloud availability…</p></div></div>
@@ -649,6 +659,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
     </div>
   </dialog>
+  <dialog id="setup-dialog" class="modal setup-modal" aria-label="Review my Steward setup"></dialog>
   <dialog id="public-family-share-dialog" class="public-family-share-dialog" aria-label="Preview public worship share"></dialog>
   <input type="file" id="bible-import-input" accept=".json,.epub,.pdf,application/json,application/epub+zip,application/pdf" hidden aria-label="Import an authorized Bible JSON, EPUB or PDF file" />
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -679,7 +690,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
 
   const defaults = () => ({
     version: VERSION, profileReady: false,
-    settings: { name: '', growth: '', workHours: 6, theme: 'system', personalRhythm: true, familyRhythm: true, presenceRhythm: true },
+    settings: { name: '', growth: '', learningInterests: [], workHours: 6, theme: 'system',
+      personalRhythm: true, familyRhythm: false, presenceRhythm: false,
+      familyRole: 'none', booksEnabled: false, responsibilitiesEnabled: false,
+      householdSize: 1, includeSpouse: false },
     days: {}, later: [], books: [], worship: cleanWorship({}), discipleship: cleanDiscipleship({})
   });
   const safeText = (val, max = 180) => String(val == null ? '' : val).slice(0, max);
@@ -701,15 +715,31 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   let toastTimeout;
   let draftTaskId = null;
   let saveNoteTimeout;
+  let onboardStep = 1;
+  let editingSetup = false;
+  let onboardDraft = { personal:true, books:false, family:false, planning:false, presence:false,
+    translation:'BSB', name:'', householdSize:1, includeSpouse:false };
 
   function cleanSettings(input = {}) {
+    const rawInterests = Array.isArray(input.learningInterests) ? input.learningInterests :
+      (typeof input.growth === 'string' && input.growth.trim() ? [input.growth] : []);
+    const interests = [...new Set(rawInterests.slice(0,12)
+      .map(value => safeText(value,70).trim()).filter(Boolean))].slice(0,8);
+    const householdSize = Number(input.householdSize);
     return {
-      name: safeText(input.name, 50), growth: safeText(input.growth, 100),
-      workHours: [3,4,5,6,7,8,9,10,12].includes(Number(input.workHours)) ? Number(input.workHours) : 6,
+      name: safeText(input.name, 50), growth: safeText(input.growth,100), // Legacy: read, but never auto-schedule.
+      learningInterests: interests,
+      workHours: [3,4,5,6,7,8,9,10,12].includes(Number(input.workHours)) ? Number(input.workHours) : 6, // legacy backup compatibility
       theme: ['system','light','dark'].includes(input.theme) ? input.theme : 'system',
       personalRhythm: input.personalRhythm !== false,
       familyRhythm: input.familyRhythm !== false,
-      presenceRhythm: input.presenceRhythm !== false
+      presenceRhythm: input.presenceRhythm !== false,
+      booksEnabled: input.booksEnabled !== false, // Missing fields on older profiles preserve existing access.
+      responsibilitiesEnabled: input.responsibilitiesEnabled !== false,
+      familyRole: ['none','participant','leader'].includes(input.familyRole) ? input.familyRole :
+        (input.familyRhythm === false ? 'none' : 'leader'),
+      householdSize: Number.isInteger(householdSize) ? Math.max(1, Math.min(15,householdSize)) : 1,
+      includeSpouse: input.includeSpouse !== false
     };
   }
   function cleanReadingPlan(value) {
@@ -889,13 +919,27 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         section:Math.max(1,Math.min(60,Number(entry.section)||1)),note:str(entry.note,1600),
         updatedAt:stamp(entry.updatedAt)};
     }
-    const presence={chosen:{},done:{},saved:[]};
-    for(const key of ["chosen","done"]){
-      for(const [day,id] of Object.entries(raw.presence?.[key]||{}).slice(-200))
-        if(date(day)&&/^presence-\d{2}$/.test(String(id||"")))presence[key][day]=id;
+    const presence={chosen:{},done:{},saved:[],targets:{},custom:[]};
+    const suggestionId=value=>/^presence-(?:[0-9]{2}|custom-[a-z0-9_-]{5,80})$/i.test(String(value||""));
+    for(const item of Array.isArray(raw.presence?.custom)?raw.presence.custom.slice(0,45):[]){
+      if(!item||!/^presence-custom-[a-z0-9_-]{5,80}$/i.test(item.id||""))continue;
+      const text=safeText(item.text,240).trim();
+      if(!text||presence.custom.some(x=>x.id===item.id))continue;
+      presence.custom.push({id:item.id,text,target:["spouse","child","family"].includes(item.target)?item.target:"family"});
+    }
+    for(const group of ["chosen","done"]){
+      for(const [day,itemId] of Object.entries(raw.presence?.[group]||{}).slice(-220))
+        if(date(day)&&suggestionId(itemId))presence[group][day]=itemId;
+    }
+    for(const [day,entry] of Object.entries(raw.presence?.targets||{}).slice(-220)){
+      if(!date(day)||!entry||typeof entry!=="object")continue;
+      const id=safeText(entry.id,20);
+      const slot=Number(entry.slot);
+      if(!/^(?:spouse|family|child-[0-9]{1,2})$/.test(id))continue;
+      presence.targets[day]={id,slot:Number.isInteger(slot)?Math.max(0,Math.min(40,slot)):0};
     }
     presence.saved=[...new Set((Array.isArray(raw.presence?.saved)?raw.presence.saved:[])
-      .filter(id=>/^presence-\d{2}$/.test(String(id||""))))].slice(0,24);
+      .filter(suggestionId))].slice(0,48);
     const opt=raw.modules||{};
     const modules={prayer:opt.prayer!==false,hymn:opt.hymn!==false,
       catechism:opt.catechism!==false,confession:opt.confession!==false,presence:opt.presence!==false};
@@ -1005,7 +1049,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           presence: d.routines?.presence === true, corporate: d.routines?.corporate === true
         },
         items: Array.isArray(d.items) ? d.items.slice(0,30).map(cleanTask).filter(Boolean) : [],
-        reflection: safeText(d.reflection,2000), closed: d.closed === true
+        reflection: safeText(d.reflection,2000), closed: d.closed === true,
+        focusId: safeText(d.focusId,90)
       };
     }
     return base;
@@ -1053,10 +1098,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
   }
   function switchTab(name, options = {}) {
-    activeTab = ['today','worship','books','later','settings'].includes(name) ? name : 'today';
+    activeTab = ['today','worship','books','more','later','settings'].includes(name) ? name : 'today';
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
-      const on = b.dataset.tab === activeTab;
+      const on = b.dataset.tab === activeTab ||
+        (b.classList.contains('nav-btn') && b.dataset.tab === 'more' &&
+          ['later','settings'].includes(activeTab));
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     });
@@ -1075,32 +1122,96 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </button>`).join('')}</div>`;
   }
   function renderOnboard() {
-    return `<div class="onboard-layout">
-      <section class="panel onboard-intro"><div class="section-overline">WELCOME TO STEWARD · STEP 1 OF 3</div><h2>Make your first daily checklist.</h2>
-        <p>Answer three quick questions. Then Steward will create a short daily checklist that you can tap to mark as done. No complicated setup or performance scores.</p>
-        <div class="simple-steps"><div class="simple-step"><span class="step-number">1</span><span>Tell us a little about your routine.</span></div><div class="simple-step"><span class="step-number">2</span><span>Choose a realistic pace for today.</span></div><div class="simple-step"><span class="step-number">3</span><span>Tap each checklist item as you complete it. Leave room for rest.</span></div></div>
-      </section>
-      <section class="panel"><div class="section-top"><div><h2>A little about you</h2><p>Three questions. You can change these later.</p></div></div>
-        <form id="onboard-form" class="onboard-form">
-          <label for="onboard-name">What should we call you? <span class="quiet">(optional)</span></label><input id="onboard-name" name="name" maxlength="50" placeholder="Your name" />
-          <label for="onboard-growth">What skill or certification are you pursuing? <span class="quiet">(optional)</span></label><input id="onboard-growth" name="growth" maxlength="100" placeholder="e.g. Fire protection design" />
-          <label for="onboard-hours">What work limit would help you protect your time?</label><select id="onboard-hours" name="hours"><option value="4">4 hours</option><option value="5">5 hours</option><option value="6" selected>6 hours</option><option value="7">7 hours</option><option value="8">8 hours</option><option value="9">9 hours</option><option value="10">10 hours</option></select>
-          <button type="submit" class="btn primary">Next: choose today's energy <span aria-hidden="true">→</span></button>
-        </form>
-      </section>
-    </div>`;
+    const d=onboardDraft;
+    const checked=k=>d[k]?'checked':'';
+    const heading='<div class="setup-top"><span class="section-overline">WELCOME · '+onboardStep+' OF 3</span>'+
+      '<h2>'+(['Choose what matters to you','Choose your preferences','You are ready'][onboardStep-1])+'</h2>'+
+      '<p>Start simply. You can change everything later in Settings.</p></div>';
+    let content='';
+    if(onboardStep===1){
+      const options=[
+        ['personal','Read Scripture and pray','Private Bible reading and prayer'],
+        ['books','Read books','Continue planned books and notes'],
+        ['family','Prepare and lead family worship','Hymns, Scripture, catechism and prayer'],
+        ['presence','Make unhurried time for family','Gentle ideas, chosen for your household'],
+        ['planning','Plan personal responsibilities','Optional work and household priorities']
+      ];
+      content='<form id="onboard-step1" class="setup-form"><div class="setup-choices">'+
+        options.map(([id,title,caption])=>'<label class="setup-choice"><input type="checkbox" name="'+id+'" '+
+          checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>').join('')+
+        '</div><p class="setup-footnote">Anyone can follow a shared family worship link without creating an account.</p>'+
+        '<button type="submit" class="btn primary">Continue →</button></form>';
+    }else if(onboardStep===2){
+      content='<form id="onboard-step2" class="setup-form">'+
+        '<label>Your name (optional)<input name="name" maxlength="50" value="'+escapeHtml(d.name)+'" placeholder="Your name"></label>'+
+        '<label>Preferred Bible translation<select name="translation">'+
+          [['BSB','Berean Standard Bible · offline'],['WEB','World English Bible Updated · offline pack'],
+           ['ESV','ESV · import your own EPUB'],['NKJV','NKJV · online / import'],
+           ['LSB','LSB · online / import'],['NASB','NASB 1995 · online / import']].map(([id,label])=>
+            '<option value="'+id+'" '+(d.translation===id?'selected':'')+'>'+label+'</option>').join('')+
+        '</select></label>'+
+        ((d.presence||d.family)?'<div class="setup-family-group"><h3>Your household (optional)</h3>'+
+          '<label>How many people are in your household, including you?'+
+            '<input type="number" name="householdSize" min="1" max="15" value="'+d.householdSize+'"></label>'+
+          '<label class="setup-check-inline"><input type="checkbox" name="includeSpouse" '+(d.includeSpouse?'checked':'')+
+            '> Include spouse in activity suggestions</label>'+
+          '<p class="setup-footnote">Other household members can receive child or family suggestions. You can turn this off anytime.</p></div>':'')+
+        '<div class="setup-actions"><button type="button" class="btn secondary" data-action="setup-back">← Back</button>'+
+        '<button type="submit" class="btn primary">Review my setup →</button></div></form>';
+    }else{
+      const selected=[d.personal?'Bible & prayer':null,d.books?'Books':null,d.family?'Family leader':null,
+        d.presence?'Family presence':null,d.planning?'Optional responsibilities':null].filter(Boolean);
+      content='<div class="setup-finish"><p><strong>Your Steward:</strong> '+
+        escapeHtml(selected.join(', ')||'Quick Bible reading only')+'</p>'+
+        '<p>You can read without completing a work checklist. Energy is asked only if you choose to plan extra priorities.</p>'+
+        '<div class="setup-actions"><button type="button" class="btn secondary" data-action="setup-back">← Back</button>'+
+        '<button type="button" class="btn primary" data-action="setup-finish">Open Steward →</button></div></div>';
+    }
+    return '<section class="panel setup-panel" aria-label="Steward first-time setup">'+heading+content+
+      (editingSetup?'<div class="setup-cancel"><button type="button" class="btn text" data-action="setup-cancel">Cancel changes</button></div>':'')+
+      '</section>';
+  }
+  function redrawSetup() {
+    if(editingSetup){const dialog=el('setup-dialog');if(dialog)dialog.innerHTML=renderOnboard();}
+    else renderToday();
+  }
+  function finishSetup() {
+    const d=onboardDraft;
+    state.settings=cleanSettings({...state.settings,
+      name:d.name,personalRhythm:d.personal,familyRhythm:d.family,presenceRhythm:d.presence,
+      booksEnabled:d.books,responsibilitiesEnabled:d.planning,
+      familyRole:d.family?'leader':'none',householdSize:d.householdSize,includeSpouse:d.includeSpouse});
+    state.worship=cleanWorship({...state.worship,options:{...state.worship.options,
+      privateEnabled:d.personal,familyEnabled:d.family,translation:d.translation,
+      workProtection:d.planning}});
+    state.discipleship=cleanDiscipleship({...state.discipleship,modules:{
+      ...state.discipleship.modules,prayer:d.personal,hymn:d.family,catechism:d.family,
+      confession:editingSetup?state.discipleship.modules.confession:false,presence:d.presence}});
+    state.profileReady=true;
+    const wasEditing=editingSetup;
+    editingSetup=false;onboardStep=1;
+    el('setup-dialog')?.close();
+    save();renderAll();
+    window.dispatchEvent(new CustomEvent('steward:data-updated'));
+    toast(wasEditing?'Your setup was updated. Your earlier progress is preserved.':'Welcome to Steward. Start with one simple step.');
+  }
+  function beginSetupReview() {
+    const d=state.settings;
+    editingSetup=true;onboardStep=1;
+    onboardDraft={personal:d.personalRhythm,books:d.booksEnabled,family:d.familyRole==='leader',
+      planning:d.responsibilitiesEnabled,presence:d.presenceRhythm,
+      translation:state.worship.options.translation||'BSB',
+      name:d.name,householdSize:d.householdSize,includeSpouse:d.includeSpouse};
+    const dialog=el('setup-dialog');
+    if(dialog){dialog.innerHTML=renderOnboard();dialog.showModal();}
   }
   function renderCheckin() {
-    const sunday = isSunday();
-    return `<section class="panel checkin-panel">
-      <div class="checkin-header"><div><div class="section-overline">STEP 2 OF 3 · YOUR ONE-MINUTE CHECK-IN</div><h2>How much energy do you have today?</h2>
-        <p>Choose what feels realistic. We'll turn this into a short checklist you can check off as you go.</p></div><span class="pill subtle">No streaks. No scores.</span></div>
-      ${energyButtons()}
-      <div class="checkin-bottom"><button type="button" class="btn primary" data-action="start-plan">${sunday ? 'Show my Lord’s Day checklist' : 'Show my daily checklist'} <span aria-hidden="true">→</span></button>
-      <span>You can edit anything afterward.</span></div>
-    </section>
-    <div class="preview-row"><div class="preview"><div class="preview-label">PROTECTED FIRST</div><strong>${sunday ? 'Corporate worship' : 'Scripture & prayer'}</strong><p>${sunday ? 'The Lord’s Day is not an ordinary workday.' : 'Not another KPI. Time with the Lord matters in itself.'}</p></div>
-    <div class="preview"><div class="preview-label">THEN WHAT MATTERS</div><strong>${sunday ? 'Worship, fellowship & rest' : 'Your family, then your work'}</strong><p>${sunday ? 'Your plan leaves room for necessity, mercy, and family care.' : 'One meaningful work outcome; add more only if you have margin.'}</p></div></div>`;
+    return '<section class="panel checkin-panel"><div class="checkin-header"><div>'+
+      '<span class="section-overline">OPTIONAL PRIORITIES</span><h2>How much room do you have today?</h2>'+
+      '<p>This only shapes your optional task list. Bible reading and Books remain available anytime.</p>'+
+      '</div></div>'+energyButtons()+
+      '<div class="checkin-bottom"><button type="button" class="btn primary" data-action="start-plan">'+
+      'Make my short list →</button></div></section>';
   }
   function makeItem(title, category, cue = '', carried = false) {
     return { id: id(), title: safeText(title,160).trim(), category: categoryOf(category), cue: safeText(cue,100), done:false, carried };
@@ -1122,35 +1233,21 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (i === -1) return null;
     return state.later.splice(i,1)[0];
   }
-  function startPlan() {
+  function startPlan({silent=false}={}) {
     if (day()) return;
-    const isLordsDay = isSunday();
-    const items = [];
-    if (!isLordsDay) {
-      const carryWork = findPriorUnfinished('work');
-      const fromLater = carryWork ? null : takeFromLater('work');
-      const workTitle = carryWork?.title || fromLater?.title || 'Complete my most important paid-work deliverable';
-      items.push(makeItem(workTitle,'work','When I settle at my workspace',!!carryWork));
-      if (ENERGY[selectedEnergy].max >= 2 && state.settings.growth.trim()) {
-        const carryLearning = findPriorUnfinished('learning');
-        items.push(makeItem(carryLearning?.title || `Take one focused step in ${state.settings.growth}`,
-          'learning','After my paid work is complete',!!carryLearning));
-      }
-      if (ENERGY[selectedEnergy].max >= 3) {
-        const i = state.later.findIndex(item => ['family','home','health'].includes(item.category));
-        if (i >= 0) {
-          const extra = state.later.splice(i,1)[0];
-          items.push(makeItem(extra.title,extra.category,'When I have a clear window'));
-        }
-      }
-    }
-    state.days[currentKey] = {
-      date:currentKey, energy:selectedEnergy, createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(),
-      routines: { personal:false, family:false, presence:false, corporate:false }, items,
-      reflection:'', closed:false
+    const sunday=isSunday(),items=[];
+    // Save a separate daily checklist only when the person opted into planning.
+    // Later is an inbox and is NEVER silently promoted into Today's obligations.
+    if(!sunday && state.settings.responsibilitiesEnabled)
+      items.push(makeItem('My most important responsibility today','other','Do it at a time that works for you'));
+    state.days[currentKey]={
+      date:currentKey,energy:selectedEnergy,createdAt:new Date().toISOString(),
+      updatedAt:new Date().toISOString(),
+      routines:{personal:false,family:false,presence:false,corporate:false},
+      items,focusId:items[0]?.id||"",reflection:'',closed:false
     };
-    save(); renderToday(); renderLater();
-    toast(isLordsDay ? 'Your Lord’s Day is set aside.' : 'A manageable plan is ready. Make it your own.');
+    save();renderToday();renderLater();
+    if(!silent)toast(sunday?"Your Lord's Day is set apart.":"You can tackle today's items in any order.");
   }
   function routinesForToday(d) {
     const all = [];
@@ -1168,17 +1265,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   const categoryLabel = (c) => CATEGORY[categoryOf(c)].label;
   function renderRoutines(d) {
-    const routines = routinesForToday(d);
-    return `<section class="panel"><div class="section-top"><div><div class="section-overline">STEP 3 · USE YOUR CHECKLIST</div><h2>Today's checklist</h2><p><strong>Tap any item below to check it off</strong> when you've done it. These are gentle reminders, not a spiritual score.</p></div></div>
-      ${routines.length ? `<div class="routine-list" role="list">${routines.map(r => `<div role="listitem">
-        <button type="button" class="routine-row routine-toggle ${d.routines[r.key] ? 'done':''}" data-action="toggle-routine" data-value="${r.key}" aria-pressed="${d.routines[r.key] ? 'true':'false'}" aria-label="${d.routines[r.key] ? 'Mark not done':'Mark done'}: ${escapeHtml(r.title)}">
-          <span class="routine-checkbox" aria-hidden="true">${d.routines[r.key] ? '✓' : ''}</span>
-          <span class="routine-copy"><span class="routine-title">${escapeHtml(r.title)}</span><span class="routine-desc">${escapeHtml(r.desc)}</span></span>
-          <span class="routine-state" aria-hidden="true">${d.routines[r.key] ? '✓ Done today' : 'Tap to mark done'}</span>
-        </button>
-      </div>`).join('')}</div>` : `<p class="empty-priority">You can enable gentle daily reminders in Settings.</p>`}
-      <p class="footnote">Checking off a reminder is simply a memory aid. No spiritual grades, streaks, or penalties.</p>
-    </section>`;
+    const routines=routinesForToday(d);
+    return routines.length?'<section class="panel today-routines" aria-label="Worship for today">'+
+      '<div class="section-overline">THE LORD’S DAY</div><h2>Corporate worship</h2>'+
+      routines.map(r=>'<button type="button" class="routine-row routine-toggle '+
+        (d.routines[r.key]?'done':'')+'" data-action="toggle-routine" data-value="'+r.key+
+        '" aria-pressed="'+Boolean(d.routines[r.key])+'">'+
+        '<span class="routine-checkbox" aria-hidden="true">'+(d.routines[r.key]?'✓':'')+'</span>'+
+        '<span class="routine-copy"><span class="routine-title">'+escapeHtml(r.title)+'</span>'+
+        '<span class="routine-desc">Gather with the church; rest without filling the day.</span></span></button>').join('')+
+      '</section>':'';
   }
   function renderItem(item) {
     return `<article class="priority-item ${item.done ? 'done':''}"><div class="priority-row">
@@ -1188,17 +1284,38 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </div><div class="item-actions"><button class="text-action muted" type="button" data-action="move-task" data-id="${escapeHtml(item.id)}">Move to Later</button><button class="text-action" type="button" data-action="edit-task" data-id="${escapeHtml(item.id)}">Edit the step →</button></div></article>`;
   }
   function renderPriorities(d) {
-    const sunday = isSunday();
-    const sorted = [...d.items].sort((a,b) => CATEGORY[categoryOf(a.category)].rank - CATEGORY[categoryOf(b.category)].rank);
-    if (sunday) return `<section class="panel"><div class="section-overline">A DIFFERENT KIND OF DAY</div><div class="section-top"><div><h2>No ordinary work list</h2><p>Make room for worship, the people of God, and rest.</p></div><span class="pill warm">Lord's Day</span></div>
-      <div class="day-complete"><strong>Rest is not falling behind.</strong>Steward intentionally doesn't generate ordinary work or career-study tasks on Sundays. Attend to duties of necessity and mercy as needed.</div></section>`;
-    const limit = ENERGY[d.energy].max;
-    return `<section class="panel"><div class="section-top"><div><div class="section-overline">FOCUS ON WHAT MATTERS</div><h2>Work & essential priorities</h2><p>Protect your job and career growth. Keep optional church commitments in Later until you have capacity.</p></div><span class="pill">${d.items.length > limit ? `${d.items.length} recorded · ${limit} suggested` : `${d.items.length}/${limit} planned`}</span></div>
-      ${sorted.length ? `<div class="priority-list">${sorted.map(renderItem).join('')}</div>` : '<div class="empty-priority">Nothing you have to add. Start where you are.</div>'}
-      <div class="priorities-bottom"><span class="work-boundary">${d.energy === 'low' ? 'A lighter plan is a wise plan.' : 'Margin is part of the plan.'}</span>
-        <button class="btn secondary" type="button" data-action="add-task" ${d.items.length >= limit ? 'disabled' : ''}>+ Add a priority</button></div>
-      <p class="footnote">Today's capacity: ${ENERGY[d.energy].label.toLowerCase()}. You can adjust it anytime; unfinished items can wait in Later.</p>
-    </section>`;
+    if(isSunday()||!state.settings.responsibilitiesEnabled)return "";
+    const undone=d.items.filter(item=>!item.done);
+    const completed=d.items.filter(item=>item.done);
+    const focus=undone.find(item=>item.id===d.focusId)||undone[0]||null;
+    const others=undone.filter(item=>item.id!==focus?.id);
+    const itemRow=item=>'<div class="today-quick-task">'+
+      '<button class="check-circle" type="button" data-action="toggle-item" data-id="'+escapeHtml(item.id)+
+      '" aria-label="Mark '+escapeHtml(item.title)+' complete">✓</button>'+
+      '<button class="today-task-select" type="button" data-action="focus-item" data-id="'+escapeHtml(item.id)+'">'+
+      '<span>'+escapeHtml(item.title)+'</span><small>Choose next →</small></button></div>';
+    const finished=completed.length?'<details class="today-completed"><summary>✓ '+completed.length+
+      ' completed</summary><div class="today-quick-list">'+completed.map(item=>
+        '<div class="today-quick-task done"><button class="check-circle" aria-pressed="true" type="button" data-action="toggle-item" data-id="'+
+        escapeHtml(item.id)+'" aria-label="Undo completion of '+escapeHtml(item.title)+'">✓</button>'+
+        '<span class="today-task-finished">'+escapeHtml(item.title)+'</span></div>').join('')+
+      '</div></details>':'';
+    return '<section class="panel today-priorities" aria-label="Your optional priorities">'+
+      '<div class="section-top"><div><span class="section-overline">OPTIONAL RESPONSIBILITIES</span>'+
+      '<h2>Your priorities</h2></div><button type="button" class="text-action" data-action="change-pace">'+
+      'Energy: '+escapeHtml(ENERGY[d.energy].label)+' · Change</button></div>'+
+      (focus?'<article class="today-focused-task"><span class="section-overline">FOCUS WHEN YOU ARE READY</span>'+
+        '<h3>'+escapeHtml(focus.title)+'</h3>'+
+        '<div class="today-focused-actions">'+
+        '<button type="button" class="btn primary" data-action="toggle-item" data-id="'+escapeHtml(focus.id)+'">Mark done ✓</button>'+
+        '<button type="button" class="btn secondary" data-action="edit-task" data-id="'+escapeHtml(focus.id)+'">Edit</button>'+
+        '<button type="button" class="btn text" data-action="move-task" data-id="'+escapeHtml(focus.id)+'">Save for Later</button></div></article>':
+        '<div class="today-all-done">Nothing else planned. Add an item only if you want to.</div>')+
+      (others.length?'<div class="today-other-tasks"><span class="section-overline">ANY ORDER · '+others.length+' MORE</span>'+
+        '<div class="today-quick-list">'+others.map(itemRow).join('')+'</div></div>':'')+
+      finished+
+      '<div class="today-priority-bottom"><button type="button" class="btn secondary" data-action="add-task">+ Add a priority</button>'+
+      '<span class="ds-hint">Your energy choice is guidance, not a task limit.</span></div></section>';
   }
   function nextStep(d) {
     const task = [...d.items].sort((a,b) => CATEGORY[a.category].rank - CATEGORY[b.category].rank).find(x => !x.done);
@@ -1206,75 +1323,73 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     return isSunday() ? 'Be present in worship, fellowship and rest.' : 'Your work and essential responsibilities are covered. Make good use of your margin.';
   }
   function renderSide(d) {
-    const sunday = isSunday();
-    if (sunday) return `<aside class="today-side" aria-label="Lord's Day reflection">
-      <section class="panel reflection-card">
-        <div class="section-top"><div><div class="section-overline">OPTIONAL REFLECTION</div>
-          <h2>Worship and rest</h2><p>Reflect, fellowship and rest as appropriate. No ordinary task targets.</p></div></div>
-        <label for="day-reflection">A gratitude, lesson, or note</label>
-        <textarea id="day-reflection" maxlength="2000" placeholder="Today I'm grateful for…">${escapeHtml(d.reflection)}</textarea>
-        <div style="margin-top:15px"><button type="button" class="btn secondary" data-action="close-day">${d.closed ? 'Reopen today':'Close today gently'}</button></div>
-      </section></aside>`;
-    const energy = ENERGY[d.energy];
-    return `<aside class="today-side" aria-label="Daily guidance">
-      <section class="panel pace-card"><div class="pace-top"><span class="pill">${energy.icon} ${energy.label} capacity</span><span class="section-overline" style="margin:0">TODAY'S PACE</span></div>
-        <h2>One next step.<br>That's enough to begin.</h2><p>The app suggests a direction; it doesn't command your whole day.</p>
-        <div class="next-step"><small>YOUR NEXT SUGGESTED STEP</small><strong>${escapeHtml(nextStep(d))}</strong></div>
-        <button type="button" class="text-action" data-action="change-pace">Change today's pace →</button></section>
-      <section class="panel"><div class="section-overline">MARGIN IS WISE</div><div class="section-top"><div><h2>${sunday ? 'Rest with purpose' : 'Protect your limits'}</h2><p>${sunday ? 'The Lord’s Day is set apart.' : 'Completing your work is different from filling every available hour.'}</p></div></div>
-        ${sunday ? '<p class="work-boundary"><span class="work-mark">✧</span> Worship, care for others, and take a holy rest.</p>' : `<p class="work-boundary"><span class="work-mark">◷</span> Your chosen work boundary is <strong>${state.settings.workHours} hours</strong> per day.</p><p class="work-boundary">Time logging and automatic stop alerts are not in this version. This is a reminder to plan realistically.</p>`}
-        <p class="footnote">When plans change, you may simply adjust them. No penalty.</p></section>
-      <section class="panel reflection-card"><div class="section-top"><div><div class="section-overline">OPTIONAL TWO-MINUTE REFLECTION</div><h2>What mattered today?</h2><p>A sentence is enough. No journal routine to maintain yet.</p></div></div>
-        <label for="day-reflection">A gratitude, a lesson, or a note</label><textarea id="day-reflection" maxlength="2000" placeholder="Today I’m grateful for…">${escapeHtml(d.reflection)}</textarea>
-        <div class="review-note"><span aria-hidden="true">✓</span><span>Notes save on this device while you type.</span></div>
-        <div style="margin-top:15px"><button type="button" class="btn secondary" data-action="close-day">${d.closed ? 'Reopen today' : 'Close today gently'}</button></div>
-        ${d.closed ? `<p class="footnote">Today is closed for now. You may reopen it anytime; unfinished items are not failures.</p>`:''}
-      </section>
-    </aside>`;
+    return '<aside class="today-side"><details class="today-reflection">'+
+      '<summary>Optional reflection <span aria-hidden="true">▾</span></summary>'+
+      '<div class="today-reflection-body"><label for="day-reflection">A thought or a gratitude</label>'+
+      '<textarea id="day-reflection" maxlength="2000" placeholder="Today I am grateful for…">'+
+      escapeHtml(d.reflection)+'</textarea>'+
+      '<button type="button" class="btn text" data-action="close-day">'+
+      (d.closed?'Reopen today':'Finish today')+'</button></div></details></aside>';
   }
   function renderTodayBookQueue() {
-    // Sunday remains corporate-worship-first; optional personal books stay available in Books.
-    if(isSunday()||!state.profileReady||!window.StewardBookSchedule)return "";
+    if(isSunday()||!state.profileReady||!state.settings.booksEnabled||!window.StewardBookSchedule)
+      return "";
     const cards=window.StewardBookSchedule.scheduledBooks(state.books,currentKey);
     if(!cards.length)return "";
-    return `<section class="panel today-book-queue" aria-label="Scheduled book reading">
-      <div class="section-top"><div><span class="section-overline">MY BOOKS · READING FOR TODAY</span>
-        <h2>Your next pages</h2><p>Only readings due now. Unfinished sessions stay here until you mark them complete.</p>
-      </div></div>
-      <div class="today-book-list">${cards.map(entry=>{
-        const b=entry.book,session=entry.session,p=entry.percent;
-        const location=session.pageStart?"Pages "+session.pageStart+(session.pageEnd?"–"+session.pageEnd:""):
-          session.chapterStart||"A focused reading session";
-        return `<article class="today-book-card">
-          <div><span class="today-book-status">${entry.carried?"Still in progress · from "+escapeHtml(entry.date):"Planned for today"}</span>
-            <h3>${escapeHtml(b.title)}</h3>
-            <p><strong>${escapeHtml(session.label)}</strong><br>${escapeHtml(location)}</p>
-          </div>
-          <div class="today-book-progress">
-            <div class="today-book-progress-caption"><span>Session progress</span><strong>${p}%</strong></div>
-            <div class="books-meter" role="progressbar" aria-label="Reading progress for ${escapeHtml(b.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}">
-              <span style="width:${p}%"></span></div>
-          </div>
-          <button type="button" class="btn primary today-book-open" data-today-book="${escapeHtml(b.id)}"
-            data-session="${escapeHtml(session.id)}">${b.type==="physical"?"Open reading tracker":"Continue this reading"} →</button>
-        </article>`;
-      }).join("")}</div>
-    </section>`;
+    const show=entry=>{
+      const b=entry.book,session=entry.session,p=entry.percent;
+      const where=session.pageStart?'Pages '+session.pageStart+(session.pageEnd?'–'+session.pageEnd:''):
+        session.chapterStart||'A short reading';
+      return '<article class="today-book-card">'+
+        '<div><span class="today-book-status">'+
+          (entry.carried?'Continue from '+escapeHtml(entry.date):'Planned for today')+'</span>'+
+          '<h3>'+escapeHtml(b.title)+'</h3>'+
+          '<p>'+escapeHtml(session.label)+' · '+escapeHtml(where)+'</p></div>'+
+        '<div class="today-book-progress"><div class="books-meter" role="progressbar"'+
+          ' aria-label="Reading progress for '+escapeHtml(b.title)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+p+'">'+
+          '<span style="width:'+p+'%"></span></div></div>'+
+        '<button type="button" class="btn primary today-book-open" data-today-book="'+
+          escapeHtml(b.id)+'" data-session="'+escapeHtml(session.id)+'">'+
+          (b.type==='physical'?'Open tracker':'Continue reading')+' →</button></article>';
+    };
+    const more=cards.length>1?'<details class="today-books-more"><summary>'+
+      (cards.length-1)+' more scheduled '+(cards.length===2?'reading':'readings')+'</summary>'+
+      cards.slice(1).map(show).join('')+'</details>':'';
+    return '<section class="panel today-book-queue" aria-label="Scheduled reading">'+
+      '<div class="section-top"><div><span class="section-overline">MY BOOKS · TODAY</span>'+
+      '<h2>Continue reading</h2></div></div>'+
+      '<div class="today-book-list">'+show(cards[0])+more+'</div></section>';
   }
   function renderToday() {
-    const sunday = isSunday();
-    el('today-date').textContent = dayText();
-    el('day-badge').textContent = sunday ? 'The Lord’s Day' : day() ? 'An intentional day' : 'Begin simply';
-    el('hero-subtitle').textContent = sunday ? 'Worship first. Rest intentionally. Nothing to prove.' : 'Protect what matters, then give your best to the next useful step.';
-    const name = state.settings.name.trim();
-    el('today-title').innerHTML = sunday ? 'A day set apart<br><em>for the Lord.</em>' : name ? `A good day, ${escapeHtml(name)}.<br><em>One step at a time.</em>` : 'Make room for<br><em>what matters.</em>';
-    const content = el('today-content');
-    if (!state.profileReady) { content.innerHTML = renderOnboard(); return; }
-    const d = day();
-    if (!d && sunday) { startPlan(); return; }
-    if (!d) { content.innerHTML = renderTodayBookQueue() + (window.StewardDiscipleship?.presenceToday?.()||"") + renderCheckin(); return; }
-    content.innerHTML = `<div class="day-topline"><p>${sunday ? 'The Lord’s Day is set apart for worship and rest.' : '<strong>Paid work and a realistic workload come first.</strong> Add extra responsibilities only when you have room.'}</p><span class="pill subtle">${d.closed ? 'Day gently closed' : 'Today in progress'}</span></div>
-      ${renderTodayBookQueue()}${window.StewardDiscipleship?.presenceToday?.()||''}<div class="today-layout"><div class="today-main">${sunday ? renderRoutines(d) : renderPriorities(d)}</div>${renderSide(d)}</div>`;
+    const sunday=isSunday();
+    el('today-date').textContent=dayText();
+    el('day-badge').textContent=sunday?"The Lord's Day":day()?'Today':'Begin simply';
+    el('hero-subtitle').textContent=sunday?'Gather with the church and rest.':
+      'Read, care, work and rest at a gentle pace.';
+    const name=state.settings.name.trim();
+    el('today-title').innerHTML=sunday?'A day set apart<br><em>for the Lord.</em>':
+      name?'Good day, '+escapeHtml(name)+'.<br><em>Begin simply.</em>':'Make room for<br><em>what matters.</em>';
+    const content=el('today-content');
+    if(!state.profileReady){content.innerHTML=renderOnboard();return;}
+    let d=day();
+    // Optional work planning must never block Scripture, books or Sunday.
+    if(!d&&(sunday||!state.settings.responsibilitiesEnabled)){
+      startPlan({silent:true});return;
+    }
+    if(!d){
+      content.innerHTML='<div class="today-stack">'+renderTodayBookQueue()+
+        (window.StewardDiscipleship?.presenceToday?.()||'')+renderCheckin()+'</div>';
+      return;
+    }
+    const book=renderTodayBookQueue(),presence=window.StewardDiscipleship?.presenceToday?.()||'';
+    const empty=!state.settings.personalRhythm&&!state.settings.familyRhythm&&
+      !state.settings.booksEnabled&&!state.settings.presenceRhythm&&!state.settings.responsibilitiesEnabled;
+    content.innerHTML='<div class="today-stack">'+
+      (sunday?renderRoutines(d):book+presence+
+        (empty?'<section class="panel today-start-bible"><h2>Open Scripture anytime.</h2>'+
+          '<button type="button" class="btn primary" data-open-bible="true">Open Bible →</button></section>':'')+
+        renderPriorities(d))+
+      renderSide(d)+'</div>';
   }
   function renderLater() {
     const list = el('later-list');
@@ -1282,20 +1397,46 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (!state.later.length) { list.innerHTML = `<div class="inbox-empty"><span aria-hidden="true">☼</span>Your Later list is clear.<br>Nothing needs your attention here right now.</div>`; return; }
     list.innerHTML = `<div class="inbox-list">${[...state.later].reverse().map(item => `<div class="inbox-item"><div>
       <span class="priority-category">${escapeHtml(categoryLabel(item.category))}</span><span class="inbox-item-title">${escapeHtml(item.title)}</span></div>
-      <div class="inbox-actions"><button type="button" class="text-action" data-action="promote" data-id="${escapeHtml(item.id)}" ${isSunday() || !day() || day().items.length >= ENERGY[day().energy].max ? 'disabled title="Plan your day first, or free up a priority slot"':''}>Today →</button>
+      <div class="inbox-actions"><button type="button" class="text-action" data-action="promote" data-id="${escapeHtml(item.id)}" ${isSunday() || !day() || day().items.length >= 30 || !state.settings.responsibilitiesEnabled ? 'disabled title="Plan your day first, or free up a priority slot"':''}>Today →</button>
       <button type="button" class="icon-btn" data-action="remove-later" data-id="${escapeHtml(item.id)}" aria-label="Remove ${escapeHtml(item.title)} from Later">×</button></div></div>`).join('')}</div>`;
   }
   function renderSettings() {
     const form = el('settings-form');
     form.elements.name.value = state.settings.name;
-    form.elements.growth.value = state.settings.growth;
-    form.elements.hours.value = String(state.settings.workHours);
     form.elements.theme.value = state.settings.theme;
-    form.elements.personalRhythm.checked = state.settings.personalRhythm;
-    form.elements.familyRhythm.checked = state.settings.familyRhythm;
-    form.elements.presenceRhythm.checked = state.settings.presenceRhythm;
+    form.elements.interests.value = state.settings.learningInterests.join(', ');
+    const o=state.worship.options, summary=el('settings-work-duration');
+    if(summary){
+      const start=window.StewardShift.parseClock?.(o.workStart);
+      const end=window.StewardShift.parseClock?.(o.workEnd);
+      const a=typeof start==='number'?start:null,b=typeof end==='number'?end:null;
+      const duration=a!==null&&b!==null&&a!==b?(b-a+1440)%1440:null;
+      summary.innerHTML=(duration===null?'Work schedule not set.':
+        'Work schedule: '+escapeHtml(window.StewardShift.formatTime(o.workStart))+'–'+
+        escapeHtml(window.StewardShift.formatTime(o.workEnd))+
+        ' · '+(Math.floor(duration/60)?Math.floor(duration/60)+'h ':'')+
+        (duration%60?duration%60+'m':'')+' per shift.')+
+        ' <button type="button" class="text-action" data-action="go-work-hours">Edit schedule →</button>';
+    }
   }
-  function renderAll() { setTheme(); renderToday(); renderLater(); renderSettings(); switchTab(activeTab, { resetScroll: false }); }
+  function renderNavigation() {
+    const setupDone=state.profileReady;
+    document.body.classList.toggle('steward-ready',setupDone);
+    document.body.classList.toggle('steward-setup',!setupDone);
+    const worship=document.querySelector('.main-nav [data-tab="worship"]');
+    const books=document.querySelector('.main-nav [data-tab="books"]');
+    const more=document.querySelector('.main-nav [data-tab="more"]');
+    if(worship)worship.hidden=!setupDone||!(state.worship.options.privateEnabled||state.worship.options.familyEnabled);
+    if(books)books.hidden=!setupDone||!state.settings.booksEnabled;
+    if(more)more.hidden=!setupDone;
+    if(!setupDone&&activeTab!=='today')activeTab='today';
+    if((activeTab==='worship'&&worship?.hidden)||(activeTab==='books'&&books?.hidden))
+      activeTab='today';
+  }
+  function renderAll() {
+    setTheme();renderNavigation();renderToday();renderLater();renderSettings();
+    switchTab(activeTab,{resetScroll:false});
+  }
 
   function openTask(item) {
     if (!day() || isSunday()) return;
@@ -1309,29 +1450,26 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     el('task-title').focus();
   }
   function adjustEnergy(newEnergy) {
-    if (!ENERGY[newEnergy] || !day()) return;
-    const d = day();
-    const old = d.energy;
-    d.energy = newEnergy;
-    selectedEnergy = newEnergy;
-    const limit = ENERGY[newEnergy].max;
-    let moved = 0;
-    while (d.items.length > limit) {
-      const lastIndex = [...d.items].map((x,i) => ({ x,i })).reverse().find(entry => !entry.x.done)?.i;
-      if (lastIndex == null) break; // Never silently remove completed accomplishments.
-      const item = d.items.splice(lastIndex,1)[0];
-      state.later.push(cleanLater({ title:item.title, category:item.category }));
-      moved++;
-    }
-    touch(); renderToday(); renderLater();
-    if (moved) toast(`Plan softened. ${moved} optional ${moved === 1 ? 'step is' : 'steps are'} safe in Later.`);
-    else if (old !== newEnergy) toast(`Today's pace is now ${ENERGY[newEnergy].label.toLowerCase()}.`);
+    if(!ENERGY[newEnergy]||!day())return;
+    const old=day().energy;
+    day().energy=newEnergy;selectedEnergy=newEnergy;
+    touch();renderToday();
+    if(old!==newEnergy)toast('Energy updated. Every task stays available in any order.');
   }
   function handleAction(button) {
     const action = button.dataset.action;
     const value = button.dataset.value;
     const itemId = button.dataset.id;
     const d = day();
+    if (action === 'setup-back') {onboardStep=Math.max(1,onboardStep-1);redrawSetup();return;}
+    if (action === 'setup-finish') {finishSetup();return;}
+    if (action === 'setup-cancel') {editingSetup=false;onboardStep=1;el('setup-dialog')?.close();return;}
+    if (action === 'review-setup') {beginSetupReview();return;}
+    if (action === 'go-work-hours') {
+      const disclosure=el('settings-advanced');if(disclosure)disclosure.open=true;
+      el('work-protection-panel')?.scrollIntoView({behavior:'smooth',block:'start'});
+      return;
+    }
     if (action === 'choose-energy' && ENERGY[value]) { selectedEnergy = value; renderToday(); return; }
     if (action === 'start-plan') { startPlan(); return; }
     if (action === 'toggle-routine' && d) {
@@ -1344,14 +1482,24 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       }
       touch(); renderToday(); return;
     }
+    if (action === 'focus-item' && d) {
+      const target=d.items.find(x=>x.id===itemId&&!x.done);
+      if(target){d.focusId=target.id;touch();renderToday();}
+      return;
+    }
     if (action === 'toggle-item' && d) {
       const item = d.items.find(x => x.id === itemId);
-      if (item) { item.done = !item.done; touch(); renderToday(); }
+      if (item) {
+        item.done=!item.done;
+        if(item.done&&d.focusId===item.id)d.focusId="";
+        if(!item.done&&!d.focusId)d.focusId=item.id;
+        touch();renderToday();
+      }
       return;
     }
     if (action === 'add-task' && d) {
-      if (d.items.length >= ENERGY[d.energy].max) { toast('There is enough on today’s plate. Move something to Later first.'); return; }
-      openTask(null); return;
+      if(d.items.length>=30){toast('Maximum 30 priorities. Archive or move some to Later first.');return;}
+      openTask(null);return;
     }
     if (action === 'edit-task' && d) { openTask(d.items.find(x => x.id === itemId)); return; }
     if (action === 'close-task') { el('task-dialog').close(); return; }
@@ -1385,9 +1533,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const i = state.later.findIndex(x => x.id === itemId);
       if (i < 0 || !d) return;
       if (isSunday()) { toast('Ordinary tasks can wait until after the Lord’s Day.'); return; }
-      if (d.items.length >= ENERGY[d.energy].max) { toast('Your day is already full. Move another priority to Later first.'); return; }
+      if(!state.settings.responsibilitiesEnabled){toast('Enable optional priorities in Review my setup first.');return;}
+      if(d.items.length>=30){toast('Move a priority to Later before adding more.');return;}
       const item = state.later.splice(i,1)[0];
-      d.items.push(makeItem(item.title,item.category,'When I have an open window'));
+      const newItem=makeItem(item.title,item.category,'When I have an open window');
+      d.items.push(newItem);
+      if(!d.items.some(x=>x.id===d.focusId&&!x.done))d.focusId=newItem.id;
       touch(); renderLater(); renderToday(); toast('Moved into your plan for today.'); return;
     }
     if (action === 'remove-later') {
@@ -1430,15 +1581,25 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   function handleSubmit(event) {
     const form = event.target;
-    if (form.id === 'onboard-form') {
+    if (form.id === 'onboard-step1') {
       event.preventDefault();
-      const data = new FormData(form);
-      state.settings.name = safeText(data.get('name'),50).trim();
-      state.settings.growth = safeText(data.get('growth'),100).trim();
-      state.settings.workHours = Number(data.get('hours')) || 6;
-      state.profileReady = true;
-      save(); renderAll(); toast('Welcome. Begin with the capacity you actually have.');
-      return;
+      const fd = new FormData(form);
+      for(const key of ['personal','books','family','planning','presence'])onboardDraft[key]=fd.has(key);
+      onboardStep=2;redrawSetup();return;
+    }
+    if (form.id === 'onboard-step2') {
+      event.preventDefault();
+      const fd = new FormData(form);
+      onboardDraft.name=safeText(fd.get('name'),50).trim();
+      const trans=String(fd.get('translation')||'BSB');
+      onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB'].includes(trans)?trans:'BSB';
+      const sizeValue=fd.get('householdSize');
+      if(sizeValue!==null){
+        const total=Number(sizeValue);
+        onboardDraft.householdSize=Number.isInteger(total)?Math.max(1,Math.min(15,total)):1;
+        onboardDraft.includeSpouse=onboardDraft.householdSize>1&&fd.has('includeSpouse');
+      }
+      onboardStep=3;redrawSetup();return;
     }
     if (form.id === 'later-form') {
       event.preventDefault();
@@ -1452,10 +1613,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (form.id === 'settings-form') {
       event.preventDefault();
       const data = new FormData(form);
-      state.settings = cleanSettings({
-        name:data.get('name'), growth:data.get('growth'), workHours:Number(data.get('hours')),
-        theme:data.get('theme'), personalRhythm:form.elements.personalRhythm.checked,
-        familyRhythm:form.elements.familyRhythm.checked, presenceRhythm:form.elements.presenceRhythm.checked
+      const interests=String(data.get('interests')||'').split(/[,\n]+/)
+        .map(x=>safeText(x.trim(),70)).filter(Boolean);
+      state.settings = cleanSettings({...state.settings,
+        name:data.get('name'), learningInterests:interests, theme:data.get('theme')
       });
       save(); setTheme(); renderToday(); renderSettings(); toast('Preferences saved.');
       return;
@@ -1469,7 +1630,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const category = categoryOf(data.get('category'));
       const existing = day().items.find(x => x.id === draftTaskId);
       if (existing) { existing.title = title; existing.category = category; existing.cue = safeText(data.get('cue'),100).trim(); }
-      else if (day().items.length < ENERGY[day().energy].max) { day().items.push(makeItem(title,category,safeText(data.get('cue'),100).trim())); }
+      else if(day().items.length<30){day().items.push(makeItem(title,category,safeText(data.get('cue'),100).trim()));}
       else { toast('Your current plan is full.'); return; }
       touch(); el('task-dialog').close(); renderToday(); toast('Priority saved.');
     }
@@ -1589,6 +1750,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         window.dispatchEvent(new CustomEvent('steward:day-changed'));
       }
       const ok = save();
+      renderSettings();
       window.dispatchEvent(new CustomEvent('steward:worship-updated'));
       return ok;
     },
