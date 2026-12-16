@@ -26,7 +26,7 @@ assert(html.includes('src="./steward-simple.css"'),'Compact visual styles must b
 assert(html.includes("base.worship = cleanWorship(parsed.worship)"),'Cloud data sanitizer must preserve worship');
 assert(html.includes("updateWorship: (mutator)"),'Worship sync bridge missing');
 assert(html.includes("if (sunday) {\n      // Sunday has one simple worship reminder"),'Sunday must remain corporate worship only');
-assert(html.includes("if (!d && sunday) { startPlan(); return; }"),'Sunday should not require energy check-in');
+assert(html.includes("sunday||!state.settings.responsibilitiesEnabled"),'Sunday and Bible-only users must bypass energy check-in');
 assert(html.includes("work: { label: 'Work', rank: 1 }"),'Paid work needs protected priority');
 assert(html.includes("currentKey = nowDayKey();"),'Planning day initialized from shift context');
 assert(html.includes("window.StewardShift.context(state.worship.options)"),'Night shift date calculation missing');
