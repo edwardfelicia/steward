@@ -157,3 +157,9 @@
  .bible-empty{padding:17px}
  .bible-empty .worship-actions>*{flex:1 1 160px;justify-content:center}
 }
+
+/* Edge-to-edge mobile reader, including unfolded foldables. */
+@media(max-width:1000px),(pointer:coarse){
+ .bible-dialog,.bible-dialog.with-study-pane{inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;box-shadow:none;box-sizing:border-box;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+ .bible-dialog::backdrop{background:var(--paper);backdrop-filter:none}
+}
