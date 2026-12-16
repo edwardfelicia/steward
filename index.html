@@ -420,8 +420,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button type="button" class="nav-btn" data-tab="worship"><span class="nav-symbol" aria-hidden="true">✦</span> Worship</button>
          <button type="button" class="nav-btn" data-open-bible="true"><span class="nav-symbol" aria-hidden="true">✝</span> Bible</button>
         <button type="button" class="nav-btn" data-tab="books"><span class="nav-symbol" aria-hidden="true">▣</span> Books</button>
-        <button type="button" class="nav-btn" data-tab="later"><span class="nav-symbol" aria-hidden="true">▤</span> Later</button>
-        <button type="button" class="nav-btn" data-tab="settings"><span class="nav-symbol" aria-hidden="true">⚙</span> Settings</button>
+        <button type="button" class="nav-btn" data-tab="more"><span class="nav-symbol" aria-hidden="true">☰</span> More</button>
       </nav>
       <div class="topbar-account">
         <button type="button" class="header-theme-toggle" id="header-theme-toggle"
@@ -491,6 +490,15 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <h1 id="books-title">My reading library.</h1>
           <p>Physical books and digital copies, at a pace that serves you.</p></div></div>
         <div id="books-root" aria-live="off"><p>Opening your library…</p></div>
+      </section>
+      <section id="screen-more" class="screen" aria-labelledby="more-title" hidden>
+        <div class="page-heading"><div><span class="eyebrow dark">YOUR SPACE</span><h1 id="more-title">More, when you need it.</h1></div></div>
+        <div class="more-options">
+          <button type="button" class="more-option" data-tab="later"><span aria-hidden="true">▤</span>
+            <span><strong>Saved for Later</strong><small>Ideas and responsibilities you've chosen to keep.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" data-tab="settings"><span aria-hidden="true">⚙</span>
+            <span><strong>Settings</strong><small>Reading, worship, household and account preferences.</small></span><b aria-hidden="true">›</b></button>
+        </div>
       </section>
       <section id="screen-later" class="screen" aria-labelledby="later-title" hidden>
         <div class="page-heading"><div><div class="eyebrow dark">SPACE FOR LATER</div><h1 id="later-title">Park it. Keep your peace.</h1><p>Capture a responsibility without letting it take over today.</p></div><div class="heading-icon" aria-hidden="true">↗</div></div>
@@ -1070,10 +1078,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
   }
   function switchTab(name, options = {}) {
-    activeTab = ['today','worship','books','later','settings'].includes(name) ? name : 'today';
+    activeTab = ['today','worship','books','more','later','settings'].includes(name) ? name : 'today';
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
-      const on = b.dataset.tab === activeTab;
+      const on = b.dataset.tab === activeTab ||
+        (b.classList.contains('nav-btn') && b.dataset.tab === 'more' &&
+          ['later','settings'].includes(activeTab));
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     });
@@ -1387,7 +1397,21 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         ' per scheduled shift. Automatically calculated.';
     }
   }
-  function renderAll() { setTheme(); renderToday(); renderLater(); renderSettings(); switchTab(activeTab, { resetScroll: false }); }
+  function renderNavigation() {
+    const setupDone=state.profileReady;
+    const worship=document.querySelector('.main-nav [data-tab="worship"]');
+    const books=document.querySelector('.main-nav [data-tab="books"]');
+    const more=document.querySelector('.main-nav [data-tab="more"]');
+    if(worship)worship.hidden=!setupDone||!(state.worship.options.privateEnabled||state.worship.options.familyEnabled);
+    if(books)books.hidden=!setupDone||!state.settings.booksEnabled;
+    if(more)more.hidden=!setupDone;
+    if((activeTab==='worship'&&worship?.hidden)||(activeTab==='books'&&books?.hidden))
+      activeTab='today';
+  }
+  function renderAll() {
+    setTheme();renderNavigation();renderToday();renderLater();renderSettings();
+    switchTab(activeTab,{resetScroll:false});
+  }
 
   function openTask(item) {
     if (!day() || isSunday()) return;
