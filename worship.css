@@ -98,9 +98,9 @@
 .family-flow-practice>.worship-card{margin-top:13px}
 .family-flow-prep form{margin-top:20px}
 .family-flow-prep textarea{line-height:1.6}
-.family-flow-steps{display:flex;flex-wrap:wrap;gap:5px;padding:10px 0;border-top:1px solid var(--line)}
-.family-flow-steps span{font-size:11px;padding:7px 10px;border-radius:7px;color:var(--muted);background:var(--soft-2)}
-.family-flow-steps span.current{font-weight:800;color:var(--accent-dark);background:var(--soft)}
+.family-flow-steps{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0;margin:0;list-style:none;border-top:1px solid var(--line)}
+.family-flow-steps li{font-size:11px;padding:9px 10px;border-radius:7px;color:var(--muted);background:var(--soft-2);text-align:center}
+.family-flow-steps li.current{font-weight:800;color:var(--accent-dark);background:var(--soft);box-shadow:inset 0 0 0 1px var(--accent)}
 .family-flow-stage{min-height:225px;padding:18px 0 25px;border-top:1px solid var(--line)}
 .family-flow-stage h2{font-size:clamp(25px,4vw,33px);margin:0 0 20px}
 .family-flow-stage .family-reading-title{color:var(--ink);font:500 clamp(21px,3.8vw,28px)/1.4 Georgia,serif;
@@ -111,8 +111,21 @@
 .family-primary-actions{padding-top:10px}
 .family-primary-actions .btn{min-height:46px}
 @media(max-width:560px){.worship-flow-track{font-size:11px}
-  .family-flow-steps span{font-size:10px;flex:1;text-align:center;padding:7px 4px}
+  .family-flow-steps li{font-size:11px;flex:1 1 79px;padding:9px 6px}
   .family-flow-stage{min-height:195px}
   .worship-finish{flex-direction:column;align-items:flex-start}
   .worship-finish .btn{width:100%}
+}
+
+/* Phase T.4: an accessible, calm guide rather than five cramped tabs. */
+.family-flow-stage:focus{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.family-flow-stage .worship-actions .btn,
+.family-flow-prep .worship-actions .btn,
+.family-flow-home .worship-actions .btn{min-height:44px}
+.family-flow-present .family-primary-actions{display:flex;flex-wrap:wrap;gap:9px}
+.family-flow-present .family-primary-actions .btn:focus-visible,
+.family-flow-prep .worship-actions .btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(max-width:560px){
+ .family-flow-present .family-primary-actions .btn.primary{flex:1 1 100%;order:-1}
+ .family-flow-present .family-primary-actions .btn:not(.primary){flex:1 1 135px}
 }
