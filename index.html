@@ -1239,7 +1239,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     // Save a separate daily checklist only when the person opted into planning.
     // Later is an inbox and is NEVER silently promoted into Today's obligations.
     if(!sunday && state.settings.responsibilitiesEnabled)
-      items.push(makeItem('My most important responsibility today','work','Choose when to work on this'));
+      items.push(makeItem('My most important responsibility today','other','Do it at a time that works for you'));
     state.days[currentKey]={
       date:currentKey,energy:selectedEnergy,createdAt:new Date().toISOString(),
       updatedAt:new Date().toISOString(),
