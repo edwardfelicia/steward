@@ -679,7 +679,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
 
   const defaults = () => ({
     version: VERSION, profileReady: false,
-    settings: { name: '', growth: '', workHours: 6, theme: 'system', personalRhythm: true, familyRhythm: true, presenceRhythm: true },
+    settings: { name: '', growth: '', learningInterests: [], workHours: 6, theme: 'system',
+      personalRhythm: true, familyRhythm: false, presenceRhythm: false,
+      familyRole: 'none', booksEnabled: false, responsibilitiesEnabled: false,
+      householdSize: 1, includeSpouse: false },
     days: {}, later: [], books: [], worship: cleanWorship({}), discipleship: cleanDiscipleship({})
   });
   const safeText = (val, max = 180) => String(val == null ? '' : val).slice(0, max);
@@ -703,13 +706,25 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   let saveNoteTimeout;
 
   function cleanSettings(input = {}) {
+    const rawInterests = Array.isArray(input.learningInterests) ? input.learningInterests :
+      (typeof input.growth === 'string' && input.growth.trim() ? [input.growth] : []);
+    const interests = [...new Set(rawInterests.slice(0,12)
+      .map(value => safeText(value,70).trim()).filter(Boolean))].slice(0,8);
+    const householdSize = Number(input.householdSize);
     return {
-      name: safeText(input.name, 50), growth: safeText(input.growth, 100),
-      workHours: [3,4,5,6,7,8,9,10,12].includes(Number(input.workHours)) ? Number(input.workHours) : 6,
+      name: safeText(input.name, 50), growth: safeText(input.growth,100), // Legacy: read, but never auto-schedule.
+      learningInterests: interests,
+      workHours: [3,4,5,6,7,8,9,10,12].includes(Number(input.workHours)) ? Number(input.workHours) : 6, // legacy backup compatibility
       theme: ['system','light','dark'].includes(input.theme) ? input.theme : 'system',
       personalRhythm: input.personalRhythm !== false,
       familyRhythm: input.familyRhythm !== false,
-      presenceRhythm: input.presenceRhythm !== false
+      presenceRhythm: input.presenceRhythm !== false,
+      booksEnabled: input.booksEnabled !== false, // Missing fields on older profiles preserve existing access.
+      responsibilitiesEnabled: input.responsibilitiesEnabled !== false,
+      familyRole: ['none','participant','leader'].includes(input.familyRole) ? input.familyRole :
+        (input.familyRhythm === false ? 'none' : 'leader'),
+      householdSize: Number.isInteger(householdSize) ? Math.max(1, Math.min(15,householdSize)) : 1,
+      includeSpouse: input.includeSpouse !== false
     };
   }
   function cleanReadingPlan(value) {
@@ -1005,7 +1020,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           presence: d.routines?.presence === true, corporate: d.routines?.corporate === true
         },
         items: Array.isArray(d.items) ? d.items.slice(0,30).map(cleanTask).filter(Boolean) : [],
-        reflection: safeText(d.reflection,2000), closed: d.closed === true
+        reflection: safeText(d.reflection,2000), closed: d.closed === true,
+        focusId: safeText(d.focusId,90)
       };
     }
     return base;
