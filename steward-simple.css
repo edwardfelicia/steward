@@ -195,3 +195,19 @@
 @media(prefers-reduced-motion:reduce){
  .setup-choice,.more-option,.today-quick-task{scroll-behavior:auto;transition:none}
 }
+
+
+/* Phase T.3: a single calm entry point for voluntary Scripture and family worship. */
+.today-worship-shortcuts{display:flex;align-items:center;justify-content:space-between;
+ gap:16px;flex-wrap:wrap}
+.today-worship-copy{flex:1 1 250px;min-width:0}
+.today-worship-copy h2{font:500 23px/1.25 Georgia,serif;margin:3px 0 5px}
+.today-worship-copy p{font-size:12px;color:var(--muted);margin:0;line-height:1.5}
+.today-worship-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.today-worship-buttons .btn{min-height:44px}
+.today-worship-buttons .btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){
+ .today-worship-shortcuts{align-items:stretch}
+ .today-worship-buttons{width:100%}
+ .today-worship-buttons .btn{flex:1 1 160px}
+}
