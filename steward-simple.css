@@ -132,3 +132,17 @@
  .today-priorities .section-top{align-items:flex-start}
  .today-priorities .section-top h2{font-size:21px}
 }
+
+/* Secondary book sessions should not turn Today into a scrolling library. */
+.today-books-more{margin-top:10px;padding:10px 0 0;border-top:1px solid var(--line)}
+.today-books-more summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--accent);
+ padding:4px 0 10px}
+.today-books-more .today-book-card{margin:10px 0 0}
+.steward-ready .install-invite,.steward-ready .cloud-invite{margin:0 0 13px;padding:10px 13px;
+ border-radius:11px}
+.steward-ready .install-invite p,.steward-ready .cloud-invite p{font-size:11px}
+.steward-ready #screen-worship .worship-head{margin:12px 0 15px}
+.steward-ready #screen-worship .worship-head h1{font-size:clamp(26px,3.9vw,36px);margin:4px 0}
+.steward-ready #screen-worship .worship-head p{font-size:12px}
+.steward-ready #screen-worship .worship-card{padding:18px 20px}
+@media(max-width:600px){.steward-ready #screen-worship .worship-card{padding:15px}}
