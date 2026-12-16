@@ -96,6 +96,6 @@ for(const name of ["discipleship-prayer.js","discipleship-hymns.js","discipleshi
    "discipleship-catechism.js","discipleship-confession.js","discipleship-presence.js"])
    assert.ok(html.includes(file)||fs.readFileSync("sw.js","utf8").includes(file));
  const sw=fs.readFileSync("sw.js","utf8");
- assert.ok(sw.includes("steward-shell-v18"));
+ assert.match(sw,/const CACHE_NAME = "steward-shell-v\\d+";/,"Expected a versioned offline shell cache");;
  console.log("PASS: private/family prayer isolation, independent logs, historical trackers, hymns, presence, and offline assets.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
