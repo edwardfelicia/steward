@@ -33,6 +33,7 @@ jobs:
           node test/settings-scroll.cjs
           node test/onboarding-today.cjs
           node test/presence-rotation.cjs
+          node test/phase-t-acceptance.cjs
       - name: Verify optional WEB pack
         run: |
           python3 - <<'PY'
