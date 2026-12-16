@@ -402,6 +402,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <link rel="stylesheet" href="./discipleship.css" />
   <link rel="stylesheet" href="./hymn-library.css" />
   <link rel="stylesheet" href="./public-family.css" />
+  <link rel="stylesheet" href="./steward-simple.css" />
   <title>Steward — Make room for what matters</title>
 </head>
 <body>
@@ -1428,6 +1429,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(worship)worship.hidden=!setupDone||!(state.worship.options.privateEnabled||state.worship.options.familyEnabled);
     if(books)books.hidden=!setupDone||!state.settings.booksEnabled;
     if(more)more.hidden=!setupDone;
+    if(!setupDone&&activeTab!=='today')activeTab='today';
     if((activeTab==='worship'&&worship?.hidden)||(activeTab==='books'&&books?.hidden))
       activeTab='today';
   }
