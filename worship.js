@@ -419,14 +419,14 @@
       return;
     }
     const pos=position(w), shift=onShift(w);
-    workBanner.hidden = false;
+    workBanner.hidden = !current().settings.responsibilitiesEnabled;
     workBanner.dataset.onshift = String(shift);
     const start=w.options.workStart, end=w.options.workEnd;
     const range = start && end ? displayClock(start) + " – " + displayClock(end) +
       (bridge.workContext().overnight ? " (next day)" : "") : "";
-    const workText = shift ? "You're on shift: " + range + ". Give paid work your attention."
-      : range ? "Your shift: " + range + ". Keep optional church follow-ups in Later."
-      : "Protect your job and certification/study time before optional commitments.";
+    const workText = shift ? "On your scheduled shift: " + range + "."
+      : range ? "Scheduled work window: " + range + "."
+      : "Choose your hours in Settings if you use optional work planning.";
     workBanner.innerHTML = `<span aria-hidden="true">◷</span><div><strong>${shift ? "On shift · Work first" : "Work & professional growth"}</strong>
       <p>${workText}</p></div>
       <button type="button" class="text-action" data-worship-action="work-settings">Work hours →</button>`;
