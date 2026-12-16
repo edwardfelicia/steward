@@ -1186,16 +1186,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(dialog){dialog.innerHTML=renderOnboard();dialog.showModal();}
   }
   function renderCheckin() {
-    const sunday = isSunday();
-    return `<section class="panel checkin-panel">
-      <div class="checkin-header"><div><div class="section-overline">STEP 2 OF 3 · YOUR ONE-MINUTE CHECK-IN</div><h2>How much energy do you have today?</h2>
-        <p>Choose what feels realistic. We'll turn this into a short checklist you can check off as you go.</p></div><span class="pill subtle">No streaks. No scores.</span></div>
-      ${energyButtons()}
-      <div class="checkin-bottom"><button type="button" class="btn primary" data-action="start-plan">${sunday ? 'Show my Lord’s Day checklist' : 'Show my daily checklist'} <span aria-hidden="true">→</span></button>
-      <span>You can edit anything afterward.</span></div>
-    </section>
-    <div class="preview-row"><div class="preview"><div class="preview-label">PROTECTED FIRST</div><strong>${sunday ? 'Corporate worship' : 'Scripture & prayer'}</strong><p>${sunday ? 'The Lord’s Day is not an ordinary workday.' : 'Not another KPI. Time with the Lord matters in itself.'}</p></div>
-    <div class="preview"><div class="preview-label">THEN WHAT MATTERS</div><strong>${sunday ? 'Worship, fellowship & rest' : 'Your family, then your work'}</strong><p>${sunday ? 'Your plan leaves room for necessity, mercy, and family care.' : 'One meaningful work outcome; add more only if you have margin.'}</p></div></div>`;
+    return '<section class="panel checkin-panel"><div class="checkin-header"><div>'+
+      '<span class="section-overline">OPTIONAL PRIORITIES</span><h2>How much room do you have today?</h2>'+
+      '<p>This only shapes your optional task list. Bible reading and Books remain available anytime.</p>'+
+      '</div></div>'+energyButtons()+
+      '<div class="checkin-bottom"><button type="button" class="btn primary" data-action="start-plan">'+
+      'Make my short list →</button></div></section>';
   }
   function makeItem(title, category, cue = '', carried = false) {
     return { id: id(), title: safeText(title,160).trim(), category: categoryOf(category), cue: safeText(cue,100), done:false, carried };
@@ -1217,35 +1213,21 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (i === -1) return null;
     return state.later.splice(i,1)[0];
   }
-  function startPlan() {
+  function startPlan({silent=false}={}) {
     if (day()) return;
-    const isLordsDay = isSunday();
-    const items = [];
-    if (!isLordsDay) {
-      const carryWork = findPriorUnfinished('work');
-      const fromLater = carryWork ? null : takeFromLater('work');
-      const workTitle = carryWork?.title || fromLater?.title || 'Complete my most important paid-work deliverable';
-      items.push(makeItem(workTitle,'work','When I settle at my workspace',!!carryWork));
-      if (ENERGY[selectedEnergy].max >= 2 && state.settings.growth.trim()) {
-        const carryLearning = findPriorUnfinished('learning');
-        items.push(makeItem(carryLearning?.title || `Take one focused step in ${state.settings.growth}`,
-          'learning','After my paid work is complete',!!carryLearning));
-      }
-      if (ENERGY[selectedEnergy].max >= 3) {
-        const i = state.later.findIndex(item => ['family','home','health'].includes(item.category));
-        if (i >= 0) {
-          const extra = state.later.splice(i,1)[0];
-          items.push(makeItem(extra.title,extra.category,'When I have a clear window'));
-        }
-      }
-    }
-    state.days[currentKey] = {
-      date:currentKey, energy:selectedEnergy, createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(),
-      routines: { personal:false, family:false, presence:false, corporate:false }, items,
-      reflection:'', closed:false
+    const sunday=isSunday(),items=[];
+    // Save a separate daily checklist only when the person opted into planning.
+    // Later is an inbox and is NEVER silently promoted into Today's obligations.
+    if(!sunday && state.settings.responsibilitiesEnabled)
+      items.push(makeItem('My most important responsibility today','work','Choose when to work on this'));
+    state.days[currentKey]={
+      date:currentKey,energy:selectedEnergy,createdAt:new Date().toISOString(),
+      updatedAt:new Date().toISOString(),
+      routines:{personal:false,family:false,presence:false,corporate:false},
+      items,focusId:items[0]?.id||"",reflection:'',closed:false
     };
-    save(); renderToday(); renderLater();
-    toast(isLordsDay ? 'Your Lord’s Day is set aside.' : 'A manageable plan is ready. Make it your own.');
+    save();renderToday();renderLater();
+    if(!silent)toast(sunday?"Your Lord's Day is set apart.":"You can tackle today's items in any order.");
   }
   function routinesForToday(d) {
     const all = [];
@@ -1283,17 +1265,38 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </div><div class="item-actions"><button class="text-action muted" type="button" data-action="move-task" data-id="${escapeHtml(item.id)}">Move to Later</button><button class="text-action" type="button" data-action="edit-task" data-id="${escapeHtml(item.id)}">Edit the step →</button></div></article>`;
   }
   function renderPriorities(d) {
-    const sunday = isSunday();
-    const sorted = [...d.items].sort((a,b) => CATEGORY[categoryOf(a.category)].rank - CATEGORY[categoryOf(b.category)].rank);
-    if (sunday) return `<section class="panel"><div class="section-overline">A DIFFERENT KIND OF DAY</div><div class="section-top"><div><h2>No ordinary work list</h2><p>Make room for worship, the people of God, and rest.</p></div><span class="pill warm">Lord's Day</span></div>
-      <div class="day-complete"><strong>Rest is not falling behind.</strong>Steward intentionally doesn't generate ordinary work or career-study tasks on Sundays. Attend to duties of necessity and mercy as needed.</div></section>`;
-    const limit = ENERGY[d.energy].max;
-    return `<section class="panel"><div class="section-top"><div><div class="section-overline">FOCUS ON WHAT MATTERS</div><h2>Work & essential priorities</h2><p>Protect your job and career growth. Keep optional church commitments in Later until you have capacity.</p></div><span class="pill">${d.items.length > limit ? `${d.items.length} recorded · ${limit} suggested` : `${d.items.length}/${limit} planned`}</span></div>
-      ${sorted.length ? `<div class="priority-list">${sorted.map(renderItem).join('')}</div>` : '<div class="empty-priority">Nothing you have to add. Start where you are.</div>'}
-      <div class="priorities-bottom"><span class="work-boundary">${d.energy === 'low' ? 'A lighter plan is a wise plan.' : 'Margin is part of the plan.'}</span>
-        <button class="btn secondary" type="button" data-action="add-task" ${d.items.length >= limit ? 'disabled' : ''}>+ Add a priority</button></div>
-      <p class="footnote">Today's capacity: ${ENERGY[d.energy].label.toLowerCase()}. You can adjust it anytime; unfinished items can wait in Later.</p>
-    </section>`;
+    if(isSunday()||!state.settings.responsibilitiesEnabled)return "";
+    const undone=d.items.filter(item=>!item.done);
+    const completed=d.items.filter(item=>item.done);
+    const focus=undone.find(item=>item.id===d.focusId)||undone[0]||null;
+    const others=undone.filter(item=>item.id!==focus?.id);
+    const itemRow=item=>'<div class="today-quick-task">'+
+      '<button class="check-circle" type="button" data-action="toggle-item" data-id="'+escapeHtml(item.id)+
+      '" aria-label="Mark '+escapeHtml(item.title)+' complete">✓</button>'+
+      '<button class="today-task-select" type="button" data-action="focus-item" data-id="'+escapeHtml(item.id)+'">'+
+      '<span>'+escapeHtml(item.title)+'</span><small>Choose next →</small></button></div>';
+    const finished=completed.length?'<details class="today-completed"><summary>✓ '+completed.length+
+      ' completed</summary><div class="today-quick-list">'+completed.map(item=>
+        '<div class="today-quick-task done"><button class="check-circle" aria-pressed="true" type="button" data-action="toggle-item" data-id="'+
+        escapeHtml(item.id)+'" aria-label="Undo completion of '+escapeHtml(item.title)+'">✓</button>'+
+        '<span class="today-task-finished">'+escapeHtml(item.title)+'</span></div>').join('')+
+      '</div></details>':'';
+    return '<section class="panel today-priorities" aria-label="Your optional priorities">'+
+      '<div class="section-top"><div><span class="section-overline">OPTIONAL RESPONSIBILITIES</span>'+
+      '<h2>Your priorities</h2></div><button type="button" class="text-action" data-action="change-pace">'+
+      'Energy: '+escapeHtml(ENERGY[d.energy].label)+' · Change</button></div>'+
+      (focus?'<article class="today-focused-task"><span class="section-overline">FOCUS WHEN YOU ARE READY</span>'+
+        '<h3>'+escapeHtml(focus.title)+'</h3>'+
+        '<div class="today-focused-actions">'+
+        '<button type="button" class="btn primary" data-action="toggle-item" data-id="'+escapeHtml(focus.id)+'">Mark done ✓</button>'+
+        '<button type="button" class="btn secondary" data-action="edit-task" data-id="'+escapeHtml(focus.id)+'">Edit</button>'+
+        '<button type="button" class="btn text" data-action="move-task" data-id="'+escapeHtml(focus.id)+'">Save for Later</button></div></article>':
+        '<div class="today-all-done">Nothing else planned. Add an item only if you want to.</div>')+
+      (others.length?'<div class="today-other-tasks"><span class="section-overline">ANY ORDER · '+others.length+' MORE</span>'+
+        '<div class="today-quick-list">'+others.map(itemRow).join('')+'</div></div>':'')+
+      finished+
+      '<div class="today-priority-bottom"><button type="button" class="btn secondary" data-action="add-task">+ Add a priority</button>'+
+      '<span class="ds-hint">Your energy choice is guidance, not a task limit.</span></div></section>';
   }
   function nextStep(d) {
     const task = [...d.items].sort((a,b) => CATEGORY[a.category].rank - CATEGORY[b.category].rank).find(x => !x.done);
