@@ -126,3 +126,34 @@
 .bible-esv-guide a{color:var(--accent-dark);font-weight:700;text-underline-offset:2px}
 .bible-esv-guide a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 @media(max-width:600px){.bible-esv-guide{padding:13px}.bible-esv-guide li{font-size:12px}}
+
+
+/* Phase T.2 — clearer controls and reading space on narrow phones. */
+.bible-reader-tools select{min-height:44px}
+.bible-close-btn{width:44px;height:44px}
+.bible-dialog-actions .bible-theme-btn{min-height:44px}
+.bible-reader-footer button,
+.bible-reader-footer a{min-height:44px}
+.bible-reader-tools select:focus-visible,
+.bible-reader-footer button:focus-visible,
+.bible-reader-footer a:focus-visible,
+.bible-close-btn:focus-visible,
+.bible-empty button:focus-visible,
+.bible-empty a:focus-visible{
+ outline:3px solid var(--accent);outline-offset:2px
+}
+.bible-reader-progress{line-height:1.5;overflow-wrap:anywhere}
+.bible-empty .worship-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:stretch}
+.bible-empty .worship-actions>*{min-height:44px}
+@media(max-width:420px){
+ .bible-dialog-bar h2{font-size:20px}
+ .bible-dialog-actions{gap:5px}
+ .bible-dialog-actions .bible-theme-btn{padding:8px;font-size:11px}
+ .bible-reader-tools{gap:8px}
+ .bible-reader-footer{align-items:stretch}
+ .bible-reader-footer .bible-paging{width:100%}
+ .bible-reader-footer .bible-paging button{flex:1;min-width:0}
+ .bible-reader-footer>a{width:100%;text-align:center}
+ .bible-empty{padding:17px}
+ .bible-empty .worship-actions>*{flex:1 1 160px;justify-content:center}
+}
