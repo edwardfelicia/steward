@@ -64,7 +64,8 @@ function presenceToday(){
  const s=snap(),p=s.discipleship.presence;
  if(!s.profileReady||!s.settings.presenceRhythm||!s.discipleship.modules.presence||
     new Date(day()+"T12:00:00").getDay()===0)return "";
- const {suggestion,target}=assigned(s),done=Boolean(p.done[day()]);
+ const assignment=assigned(s),{suggestion,target}=assignment,done=Boolean(p.done[day()]);
+ const allowedTargets=[...new Set(assignment.sequence.map(x=>x.kind))];
  if(!suggestion)return "";
  const other=done?'':'<button class="btn secondary" type="button" data-presence="another">Another idea</button>'+
    '<button class="btn text" type="button" data-presence="person">Another person</button>'+
@@ -81,7 +82,7 @@ function presenceToday(){
      '<form id="presence-custom-form" class="presence-custom-form">'+
      '<label>Your idea<input name="text" maxlength="240" required placeholder="Something you want to do together"></label>'+
      '<label>For whom?<select name="target">'+
-       [['spouse','Spouse'],['child','Child'],['family','Whole family']].map(([k,label])=>
+       [['spouse','Spouse'],['child','Child'],['family','Whole family']].filter(x=>allowedTargets.includes(x[0])).map(([k,label])=>
          '<option value="'+k+'" '+(target.kind===k?'selected':'')+'>'+label+'</option>').join('')+
        '</select></label><button type="submit" class="btn secondary">Save and use this idea</button></form></details>':'')+
    '</section>';
@@ -135,7 +136,8 @@ document.addEventListener("submit",event=>{
    if(!text||!["spouse","child","family"].includes(category))return;
    const s=snap(),p=s.discipleship.presence;
    if(p.custom.length>=45){note("Your personal idea library is full.");return;}
-   const current=assigned(s),slot=current.sequence.findIndex(x=>x.kind===category);
+   const current=assigned(s),slot=current.target.kind===category?current.slot:
+     current.sequence.findIndex(x=>x.kind===category);
    const target=slot>=0?current.sequence[slot]:current.target;
    const id="presence-custom-"+(globalThis.crypto?.randomUUID?.()||
      Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
