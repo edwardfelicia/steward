@@ -1332,33 +1332,33 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       (d.closed?'Reopen today':'Finish today')+'</button></div></details></aside>';
   }
   function renderTodayBookQueue() {
-    // Sunday remains corporate-worship-first; optional personal books stay available in Books.
-    if(isSunday()||!state.profileReady||!window.StewardBookSchedule)return "";
+    if(isSunday()||!state.profileReady||!state.settings.booksEnabled||!window.StewardBookSchedule)
+      return "";
     const cards=window.StewardBookSchedule.scheduledBooks(state.books,currentKey);
     if(!cards.length)return "";
-    return `<section class="panel today-book-queue" aria-label="Scheduled book reading">
-      <div class="section-top"><div><span class="section-overline">MY BOOKS · READING FOR TODAY</span>
-        <h2>Your next pages</h2><p>Only readings due now. Unfinished sessions stay here until you mark them complete.</p>
-      </div></div>
-      <div class="today-book-list">${cards.map(entry=>{
-        const b=entry.book,session=entry.session,p=entry.percent;
-        const location=session.pageStart?"Pages "+session.pageStart+(session.pageEnd?"–"+session.pageEnd:""):
-          session.chapterStart||"A focused reading session";
-        return `<article class="today-book-card">
-          <div><span class="today-book-status">${entry.carried?"Still in progress · from "+escapeHtml(entry.date):"Planned for today"}</span>
-            <h3>${escapeHtml(b.title)}</h3>
-            <p><strong>${escapeHtml(session.label)}</strong><br>${escapeHtml(location)}</p>
-          </div>
-          <div class="today-book-progress">
-            <div class="today-book-progress-caption"><span>Session progress</span><strong>${p}%</strong></div>
-            <div class="books-meter" role="progressbar" aria-label="Reading progress for ${escapeHtml(b.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}">
-              <span style="width:${p}%"></span></div>
-          </div>
-          <button type="button" class="btn primary today-book-open" data-today-book="${escapeHtml(b.id)}"
-            data-session="${escapeHtml(session.id)}">${b.type==="physical"?"Open reading tracker":"Continue this reading"} →</button>
-        </article>`;
-      }).join("")}</div>
-    </section>`;
+    const show=entry=>{
+      const b=entry.book,session=entry.session,p=entry.percent;
+      const where=session.pageStart?'Pages '+session.pageStart+(session.pageEnd?'–'+session.pageEnd:''):
+        session.chapterStart||'A short reading';
+      return '<article class="today-book-card">'+
+        '<div><span class="today-book-status">'+
+          (entry.carried?'Continue from '+escapeHtml(entry.date):'Planned for today')+'</span>'+
+          '<h3>'+escapeHtml(b.title)+'</h3>'+
+          '<p>'+escapeHtml(session.label)+' · '+escapeHtml(where)+'</p></div>'+
+        '<div class="today-book-progress"><div class="books-meter" role="progressbar"'+
+          ' aria-label="Reading progress for '+escapeHtml(b.title)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+p+'">'+
+          '<span style="width:'+p+'%"></span></div></div>'+
+        '<button type="button" class="btn primary today-book-open" data-today-book="'+
+          escapeHtml(b.id)+'" data-session="'+escapeHtml(session.id)+'">'+
+          (b.type==='physical'?'Open tracker':'Continue reading')+' →</button></article>';
+    };
+    const more=cards.length>1?'<details class="today-books-more"><summary>'+
+      (cards.length-1)+' more scheduled '+(cards.length===2?'reading':'readings')+'</summary>'+
+      cards.slice(1).map(show).join('')+'</details>':'';
+    return '<section class="panel today-book-queue" aria-label="Scheduled reading">'+
+      '<div class="section-top"><div><span class="section-overline">MY BOOKS · TODAY</span>'+
+      '<h2>Continue reading</h2></div></div>'+
+      '<div class="today-book-list">'+show(cards[0])+more+'</div></section>';
   }
   function renderToday() {
     const sunday=isSunday();
