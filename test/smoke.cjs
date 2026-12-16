@@ -22,7 +22,7 @@ for(const path of requiredScripts) assert(html.includes(path),path+' not linked'
 assert(html.includes("activeTab = ['today','worship','books','more','later','settings']"),'More navigation missing');
 assert(html.includes('id="screen-more"'),'More screen must exist');
 assert(html.includes('id="setup-dialog"'),'Existing users must be able to review setup');
-assert(html.includes('src="./steward-simple.css"'),'Compact visual styles must be shipped');
+assert(html.includes('href="./steward-simple.css"'),'Compact visual styles must be shipped');
 assert(html.includes("base.worship = cleanWorship(parsed.worship)"),'Cloud data sanitizer must preserve worship');
 assert(html.includes("updateWorship: (mutator)"),'Worship sync bridge missing');
 assert(html.includes("if (sunday) {\n      // Sunday has one simple worship reminder"),'Sunday must remain corporate worship only');
