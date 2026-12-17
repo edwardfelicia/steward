@@ -599,11 +599,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <p><strong>2. Enable private sync.</strong> Your plan remains available on this device; the cloud copy is encrypted.</p>
             <label class="privacy-consent"><input id="vault-saved" type="checkbox"> I have saved my recovery key somewhere safe.</label>
             <label class="privacy-consent"><input id="vault-remember" type="checkbox" checked> Remember this private device (uncheck on shared devices).</label>
+            <label class="privacy-consent"><input id="vault-pair-consent" type="checkbox"> Also allow QR pairing from this trusted device (stores a locally encrypted recovery copy; uncheck on shared devices).</label>
             <div class="data-actions"><button type="button" id="vault-enable" class="btn primary" disabled>Enable private sync</button><button type="button" id="vault-cancel" class="btn secondary">Not now</button></div>
           </div>
           <div id="vault-unlock" hidden>
             <p>Use your saved recovery key once on this device. Your local plan stays available.</p>
             <label class="privacy-consent"><input id="vault-unlock-remember" type="checkbox" checked> Remember this private device (uncheck on shared devices).</label>
+            <label class="privacy-consent"><input id="vault-unlock-pair-consent" type="checkbox"> Also allow QR pairing from this trusted device (stores a locally encrypted recovery copy).</label>
             <label for="vault-recovery-file">Open your saved recovery key file</label><input id="vault-recovery-file" type="file" accept=".txt,text/plain">
             <details><summary>Or paste your recovery key</summary><label for="vault-key">Your recovery key</label><input id="vault-key" type="password" autocomplete="off" spellcheck="false"><button type="button" id="vault-open" class="btn primary">Unlock private sync</button></details>
           </div>
@@ -635,6 +637,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <p><strong>Verification code on this new device:</strong> <span id="pair-join-code" class="pair-code"></span></p>
               <p class="field-hint">Compare these digits with the trusted device. The trusted device's owner must explicitly approve the transfer.</p>
               <label class="privacy-consent"><input type="checkbox" id="pair-join-remember" checked> Remember this private device (uncheck if shared).</label>
+              <label class="privacy-consent"><input type="checkbox" id="pair-join-share"> Also allow this new device to pair other devices later (keeps encrypted recovery material locally).</label>
             </div>
             <div class="data-actions"><button type="button" id="pair-cancel" class="btn secondary" hidden>Cancel pairing</button></div>
           </section>
