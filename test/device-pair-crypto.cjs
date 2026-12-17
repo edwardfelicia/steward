@@ -7,6 +7,8 @@ const pair=require("../device-pair-crypto.js");
 (async()=>{
  const uid="synthetic-user",id=pair.sessionId(),host=await pair.ephemeral(),guest=await pair.ephemeral();
  assert.match(id,/^[A-Za-z0-9_-]{32}$/);
+ assert.equal(host.privateKey.extractable,false,"Ephemeral ECDH private keys must not be exportable");
+ assert.equal(guest.privateKey.extractable,false);
  assert(pair.validPublic(host.publicKey));
  assert(pair.validPublic(guest.publicKey));
  const link=pair.link("https://example.org/steward/",id,host.publicKey);
