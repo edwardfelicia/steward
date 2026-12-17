@@ -731,7 +731,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export backup</button><button type="button" class="btn secondary" data-action="import">Import backup</button></div>
               <p id="backup-scope" class="field-hint">Backups include saved plans, notes, prayers and book progress, not imported Bible or book files, device appearance or standalone Bible bookmarks.</p>
               <input type="file" id="import-file" hidden accept="application/json,.json" />
-              <button type="button" class="link-danger" data-action="reset">Erase local plan and notes</button>
+              <button type="button" class="link-danger" data-action="reset">Erase current local plan and notes</button>
               <p class="field-hint">This does not remove imported files or device-only Bible and appearance preferences. Clear site data in your browser to remove those too.</p>
               <button type="button" class="btn text" data-tab="privacy">Privacy, reporting and account deletion →</button>
             </section>
@@ -2042,6 +2042,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   window.StewardBridge = Object.freeze({
     snapshot: () => JSON.parse(JSON.stringify(state)),
+    isSetupReady: () => state.profileReady === true,
     activeTab: () => activeTab,
     showBiblePage: () => switchTab('bible',{readerEntry:true}),
     returnFromBible: tab => switchTab(tab==='bible'?'today':tab),
