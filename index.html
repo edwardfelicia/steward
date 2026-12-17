@@ -516,6 +516,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     <div id="bible-reading-options" class="bible-reading-options" hidden>
       <label>Text size <select id="bible-font-size"><option value="16">Small</option><option value="19">Standard</option><option value="22">Large</option><option value="26">Extra large</option></select></label>
       <label>Line spacing <select id="bible-line-spacing"><option value="1.5">Compact</option><option value="1.8">Comfortable</option><option value="2.1">Spacious</option></select></label>
+      <label>Reader appearance <select id="bible-theme-mode" aria-label="Bible reader appearance"><option value="follow">Match Steward</option><option value="light">Day</option><option value="dark">Night</option></select></label>
       <button type="button" class="btn secondary" data-bible-action="bookmarks">Saved verses</button>
       <div id="bible-jump-row" class="bible-jump-row" hidden>
         <label>Go to a passage <input type="text" id="bible-jump-reference" maxlength="80" placeholder="e.g. John 3:16"></label>
@@ -1253,6 +1254,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     deviceAppearance=normalizeAppearance(value);
     try{localStorage.setItem(APPEARANCE_KEY,deviceAppearance);}catch{}
     setTheme();
+    window.dispatchEvent(new Event("steward:appearance-changed"));
     const control=el('setting-theme');
     if(control)control.value=deviceAppearance;
   }
