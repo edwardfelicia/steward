@@ -49,7 +49,7 @@ const context=vm.createContext({
  CustomEvent:class {constructor(type){this.type=type}},
  toast(x){actions.push(x);}
 });
-vm.runInContext(slice("  function renderOnboard() {","  function renderCheckin() {")+
+vm.runInContext(slice("  function lifeSeasonPresets() {","  function renderCheckin() {")+
  "\nthis.renderOnboard=renderOnboard;this.finishSetup=finishSetup;",context);
 let step=context.renderOnboard();
 assert.match(step,/Read Scripture and pray/);
@@ -64,6 +64,37 @@ assert.equal((step.match(/<details class="term-help">/g)||[]).length,5);
 assert.doesNotMatch(step,/<label class="setup-choice">[^<]*<details/,"Help must not be nested in a checkbox label");
 assert.doesNotMatch(step,/certification are you pursuing|work limit would help/i,
  "No career-pressure prompts during first setup");
+assert.match(step,/Not sure where to start/);
+assert.match(step,/Raising children/);
+assert.match(step,/Single or living independently/);
+assert.match(step,/New to Christianity/);
+assert.match(step,/Just looking for a Bible reader/);
+assert.match(step,/not saved to your account/);
+const choices=Object.fromEntries(["personal","books","family","presence","planning"].map(key=>[key,{checked:key==="family"}]));
+const season={value:"parent"},hint={textContent:""},applyButton={disabled:true};
+const form={querySelector(sel){return {"[data-life-season]":season,"[data-life-season-hint]":hint,"[data-apply-life-season]":applyButton}[sel]},elements:{namedItem:key=>choices[key]}};
+const beforeSuggestions=JSON.stringify(state);
+context.updateLifeSeasonSuggestion(form);
+assert.equal(applyButton.disabled,false);
+assert.equal(choices.family.checked,true,"Preview alone cannot change choices");
+assert.match(hint.textContent,/tick Family Worship/);
+context.applyLifeSeasonSuggestion(form);
+assert.equal(choices.personal.checked,true);
+assert.equal(choices.presence.checked,true);
+assert.equal(choices.family.checked,false,"Family leadership requires a separate deliberate opt-in");
+season.value="bible";
+context.applyLifeSeasonSuggestion(form);
+assert.ok(Object.values(choices).every(x=>!x.checked),"Bible-only preset disables optional modules");
+season.value="study";
+context.applyLifeSeasonSuggestion(form);
+assert.equal(choices.books.checked,true);
+assert.equal(choices.personal.checked,true);
+assert.match(hint.textContent,/1689 Confession/);
+assert.equal(JSON.stringify(state),beforeSuggestions,"Suggestions must not mutate stored account data");
+season.value="";
+context.updateLifeSeasonSuggestion(form);
+assert.equal(applyButton.disabled,true);
+
 assert.match(step,/name="personal" checked/);
 assert.doesNotMatch(step,/name="family" checked/,"Family leader must be opt-in");
 context.onboardStep=2;context.onboardDraft.presence=true;
@@ -71,6 +102,8 @@ context.onboardDraft.householdSize=4;context.onboardDraft.includeSpouse=true;
 step=context.renderOnboard();
 assert.match(step,/How many people are in your household/);
 assert.match(step,/Preferred Bible translation/);
+assert.match(step,/name="confessionStudy"/);
+assert.doesNotMatch(step,/name="confessionStudy" checked/);
 assert.match(step,/NASB2020/);
 assert.match(step,/Christian Standard Bible/);
 assert.match(step,/Berean Standard Bible/);
@@ -125,6 +158,16 @@ assert.equal(state.discipleship.modules.catechism,false);
 assert.equal(state.discipleship.modules.confession,true);
 assert.equal(state.worship.read["mark-01"],"saved");
 assert.equal(state.discipleship.prayers[0].title,"Private");
+context.editingSetup=true;
+context.onboardDraft.confessionStudy=false;
+context.finishSetup();
+assert.equal(state.discipleship.modules.confession,false,"Explicit review choice can disable optional confession study");
+context.editingSetup=true;
+context.onboardDraft.confessionStudy=true;
+context.finishSetup();
+assert.equal(state.discipleship.modules.confession,true,"Explicit review choice can enable optional confession study");
+assert.equal(state.worship.read["mark-01"],"saved","Optional study choice preserves reading progress");
+
 const sourcePlan=slice("  function startPlan(","  function routinesForToday(");
 assert.doesNotMatch(sourcePlan,/takeFromLater\(|findPriorUnfinished\(/,
  "Later and unfinished work must not be promoted automatically");
