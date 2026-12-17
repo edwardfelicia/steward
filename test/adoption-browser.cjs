@@ -37,6 +37,25 @@ async function bibleOnly(browser){
   await openBible(p,'#onboard-step1 [data-open-bible]');
   const box=await p.locator("#bible-dialog").boundingBox();assert.ok(box&&box.width>=335&&box.height>=500,"Mobile Bible uses available page space");assert.equal(await p.locator("#bible-return-button").isVisible(),false);await fits(p,"Dedicated mobile Bible");
   await chapter(p,"Romans",8);
+  await p.evaluate(()=>{window.readerSyncEvents=0;window.addEventListener("steward:local-change",()=>window.readerSyncEvents++);});
+  await p.evaluate(()=>{
+    const host=document.getElementById("bible-text"),verse=document.getElementById("bible-verse-15");
+    host.scrollTop+=verse.getBoundingClientRect().top-host.getBoundingClientRect().top-8;
+    host.dispatchEvent(new Event("scroll"));
+  });
+  await p.waitForFunction(()=>JSON.parse(localStorage.getItem("steward.bible.independentVerse.v1")||"{}").verse===15);
+  await click(p,'[data-bible-action="reading-options"]');
+  await p.locator("#bible-font-size").selectOption("22");
+  await p.locator("#bible-line-spacing").selectOption("2.1");
+  assert.equal(await p.locator("#bible-verse-15").evaluate(el=>getComputedStyle(el).fontSize),"22px");
+  await click(p,'[data-bible-action="reading-options"]');
+  await click(p,"#bible-save-place");
+  assert.equal(await p.locator("#bible-verse-15").evaluate(el=>el.classList.contains("saved-verse")),true);
+  await click(p,'[data-bible-action="focus"]');
+  assert.equal(await p.locator(".bible-reader-tools").isVisible(),false);
+  await click(p,'[data-bible-action="focus"]');
+  assert.equal(await p.locator(".bible-reader-tools").isVisible(),true);
+  assert.equal(await p.evaluate(()=>window.readerSyncEvents),0,"Verse, bookmarks and typography are device-only");
   await click(p,'.main-nav [data-tab="today"]');await visible(p,"#onboard-step1");
   await p.evaluate(()=>window.StewardBible.open("Mark 3"));
   await p.waitForFunction(()=>document.getElementById("bible-reader-reference").textContent==="Mark 3");
@@ -45,6 +64,17 @@ async function bibleOnly(browser){
   await p.waitForFunction(()=>Boolean(window.StewardBible));
   await openBible(p,'#onboard-step1 [data-open-bible]');
   assert.equal(await p.locator("#bible-reader-reference").textContent(),"Romans 8");
+  assert.ok(await p.evaluate(()=>Math.abs(document.getElementById("bible-verse-15").getBoundingClientRect().top-document.getElementById("bible-text").getBoundingClientRect().top)<28),"Independent verse restored after contextual reading and reload");
+  assert.equal(await p.locator("#bible-verse-15").evaluate(el=>getComputedStyle(el).fontSize),"22px");
+  assert.equal(await p.locator("#bible-verse-15").evaluate(el=>el.classList.contains("saved-verse")),true);
+  await click(p,'[data-bible-action="reading-options"]');
+  await p.locator("#bible-jump-reference").fill("John 3:16");
+  await click(p,'[data-bible-action="jump"]');
+  await p.waitForFunction(()=>document.getElementById("bible-reader-reference").textContent==="John 3");
+  await click(p,'[data-bible-action="reading-options"]');
+  await click(p,'[data-bible-action="bookmarks"]');
+  await click(p,'#bible-bookmarks [data-bible-action="open-bookmark"]');
+  await p.waitForFunction(()=>document.getElementById("bible-reader-reference").textContent==="Romans 8");
   await click(p,'.main-nav [data-tab="today"]');
   await click(p,".setup-season summary");await p.locator("[data-life-season]").selectOption("bible");
   assert.ok(await checked(p,"personal"),"Preview does not apply the preset");
@@ -54,7 +84,13 @@ async function bibleOnly(browser){
   const saved=await snapshot(p);assert.equal(saved.settings.responsibilitiesEnabled,false);assert.equal(saved.worship.options.familyEnabled,false);
   await click(p,'[data-action="first-steps-start"]');await visible(p,"#screen-bible");
   await visible(p,"#bible-verse-1");assert.equal(await p.locator("#bible-reader-reference").textContent(),"Romans 8");
+  await p.evaluate(()=>{window.navSyncEvents=0;window.addEventListener("steward:local-change",()=>window.navSyncEvents++);});
+  const beforeNav=await snapshot(p);
+  await click(p,'.main-nav [data-tab="today"]');
+  await visible(p,".today-start-bible");
   await click(p,'.main-nav [data-tab="more"]');await visible(p,"#screen-more");
+  assert.deepEqual(await snapshot(p),beforeNav,"Viewing an empty day must not create a plan");
+  assert.equal(await p.evaluate(()=>window.navSyncEvents),0);
   await click(p,'#screen-more [data-tab="help"]');await visible(p,"#screen-help");
   await click(p,'#screen-help [data-tab="more"]');await click(p,'#screen-more [data-tab="study"]');
   await click(p,'[data-study="open"][data-view="catechism"]');await visible(p,"#personal-catechism-answer");
@@ -135,6 +171,10 @@ async function sunday(browser){
   assert.equal(await p.locator("#worship-today-summary").isVisible(),false);
   assert.equal(await p.locator('[data-action="choose-energy"]').count(),0);
   assert.match(await p.locator("#today-content").innerText(),/Corporate worship/i);
+  const before=await snapshot(p);
+  assert.equal(Object.keys(before.days).length,0,"Opening Sunday does not save an empty day");
+  await click(p,'[data-action="toggle-routine"][data-value="corporate"]');
+  assert.equal(Object.values((await snapshot(p)).days)[0].routines.corporate,true);
   await openBible(p,'.main-nav [data-tab="bible"]');
   assert.deepEqual(errors,[]);console.log("PASS: Sunday remains set apart; voluntary Bible access works on desktop.");
  }finally{await context.close();}

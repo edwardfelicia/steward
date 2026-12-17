@@ -1,6 +1,21 @@
 {
-  "version": 29,
+  "version": 30,
   "history": [
+    {
+      "version": 30,
+      "date": "2026-12-17",
+      "title": "Refinement, reliability and adoption",
+      "changes": [
+        "Improve common page spacing, responsive card alignment, and desktop More layout.",
+        "Resume independent Scripture reading near the last visible verse; adjust text size and spacing, use focus mode, and save highlighted verse references locally.",
+        "Keep Today adaptive to chosen modules; avoid creating empty daily records merely by visiting.",
+        "Compare confirmed cloud revisions in a transaction; pause conflicting saves, offer both copies and explicit recovery choices, and retry failed sync.",
+        "Add help shortcuts, a privacy-safe feedback template, and clearer backup boundaries."
+      ],
+      "prs": [
+        26
+      ]
+    },
     {
       "version": 29,
       "date": "2026-12-17",

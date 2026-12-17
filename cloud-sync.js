@@ -18,6 +18,8 @@
   const statusTitle = $('cloud-heading');
   const statusDetail = $('cloud-status');
   const indicator = $('sync-indicator');
+  const retryButton=$('cloud-retry'),recoveryInfo=$('cloud-recovery-info'),conflictActions=$('cloud-conflict-actions');
+  const downloadRemote=$('cloud-recovery-export'),useRemote=$('cloud-use-remote'),keepLocal=$('cloud-keep-local');
 
   if (!bridge || !signInButton || !headerSignInButton || !inviteSignInButton ||
       !headerAccountButton || !headerAccountLabel || !invite ||
@@ -33,7 +35,7 @@
   let firebaseSignOut = null;
   let firestore = null;
   let firestoreDoc = null;
-  let setDoc = null;
+  let runTransaction = null,getDocFromServer=null;
   let serverTimestamp = null;
   let unsubscribe = null;
   let user = null;
@@ -42,6 +44,52 @@
   let uploading = false;
   let changeSerial = 0;
   let pendingTimer = null;
+  let baseRevision=null,conflict=null;
+  const revisionKey=uid=>'steward.cloud.revision.'+uid;
+  function cloudRevision(snap){
+    if(!snap.exists())return "missing";
+    const data=snap.data()||{};
+    // The server timestamp also detects writes from older app versions.
+    const stamp=data.updatedAt;
+    return typeof data.revision==="string"&&data.revision.startsWith("r-")?"rev:"+data.revision:
+      Number.isInteger(stamp?.seconds)&&Number.isInteger(stamp?.nanoseconds)?"time:"+stamp.seconds+":"+stamp.nanoseconds:
+      "legacy:"+canonical(data.state??null);
+  }
+  function canonical(value){
+    if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
+    if(value&&typeof value==="object")return "{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+canonical(value[k])).join(",")+"}";
+    return JSON.stringify(value);
+  }
+  function writeDecision(snap,expected,payload){
+    const remote=snap.exists()?snap.data()?.state:null;
+    const revision=cloudRevision(snap);
+    if(remote&&canonical(remote)===canonical(payload))return {kind:"same",revision};
+    if(expected!==null&&revision===expected)return {kind:"write",revision};
+    return {kind:"conflict",revision,remote};
+  }
+  function rememberRevision(value){
+    baseRevision=value;
+    if(!user)return;
+    try{if(value===null)localStorage.removeItem(revisionKey(user.uid));else localStorage.setItem(revisionKey(user.uid),value);}catch{}
+  }
+  function showConflict(value){
+    conflict=value;
+    if(conflictActions)conflictActions.hidden=!value;
+    if(recoveryInfo){
+      recoveryInfo.hidden=!value;
+      recoveryInfo.textContent=value?"Another copy of your plan differs from the changes on this device. Nothing was overwritten. Download both copies before deciding which to keep.":"";
+    }
+    if(downloadRemote)downloadRemote.disabled=!value?.remote;
+    if(useRemote)useRemote.disabled=!value?.remote||value.remote.version!==1;
+    if(keepLocal)keepLocal.disabled=!value||value.revision===null;
+    if(value)status("Sync paused","Review both copies in Settings before choosing which to keep.","Sync paused");
+  }
+  function exportState(data,name){
+    if(!data)return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+    const link=document.createElement("a");link.href=url;link.download=name;
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }
   window.StewardCloud = Object.freeze({ isSignedIn: () => Boolean(user) });
 
   const configured = Boolean(
@@ -53,11 +101,12 @@
     statusTitle.textContent = title;
     statusDetail.textContent = detail;
     indicator.textContent = badge || title;
+    if(retryButton){retryButton.hidden=!user||!pending||Boolean(conflict);retryButton.disabled=!navigator.onLine||uploading;}
     if (user) {
       headerAccountLabel.textContent = badge === 'Cloud synced' ? 'Synced'
         : badge === 'Syncing…' || badge === 'Connecting' ? 'Syncing…'
         : badge === 'Saved offline' || badge === 'Not synced' ? 'Offline'
-        : 'My account';
+        : badge === 'Sync paused' ? 'Review sync' : 'My account';
       headerAccountButton.dataset.sync = badge === 'Cloud synced' ? 'synced'
         : badge === 'Saved offline' || badge === 'Not synced' ? 'offline' : 'pending';
       headerAccountButton.setAttribute('aria-label',
@@ -99,55 +148,100 @@
   }
 
   function recordPending() {
-    if (!user) return;
+    if(!user){
+      // Firebase may not have initialized yet on an offline device. Keep the
+      // pending flag attached to the owner of the currently cached plan.
+      try{const owner=localStorage.getItem(OWNER_KEY);if(owner)localStorage.setItem(pendingKey(owner),"1");}catch{}
+      return;
+    }
     pending = true;
     changeSerial++;
     try { localStorage.setItem(pendingKey(user.uid), '1'); } catch {}
+    if(conflict){showConflict(conflict);return;}
     status('Saved on this device', navigator.onLine ? 'Sending your changes to the cloud…' : 'Offline. Your plan will sync when you reconnect.', navigator.onLine ? 'Syncing…' : 'Saved offline');
     clearTimeout(pendingTimer);
     pendingTimer = setTimeout(flush, 500);
   }
 
   async function flush() {
-    if (!user || !initialized || uploading || !pending || !navigator.onLine) return;
-    const currentUserId = user.uid;
-    const version = changeSerial;
-    const payload = bridge.snapshot();
-    uploading = true;
+    if (!user || !initialized || uploading || !pending || !navigator.onLine || conflict) return;
+    const currentUserId=user.uid,version=changeSerial,payload=bridge.snapshot(),ref=firestoreDoc;
+    const expected=baseRevision;
+    const nextRevision="r-"+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
+    uploading=true;
+    status("Sending changes","Checking the current cloud copy before saving.","Syncing…");
     try {
-      await setDoc(firestoreDoc, { state: payload, updatedAt: serverTimestamp() });
-      if (!user || user.uid !== currentUserId) return;
-      if (version === changeSerial) {
-        pending = false;
-        try { localStorage.removeItem(pendingKey(currentUserId)); } catch {}
-        status('Up to date', 'Your plan is available on all devices signed in with this Google account.', 'Cloud synced');
-      } else {
-        clearTimeout(pendingTimer);
-        pendingTimer = setTimeout(flush, 100);
+      const result=await runTransaction(firestore,async tx=>{
+        const remote=await tx.get(ref);
+        const decision=writeDecision(remote,expected,payload);
+        if(decision.kind==="conflict")return decision;
+        if(decision.kind==="same")return decision;
+        tx.set(ref,{state:payload,revision:nextRevision,updatedAt:serverTimestamp()});
+        return {kind:"write",revision:"rev:"+nextRevision};
+      });
+      if(!user||user.uid!==currentUserId)return;
+      if(result.kind==="conflict"){showConflict(result);return;}
+      rememberRevision(result.revision);
+      if(version===changeSerial){
+        pending=false;
+        try{localStorage.removeItem(pendingKey(currentUserId));}catch{}
+        status("Up to date","Your changes have reached the cloud.","Cloud synced");
       }
-    } catch (e) {
-      if (user && user.uid === currentUserId) status('Saved on this device', describeError(e), 'Not synced');
-      console.warn('Steward sync:', e);
-    } finally {
-      uploading = false;
-      if (user && user.uid === currentUserId && pending && navigator.onLine && version !== changeSerial) {
-        clearTimeout(pendingTimer);
-        pendingTimer = setTimeout(flush, 150);
+    }catch(e){
+      if(user&&user.uid===currentUserId)status("Saved on this device",describeError(e),"Not synced");
+      console.warn("Steward sync:",e);
+    }finally{
+      uploading=false;
+      if(retryButton)retryButton.disabled=!navigator.onLine;
+      if(user&&user.uid===currentUserId&&pending&&navigator.onLine&&!conflict&&version!==changeSerial){
+        clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);
       }
     }
   }
 
+  retryButton?.addEventListener("click",flush);
+  downloadRemote?.addEventListener("click",()=>exportState(conflict?.remote,"steward-cloud-conflict-"+Date.now()+".json"));
+  useRemote?.addEventListener("click",async()=>{
+    if(!user||!conflict?.remote||conflict.remote.version!==1)return;
+    if(!window.confirm("Replace this device's unsynced records with the reviewed cloud copy? Your current device copy will be downloaded first."))return;
+    const choice=conflict,uid=user.uid,serial=changeSerial;
+    useRemote.disabled=true;keepLocal.disabled=true;
+    try{
+      const latest=await getDocFromServer(firestoreDoc);
+      if(user?.uid!==uid||conflict!==choice)return;
+      const revision=cloudRevision(latest),remote=latest.exists()?latest.data()?.state:null;
+      if(revision!==choice.revision||serial!==changeSerial){showConflict({kind:"conflict",revision,remote});return;}
+      if(!remote||remote.version!==1){showConflict({kind:"conflict",revision,remote});return;}
+      exportState(bridge.snapshot(),"steward-device-before-cloud-"+Date.now()+".json");
+      if(!bridge.applyRemote(remote))return;
+      pending=false;try{localStorage.removeItem(pendingKey(uid));}catch{}
+      rememberRevision(revision);showConflict(null);
+      status("Cloud copy loaded","Your previous device copy was offered as a backup.","Cloud synced");
+    }catch(e){
+      if(user?.uid===uid&&conflict===choice)status("Sync paused","Could not verify the latest cloud copy. Reconnect and review again.","Sync paused");
+    }finally{
+      if(user?.uid===uid&&conflict){useRemote.disabled=!conflict.remote||conflict.remote.version!==1;keepLocal.disabled=conflict.revision===null;}
+    }
+  });
+  keepLocal?.addEventListener("click",()=>{
+    if(!user||!conflict||conflict.revision===null)return;
+    if(!window.confirm("Replace the reviewed cloud copy with this device's plan? Download both copies first. If the cloud changes again, sync will pause again."))return;
+    const choice=conflict;
+    exportState(choice.remote,"steward-cloud-before-replacement-"+Date.now()+".json");
+    rememberRevision(choice.revision);showConflict(null);recordPending();flush();
+  });
+
   window.addEventListener('steward:local-change', () => {
-    if (user) recordPending();
+    recordPending();
   });
   window.addEventListener('online', () => {
     if (user) {
       status('Back online', 'Checking for unsent changes…', 'Connecting');
-      if (pending) flush();
+      if(conflict)showConflict(conflict);else if(pending)flush();
     }
   });
   window.addEventListener('offline', () => {
-    if (user) status('Offline', 'Changes continue saving on this device and will sync after reconnecting.', 'Saved offline');
+    if(user&&conflict)showConflict(conflict);else if(user)status('Offline', 'Changes continue saving on this device and will sync after reconnecting.', 'Saved offline');
   });
 
   async function beginGoogleSignIn() {
@@ -192,7 +286,7 @@
     try {
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
       await firebaseSignOut(firebaseAuth);
-      try { localStorage.removeItem(OWNER_KEY); } catch {}
+      try { localStorage.removeItem(OWNER_KEY); if(user?.uid)localStorage.removeItem(revisionKey(user.uid)); } catch {}
       bridge.resetLocal();
       status('Signed out', 'Your data remains in your Google account and can be loaded again.', 'Local only');
       showButtons(false);
@@ -227,7 +321,8 @@
       firebaseSignIn = authApi.signInWithPopup;
       firebaseSignOut = authApi.signOut;
       firestore = storeApi.getFirestore(app);
-      setDoc = storeApi.setDoc;
+      runTransaction = storeApi.runTransaction;
+      getDocFromServer=storeApi.getDocFromServer;
       serverTimestamp = storeApi.serverTimestamp;
 
       authApi.onAuthStateChanged(firebaseAuth, (nextUser) => {
@@ -235,7 +330,7 @@
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
         user = nextUser;
-        pending = false;
+        pending = false;baseRevision=null;showConflict(null);
         clearTimeout(pendingTimer);
         if (!nextUser) {
           showButtons(false);
@@ -250,14 +345,18 @@
         showButtons(true);
         status('Loading your plan', 'Checking for your saved cloud plan…', 'Connecting');
         firestoreDoc = storeApi.doc(firestore, 'users', nextUser.uid, 'private', 'steward');
-        pending = Boolean(localStorage.getItem(pendingKey(nextUser.uid)) === '1' && owner === nextUser.uid);
+        try{
+          pending=Boolean(localStorage.getItem(pendingKey(nextUser.uid))==="1"&&owner===nextUser.uid);
+          baseRevision=owner===nextUser.uid?localStorage.getItem(revisionKey(nextUser.uid)):null;
+        }catch{pending=false;baseRevision=null;}
         try { localStorage.setItem(OWNER_KEY, nextUser.uid); } catch {}
 
         let firstSnapshot = true;
         unsubscribe = storeApi.onSnapshot(firestoreDoc, { includeMetadataChanges: true }, (snap) => {
           if (!user || user.uid !== nextUser.uid) return;
-          if (firstSnapshot && snap.metadata.fromCache && !snap.exists()) {
-            status('Connecting to the cloud', 'Waiting for confirmation before creating your cloud plan.', 'Connecting');
+          if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
+            if(firstSnapshot&&!conflict)status(navigator.onLine?'Connecting to the cloud':'Offline',
+              'Waiting for the server; your local records stay available.',navigator.onLine?'Connecting':'Saved offline');
             return;
           }
           if (firstSnapshot) {
@@ -265,15 +364,17 @@
             initialized = true;
             const local = bridge.snapshot();
             if (!snap.exists()) {
+              if(baseRevision===null)rememberRevision("missing");
               recordPending();
               flush();
             } else if (pending) {
-              // Offline edits from this same signed-in account have priority.
-              status('Restoring offline changes', 'Uploading changes you made on this device…', 'Syncing…');
+              // The transaction compares the last confirmed revision before replacing anything.
+              status('Checking offline changes', 'Comparing this device with the current cloud copy…', 'Syncing…');
               flush();
             } else {
               const remote = snap.data()?.state;
               if (!remote || remote.version !== 1) {
+                initialized=false;
                 status('Cloud format problem', 'The saved data could not be loaded. Your local data is untouched.', 'Sync paused');
                 return;
               }
@@ -283,19 +384,25 @@
                 try { localStorage.setItem(backupKey, JSON.stringify(local)); } catch {}
                 bridge.notice('Your cloud plan was loaded. Your earlier local plan was saved as a browser backup.');
               }
-              bridge.applyRemote(remote);
+              if(!bridge.applyRemote(remote)){initialized=false;return;}
+              rememberRevision(cloudRevision(snap));
               status('Up to date', 'Your plan is available across devices signed in with this Google account.', 'Cloud synced');
             }
             return;
           }
-          if (snap.metadata.hasPendingWrites || uploading || pending) return;
+          if (snap.metadata.hasPendingWrites || uploading || pending || conflict) return;
           if (snap.exists()) {
             const remote = snap.data()?.state;
             if (remote && remote.version === 1 && JSON.stringify(remote) !== JSON.stringify(bridge.snapshot())) {
-              bridge.applyRemote(remote);
+              if(!bridge.applyRemote(remote))return;
+              rememberRevision(cloudRevision(snap));
               status('Updated from another device', 'Your latest plan is here.', 'Cloud synced');
-            } else {
+            } else if(remote&&remote.version===1){
+              rememberRevision(cloudRevision(snap));
               status('Up to date', 'Your plan is available across your signed-in devices.', 'Cloud synced');
+            }else{
+              initialized=false;
+              status('Cloud format problem','Your local records are unchanged.','Sync paused');
             }
           }
         }, (error) => {

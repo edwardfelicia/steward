@@ -46,6 +46,7 @@ jobs:
           node test/onboarding-today.cjs
           node test/presence-rotation.cjs
           node test/release.cjs
+          node test/cloud-guard.cjs
       - name: Stage site
         run: |
           mkdir -p _site/assets/bibles
