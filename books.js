@@ -37,8 +37,15 @@
     const days=(schedule?.daysOf(book)||[1,2,3,4,5]).map(day=>
       ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]).join(", ");
     if(book.type==="epub"&&outline?.units?.length){
-      const outlineRows=outline.units.map(u=>
-        u.index+" | "+u.words+" words | EPUB section "+u.spineIndex+" | "+u.label).join("\n");
+      const structure=new Map((outline.sections||[]).map(s=>[s.spineIndex,s]));
+      const outlineRows=outline.units.map(u=>{
+        const section=structure.get(u.spineIndex)||{};
+        const type=section.role==="omit"?"confirmed non-reading":
+          section.role==="part"?"part heading":"reading / uncertain";
+        const source=section.heading||section.tocTitle||"";
+        return u.index+" | "+u.words+" words | EPUB section "+u.spineIndex+
+          " | "+u.label+" | "+type+(source&&source!==u.label?" | "+source:"");
+      }).join("\n");
       return `Please design a complete, realistic reading plan using ONLY the uploaded EPUB's
 structural outline below. I will paste your JSON once into Steward. Steward will
 automatically assign reading days and open ONLY those exact book units; it handles
@@ -51,20 +58,45 @@ Approximately ${outline.wordCount} readable words in ${outline.units.length} num
 My planned start date: ${book.startDate||currentDay()}
 My weekly reading days: ${days}
 
-The outline was produced from the EPUB on my device. It contains CHAPTER HEADINGS,
-unit numbers and approximate word counts only, NOT copyrighted book passages.
-Each number is a REAL, verified reading unit; units may be part of a long chapter.
-Choose thoughtful, manageable daily assignments (usually ~800–2500 words, but
-adjust for meaning and chapter boundaries). Combine consecutive units into sessions
-as you think best. Cover the substantive book in its original order, including
-useful introductions, while omitting only clearly non-reading matter such as
-a cover, table of contents, or copyright page. Avoid many tiny assignments.
-Do not invent book content, chapter titles, pages, unit numbers, or excerpts.
-Do not use printed pages; EPUB does not have reliable print pagination.
-Do NOT invent extra details. I do not want to manually map anything afterward.
+The outline was produced on my device from the EPUB. It contains only structural
+headings, verified unit indices, approximate word counts and publisher section
+metadata, NOT copyrighted body text. Every unit number is real. Different units
+can belong to ONE chapter, and discussion questions may be separate units.
+
+YOUR PLANNING RULES (in priority order):
+1. Preserve the original order and all substantive reading, including introductions,
+   prefaces, chapter conclusions, part headings and group discussion questions.
+   If a chapter's questions are separate units, KEEP them with their chapter.
+2. Omit only clearly identified non-reading sections such as a cover, title page,
+   copyright, contents, dedication, author biography or advertised book list.
+   An unlabeled "EPUB section N" is NOT evidence that it is non-reading.
+   INCLUDE ambiguous units rather than guessing or dropping them.
+3. Build balanced daily sessions by COMBINING consecutive short chapters.
+   Target about 1,500–2,100 readable words per day, normally 800–2,500.
+   Avoid a separate reading day for a 500–1,000-word chapter when it fits
+   meaningfully with the next chapter. Aim for roughly total substantive words
+   divided by 1,750 sessions, not one session per chapter.
+4. Use chapter boundaries where possible; never break a chapter/question pair
+   unless the whole chapter is too long to read in one reasonable day.
+   A part heading belongs WITH the first chapter in that part, not alone.
+   When necessary, use only adjacent verified unit indices for a chapter split.
+5. Each session MUST be one continuous inclusive unit range. No overlap,
+   duplication, reversal, invented page numbers, or silent omission inside ranges.
+   Labels must use supplied heading names; if combining chapters, use first
+   and last confirmed headings. Do not infer what the chapter teaches.
+6. Notes must be factual and short. Give approximate session word count,
+   and identify any intentionally omitted units and why. Never fabricate a
+   chapter summary, passage, printed page number or content detail.
+7. Before answering, check that all non-omitted units are covered exactly once,
+   the session word counts are reasonably balanced and no tiny avoidable
+   session was created. Steward handles the reading schedule automatically.
+
+The following table may include "confirmed non-reading" roles inferred from
+EPUB filename and navigation metadata. If metadata is missing, be conservative.
+I want a usable JSON plan, not advice for manually mapping anything afterward.
 
 VERIFIED EPUB OUTLINE:
-Index | Approximate words | EPUB section | Heading
+Index | Approximate words | EPUB section | Heading | Source type | Publisher heading when available
 ${outlineRows}
 
 IMPORTANT STRICT JSON REQUIREMENTS:
@@ -72,10 +104,13 @@ IMPORTANT STRICT JSON REQUIREMENTS:
 - Exactly copy the outline ID: "${outline.id}".
 - Create ordered sessions, each having unitStart and unitEnd as inclusive
   INTEGER unit indices from the list above. No overlaps or reversed ranges.
-- Keep assigned unit ranges in ascending order. Cover as many substantive units
-  as appropriate; if you skip introductory/legal units, mention why in notes.
+- Keep assigned unit ranges strictly ascending and cover every substantive unit.
+  Omit clearly identified front/back matter only; record omissions in notes.
 - At most 250 sessions. Give each a unique id like "session-1" and a clear,
-  short human-readable label. Do not include chapter text.
+  short human-readable label built only from supplied headings.
+- Each session order must be its 1-based index, with contiguous ranges except
+  between sections you explicitly omit as non-reading matter.
+- Do not add due dates or reading weekdays to the JSON: Steward schedules them.
 - Never guess EPUB section or print page numbers: Steward uses unit indices.
 
 Use this exact structure, adapting values and number of sessions:
@@ -194,7 +229,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(payload.bookTitle && String(payload.bookTitle).trim().toLowerCase()!==book.title.toLowerCase())
       warnings.push("AI result names a different book. Confirm before applying.");
     if(unitCoverage?.omitted)
-      warnings.push(unitCoverage.omitted+" EPUB reading units were not assigned. Review whether Claude intentionally skipped front matter.");
+      warnings.push(unitCoverage.omitted+" EPUB units were not assigned. Check that they are only clearly identified non-reading matter.");
     if(!unitMappings&&!sessions.some(x=>x.pageStart||x.pageEnd))
       warnings.push("No page ranges supplied. You'll track by reading session instead.");
     return {bookId:book.id,title:String(payload.planTitle||"Imported reading plan").trim().slice(0,120),
