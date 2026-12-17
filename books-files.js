@@ -42,8 +42,13 @@
   async function getOutline(id){
     const record=await get(id);
     if(!record||record.kind!=="epub")return null;
-    if(record.outline?.id&&record.outline?.units?.length)return record.outline;
+    if(record.outline?.id&&record.outline?.units?.length&&record.outline?.sections?.length)
+      return record.outline;
+    // Older device-only outline caches lack reliable chapter roles/TOC labels.
+    // Reanalysis adds local metadata without changing the existing outline ID.
     const outline=await analyzeEpub(record.blob);
+    if(record.outline?.id&&record.outline.id!==outline.id)
+      throw Error("This EPUB outline changed. Reattach the original book before replacing its plan.");
     await put({...record,outline});
     return outline;
   }
@@ -92,8 +97,15 @@
     if(!saved)notice("File saved locally, but synced metadata did not save. Export a backup.");
     window.StewardBooks?.render?.();
     if(outline){
-      notice("EPUB analyzed: "+outline.units.length+" reading units. Your AI plan prompt is ready.");
-      await window.StewardBooks?.showEpubPrompt?.(bookId);
+      if(!original.plan?.sessions?.length){
+        try{
+          await window.StewardBooks?.showAutomaticEpubPlan?.(bookId);
+          notice("EPUB analyzed: automatic chapter-based reading plan ready to review. No AI or page mapping required.");
+        }catch(error){
+          notice("Automatic chapter planning is unavailable for this EPUB. The optional AI prompt can help.");
+          await window.StewardBooks?.showEpubPrompt?.(bookId);
+        }
+      }else notice("EPUB saved locally. Your existing reading plan was left unchanged.");
     }else notice("PDF file saved locally. Your existing reading plan is available.");
   }
   async function readBook(id,sessionId=null){
@@ -149,7 +161,7 @@
       if(event.target.id==="books-quick-epub-upload"){
         if(!/\.epub$/i.test(file.name))throw Error("Choose an EPUB file.");
         if(file.size<=0||file.size>40_000_000)throw Error("EPUB must be under 40 MB.");
-        notice("Inspecting EPUB chapters to prepare your AI reading-plan prompt…");
+        notice("Inspecting EPUB chapters to build your reading plan on this device…");
         const outline=await analyzeEpub(file);
         const newId=window.StewardBooks?.createFromEpub?.(outline);
         if(!newId)throw Error("Unable to add another book to the library.");
