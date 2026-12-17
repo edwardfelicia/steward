@@ -13,14 +13,14 @@ const inlineStart=html.indexOf('<script>')+'<script>'.length;
 const inlineEnd=html.indexOf('</script>',inlineStart);
 assert(inlineStart>=8&&inlineEnd>inlineStart,'Steward core script exists');
 new Function(html.slice(inlineStart,inlineEnd));
-const requiredIds=['screen-today','screen-worship','screen-later','screen-settings',
+const requiredIds=['screen-today','screen-worship','screen-bible','screen-later','screen-settings',
 'worship-private-tab','worship-family-tab','worship-content','worship-today-summary',
 'work-window-banner','work-protection-panel','cloud-sign-in','sync-indicator'];
 for(const id of requiredIds) assert(html.includes('id="'+id+'"'),id+' missing');
 const requiredScripts=['reading-data.js','shift-utils.js','bible-reader.js','bible-reader.css','worship.js','worship.css'];
 for(const path of requiredScripts) assert(html.includes(path),path+' not linked');
-const navTabs=html.match(/activeTab = \[([^\]]+)\]\.includes\(name\)/)?.[1]||"";
-for(const tab of ['today','worship','books','more','later','settings','help','study'])
+const navTabs=html.match(/const next = \[([^\]]+)\]\.includes\(name\)/)?.[1]||"";
+for(const tab of ['today','worship','bible','books','more','later','settings','help','study'])
  assert(navTabs.includes("'"+tab+"'"),tab+' navigation missing');
 assert(html.includes('id="screen-help"')&&html.includes('data-tab="help"'),'Help center must be reachable');
 assert(html.includes('id="screen-more"'),'More screen must exist');
