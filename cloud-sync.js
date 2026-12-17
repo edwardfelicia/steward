@@ -336,7 +336,7 @@
         if(deleting||uploading||!navigator.onLine)return "unconfirmed";
         const account=user,ref=storeApi.doc(firestore,"users",uid,"private","steward"),marker=deletedRef(uid);
         deleting=true;
-        let committed=false;
+        let committed=false,frozen=false;
         try{
           // Reconfirm activation with the server, then require fresh Google authentication.
           const cap=await getDocFromServer(opsRef);
@@ -346,7 +346,7 @@
           assertCurrent(uid);
           await account.getIdToken(true);
           assertCurrent(uid);
-          initialized=false;clearTimeout(pendingTimer);
+          frozen=true;initialized=false;clearTimeout(pendingTimer);
           if(unsubscribe){unsubscribe();unsubscribe=null;}
           const existing=await getDocFromServer(marker);
           assertCurrent(uid);
@@ -371,6 +371,10 @@
           return "deleted";
         }catch(e){
           if(user?.uid===uid){
+            if(!frozen){
+              status("Deletion cancelled or unavailable","No deletion was attempted. Your plan remains available.",pending?"Not synced":"Cloud synced");
+              return "cancelled";
+            }
             if(!committed){
               try{const check=await getDocFromServer(marker);committed=check.exists();}catch{}
             }
@@ -387,7 +391,10 @@
             status("Deletion not confirmed","Reopen Steward online to check the account state before resuming sync.","Sync paused");
           }
           return "unconfirmed";
-        }finally{deleting=false;}
+        }finally{
+          deleting=false;
+          if(!frozen&&user?.uid===uid&&initialized&&pending&&!deletedAccount){clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);}
+        }
       }
       function privacyConnection(uid){
         return {
