@@ -506,11 +506,17 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <button type="button" class="more-option" data-share-steward><span aria-hidden="true">↗</span><span><strong>Share Steward</strong><small>Invite someone to try the app. Only the public app link is shared.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="later"><span aria-hidden="true">▤</span>
             <span><strong>Saved for Later</strong><small>Ideas and responsibilities you've chosen to keep.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Personal study</strong><small>Catechism, Scripture memory and optional book discussions.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="help"><span aria-hidden="true">?</span>
             <span><strong>Help &amp; Getting Started</strong><small>Learn what Steward does and what its terms mean.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="settings"><span aria-hidden="true">⚙</span>
             <span><strong>Settings</strong><small>Reading, worship, household and account preferences.</small></span><b aria-hidden="true">›</b></button>
         </div>
+      </section>
+      <section id="screen-study" class="screen" aria-labelledby="study-title" hidden>
+        <div class="page-heading"><div><span class="eyebrow dark">LEARN AT YOUR OWN PACE</span><h1 id="study-title">Personal study</h1><p>Optional resources for growing in understanding. Nothing here is a daily requirement.</p></div></div>
+        <div id="personal-study-root"><p>Opening study resources…</p></div>
+        <button type="button" class="btn text" data-tab="more">← Back to More</button>
       </section>
       <section id="screen-help" class="screen" aria-labelledby="help-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">A LITTLE GUIDANCE</span><h1 id="help-title">Help &amp; Getting Started</h1><p>Learn at your own pace. You never need to use every part of Steward.</p></div></div>
@@ -528,6 +534,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Use prayer lists and reading plans</summary><p>Private Worship offers a personal prayer list and Scripture plan. Family Worship has a separate family-safe prayer list. In More → Settings, open More preferences to change the reading plan or optional study sections. Plans and prayer lists are aids, not obligations.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Read offline and sync across devices</summary><p>The included Berean Standard Bible (BSB) is available offline after the app downloads it. Other Bible translations may need a lawful personal copy or internet access. Google sign-in can sync your saved plan, but your imported Bible and book files and independent Bible chapter position stay on each device. Reopen the app online to receive updates.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Change what you see</summary><p>Open More → Settings → Review my setup to turn optional features on or off. Choose a Bible translation or app appearance in Settings. You can turn off planning without losing your worship history.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Study the catechism on my own</summary><p>Open More → Personal study. Your personal question and study notes are independent of Family Worship. Study only when you want to; you do not need to lead a household.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What about Sundays?</summary><p>Steward sets the Lord's Day apart for gathered corporate worship and rest. It does not prompt ordinary task planning or weekday worship routines. You can still voluntarily open the Bible and saved resources.</p></details>
           </section>
           <section class="panel help-topics" aria-label="Christian terms explained">
@@ -965,6 +972,15 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         note:str(entry.note,800),lastPracticed:stamp(entry.lastPracticed),
         updatedAt:stamp(entry.updatedAt)};
     }
+    // Personal catechism progress never inherits or moves the family cursor.
+    const question=Number(raw.personalCatechism?.current);
+    const personalCatechism={current:Number.isInteger(question)&&question>=1&&question<=114?question:1,states:{}};
+    for(const [key,entry] of Object.entries(raw.personalCatechism?.states||{}).slice(0,114)){
+      const n=Number(key);
+      if(!/^[0-9]{1,3}$/.test(key)||!Number.isInteger(n)||n<1||n>114||!entry)continue;
+      personalCatechism.states[n]={status:choose(entry.status,["learning","review","recite"],"learning"),
+        note:str(entry.note,600),updatedAt:stamp(entry.updatedAt)};
+    }
     const confession={edition:"lbcf-1689-32",current:Math.max(1,Math.min(32,Number(raw.confession?.current)||1)),
       states:{}};
     for(const [id,entry] of Object.entries(raw.confession?.states||{}).slice(0,32)){
@@ -1002,7 +1018,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       hymns:{custom:customHymns,currentId:str(raw.hymns?.currentId,90),
         month:/^\d{4}-\d{2}$/.test(raw.hymns?.month||"")?raw.hymns.month:"",
         states:hymnStates,practice:hymnPractice,history},
-      catechism,confession,presence};
+      catechism,personalCatechism,confession,presence};
   }
   function cleanBooks(input) {
     if(!Array.isArray(input))return [];
@@ -1153,18 +1169,19 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
   }
   function switchTab(name, options = {}) {
-    activeTab = ['today','worship','books','more','later','settings','help'].includes(name) ? name : 'today';
+    activeTab = ['today','worship','books','more','later','settings','help','study'].includes(name) ? name : 'today';
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
       const on = b.dataset.tab === activeTab ||
         (b.classList.contains('nav-btn') && b.dataset.tab === 'more' &&
-          ['later','settings','help'].includes(activeTab));
+          ['later','settings','help','study'].includes(activeTab));
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     });
     if (activeTab === 'settings') renderSettings();
     if (activeTab === 'later') renderLater();
     if (activeTab === 'books') window.StewardBooks?.render?.();
+    if (activeTab === 'study') window.StewardPersonalStudy?.render?.();
     if (activeTab === 'today') renderToday();
     // Re-rendering after a save or cloud sync must not yank the user to the top.
     // Only deliberate navigation should reset the scroll position.
@@ -1269,7 +1286,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         d.presence?'Time with family':null,d.planning?'Optional responsibilities':null,d.personal&&d.confessionStudy?'1689 Confession study':null].filter(Boolean);
       content='<div class="setup-finish"><p><strong>Your Steward:</strong> '+
         escapeHtml(selected.join(', ')||'Quick Bible reading only')+'</p>'+
-        '<p>You can read without completing a work checklist. You do not need to use every feature, and there are no streaks or scores. Find Help &amp; Getting Started under More whenever you need it.</p>'+
+        '<p>You can read without completing a work checklist. You do not need to use every feature, and there are no streaks or scores. Find Help &amp; Getting Started and optional Personal study under More whenever you need them.</p>'+
         '<div class="setup-actions"><button type="button" class="btn secondary" data-action="setup-back">← Back</button>'+
         '<button type="button" class="btn primary" data-action="setup-finish">Open Steward →</button></div></div>';
     }
@@ -2009,6 +2026,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./discipleship-hymns.js" defer></script>
   <script src="./discipleship-catechism.js" defer></script>
   <script src="./discipleship-confession.js" defer></script>
+  <script src="./personal-study.js" defer></script>
   <script src="./discipleship-presence.js" defer></script>
   <script src="./family-flow.js" defer></script>
   <script src="./worship.js" defer></script>
