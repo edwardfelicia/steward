@@ -773,7 +773,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   // A voluntary first-session guide, never an account requirement or stored completion score.
   let showFirstSteps = false;
   let onboardDraft = { personal:true, books:false, family:false, planning:false, presence:false,
-    translation:'BSB', name:'', householdSize:1, includeSpouse:false };
+    translation:'BSB', name:'', householdSize:1, includeSpouse:false, confessionStudy:false };
 
   function cleanSettings(input = {}) {
     const rawInterests = Array.isArray(input.learningInterests) ? input.learningInterests :
@@ -1176,6 +1176,45 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <span class="energy-face" aria-hidden="true">${e.icon}</span><span><strong>${e.label}</strong><small>${e.sub}</small></span>
       </button>`).join('')}</div>`;
   }
+  function lifeSeasonPresets() {
+    // Suggestions only. No life-stage label is saved or sent to the cloud.
+    return {
+      single:{label:"Single or living independently",features:["personal","books"],hint:"Start with personal Scripture and prayer, with optional reading. Add other features only if useful."},
+      married:{label:"Married or newly married",features:["personal","presence"],hint:"Start with personal worship and unhurried time together. If you want to prepare and lead worship at home, also tick Family Worship below."},
+      parent:{label:"Raising children",features:["personal","presence"],hint:"Begin with Scripture and prayer and time with your household. If you want to lead a family session, tick Family Worship below; your family can start with a short reading and prayer."},
+      beginner:{label:"New to Christianity or exploring faith",features:["personal"],hint:"Keep things simple with Scripture and prayer. Use the question-mark explanations whenever a term is unfamiliar."},
+      study:{label:"Deepen my understanding of the faith",features:["personal","books"],hint:"Start with Scripture, prayer and books. You can also enable optional 1689 Confession study in the next step. The Baptist Catechism is available in Family Worship."},
+      busy:{label:"Busy with work, study or caregiving",features:["personal","planning"],hint:"Use Scripture and prayer, with an optional short list of responsibilities. You can uncheck planning if you prefer."},
+      bible:{label:"Just looking for a Bible reader",features:[],hint:"Read any chapter at your own pace, independently of worship plans. All extra features will be unchecked."}
+    };
+  }
+  function renderLifeSeasonSuggestions(){
+    const presets=lifeSeasonPresets();
+    return '<details class="setup-season"><summary><span class="term-help-icon" aria-hidden="true">?</span> Not sure where to start? Try a suggested setup</summary>'+
+      '<p>Choose a situation or goal that fits today. This is optional and is not saved to your account.</p>'+
+      '<label>Suggested starting point<select name="lifeSeason" data-life-season>'+
+      '<option value="">Choose a suggestion (optional)</option>'+
+      Object.entries(presets).map(([key,p])=>'<option value="'+key+'">'+escapeHtml(p.label)+'</option>').join("")+
+      '</select></label><p class="setup-season-hint" data-life-season-hint aria-live="polite">Choose a suggestion to see which features it recommends.</p>'+
+      '<button type="button" class="btn secondary" data-apply-life-season disabled>Use suggested choices</button>'+
+      '<p class="setup-footnote">Applying a suggestion replaces only the checkboxes on this step. Review and change them before continuing.</p></details>';
+  }
+  function updateLifeSeasonSuggestion(form){
+    const key=form.querySelector("[data-life-season]").value;
+    const preset=lifeSeasonPresets()[key];
+    form.querySelector("[data-life-season-hint]").textContent=preset?preset.hint:"Choose a suggestion to see which features it recommends.";
+    form.querySelector("[data-apply-life-season]").disabled=!preset;
+  }
+  function applyLifeSeasonSuggestion(form){
+    const key=form.querySelector("[data-life-season]").value;
+    const preset=lifeSeasonPresets()[key];
+    if(!preset)return;
+    for(const name of ["personal","books","family","presence","planning"]){
+      const input=form.elements.namedItem(name);
+      if(input)input.checked=preset.features.includes(name);
+    }
+    form.querySelector("[data-life-season-hint]").textContent=preset.hint+" Suggested choices applied. You can adjust any checkbox below.";
+  }
   function renderOnboard() {
     const d=onboardDraft;
     const checked=k=>d[k]?'checked':'';
@@ -1200,7 +1239,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         ['presence','Make unhurried time for family','Simple ideas for giving your household your attention.'],
         ['planning','Plan personal responsibilities','Choose a few useful tasks for work, home or daily life.']
       ];
-      content='<form id="onboard-step1" class="setup-form"><p class="setup-intro"><strong>The Bible Reader is always available.</strong> Choose extra features only if they would help you. Leave all boxes unchecked for Bible-only use.</p><div class="setup-choices">'+
+      content='<form id="onboard-step1" class="setup-form"><p class="setup-intro"><strong>The Bible Reader is always available.</strong> Choose extra features only if they would help you. Leave all boxes unchecked for Bible-only use.</p>'+renderLifeSeasonSuggestions()+'<div class="setup-choices">'+
         options.map(([id,title,caption])=>'<div class="setup-choice-group"><label class="setup-choice"><input type="checkbox" name="'+id+'" '+
           checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>'+explain(id)+'</div>').join('')+
         '</div><div class="setup-actions"><button type="submit" class="btn primary">Continue →</button>'+
@@ -1216,6 +1255,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
            ['NASB2020','New American Standard Bible (2020) · online / import'],['CSB','Christian Standard Bible (CSB) · online / import']].map(([id,label])=>
             '<option value="'+id+'" '+(d.translation===id?'selected':'')+'>'+label+'</option>').join('')+
         '</select></label><p class="setup-footnote">Not sure which Bible edition to choose? The Berean Standard Bible (BSB) is included and can be read offline after the app loads. Other editions may need an internet connection or your own lawful copy.</p>'+
+        (d.personal?'<div class="setup-study-option"><label class="setup-check-inline"><input type="checkbox" name="confessionStudy" '+(d.confessionStudy?'checked':'')+'> Include optional 1689 Confession study</label><details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span> What is a confession of faith?</summary><p>A summary of Christian doctrine. Steward includes the 1689 Baptist Confession as a Reformed Baptist study resource, not a requirement for using the app.</p></details></div>':'')+
         ((d.presence||d.family)?'<div class="setup-family-group"><h3>Your household (optional)</h3>'+
           '<label>How many people are in your household, including you?'+
             '<input type="number" name="householdSize" min="1" max="15" value="'+d.householdSize+'"></label>'+
@@ -1226,7 +1266,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         '<button type="submit" class="btn primary">Review my setup →</button></div></form>';
     }else{
       const selected=['Independent Bible Reader',d.personal?'Personal Scripture & prayer':null,d.books?'Books':null,d.family?'Family worship':null,
-        d.presence?'Time with family':null,d.planning?'Optional responsibilities':null].filter(Boolean);
+        d.presence?'Time with family':null,d.planning?'Optional responsibilities':null,d.personal&&d.confessionStudy?'1689 Confession study':null].filter(Boolean);
       content='<div class="setup-finish"><p><strong>Your Steward:</strong> '+
         escapeHtml(selected.join(', ')||'Quick Bible reading only')+'</p>'+
         '<p>You can read without completing a work checklist. You do not need to use every feature, and there are no streaks or scores. Find Help &amp; Getting Started under More whenever you need it.</p>'+
@@ -1260,7 +1300,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     state.discipleship=cleanDiscipleship({...state.discipleship,modules:{
       ...modules,prayer:personalChanged?d.personal:modules.prayer,
       hymn:familyChanged?d.family:modules.hymn,catechism:familyChanged?d.family:modules.catechism,
-      confession:wasEditing?modules.confession:false,presence:presenceChanged?d.presence:modules.presence}});
+      confession:wasEditing?(typeof d.confessionStudy==="boolean"?d.confessionStudy:modules.confession):Boolean(d.personal&&d.confessionStudy),presence:presenceChanged?d.presence:modules.presence}});
     state.profileReady=true;
     if(!wasEditing)showFirstSteps=true;
     editingSetup=false;onboardStep=1;
@@ -1275,7 +1315,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     onboardDraft={personal:d.personalRhythm,books:d.booksEnabled,family:d.familyRole==='leader',
       planning:d.responsibilitiesEnabled,presence:d.presenceRhythm,
       translation:state.worship.options.translation||'BSB',
-      name:d.name,householdSize:d.householdSize,includeSpouse:d.includeSpouse};
+      name:d.name,householdSize:d.householdSize,includeSpouse:d.includeSpouse,confessionStudy:Boolean(state.discipleship.modules.confession)};
     const dialog=el('setup-dialog');
     if(dialog){dialog.innerHTML=renderOnboard();dialog.showModal();}
   }
@@ -1716,6 +1756,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       onboardDraft.name=safeText(fd.get('name'),50).trim();
       const trans=String(fd.get('translation')||'BSB');
       onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB','NASB2020','CSB'].includes(trans)?trans:'BSB';
+      if(onboardDraft.personal)onboardDraft.confessionStudy=fd.has('confessionStudy');
       const sizeValue=fd.get('householdSize');
       if(sizeValue!==null){
         const total=Number(sizeValue);
@@ -1786,7 +1827,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
   }
   function bindEvents() {
+    document.addEventListener('change', e => {
+      if(e.target.matches('[data-life-season]')){const form=e.target.closest('#onboard-step1');if(form)updateLifeSeasonSuggestion(form);}
+    });
     document.addEventListener('click', e => {
+      const applySeason=e.target.closest('[data-apply-life-season]');
+      if(applySeason){const form=applySeason.closest('#onboard-step1');if(form)applyLifeSeasonSuggestion(form);return;}
       if(e.target.closest('[data-share-steward]')){shareSteward();return;}
       if(e.target.closest('[data-copy-steward]')){copyStewardLink();return;}
       if(e.target.closest('[data-close-steward-share]')){el('share-steward-dialog').close();return;}
