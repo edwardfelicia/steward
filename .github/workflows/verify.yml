@@ -37,6 +37,7 @@ jobs:
           node test/share-steward.cjs
           node test/personal-study.cjs
           node test/release.cjs
+          node test/cloud-guard.cjs
       - name: Verify optional WEB pack
         run: |
           python3 - <<'PY'
