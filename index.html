@@ -422,7 +422,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <nav class="main-nav" aria-label="Main navigation">
         <button type="button" class="nav-btn active" data-tab="today" aria-current="page"><span class="nav-symbol" aria-hidden="true">◉</span> Today</button>
         <button type="button" class="nav-btn" data-tab="worship"><span class="nav-symbol" aria-hidden="true">✦</span> Worship</button>
-         <button type="button" class="nav-btn" data-open-bible="true"><span class="nav-symbol" aria-hidden="true">✝</span> Bible</button>
+         <button type="button" class="nav-btn" data-tab="bible"><span class="nav-symbol" aria-hidden="true">✝</span> Bible</button>
         <button type="button" class="nav-btn" data-tab="books"><span class="nav-symbol" aria-hidden="true">▣</span> Books</button>
         <button type="button" class="nav-btn" data-tab="more"><span class="nav-symbol" aria-hidden="true">☰</span> More</button>
       </nav>
@@ -495,6 +495,51 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <button type="button" role="tab" id="worship-family-tab" aria-selected="false" aria-controls="worship-content">Family worship</button>
         </div>
         <div id="worship-content" class="worship-content" role="tabpanel" aria-live="off"></div>
+      </section>
+
+      <section id="screen-bible" class="screen" aria-labelledby="bible-dialog-title" hidden>
+        <div id="bible-dialog" class="bible-dialog bible-reader-page" aria-labelledby="bible-dialog-title">
+    <div class="bible-dialog-bar">
+      <div><span id="bible-reader-context" class="worship-eyebrow">INDEPENDENT READING</span><h1 id="bible-dialog-title">Bible</h1></div>
+      <div class="bible-dialog-actions">
+         <button type="button" class="bible-theme-btn" data-bible-action="theme" aria-label="Switch Bible reader theme">☾ Night</button>
+         <button type="button" class="bible-theme-btn" id="bible-note-toggle" data-bible-action="notes" aria-controls="bible-note-pane" aria-expanded="false" hidden>Notes</button>
+         <button type="button" id="bible-return-button" class="btn secondary bible-return-button" data-bible-action="close" hidden>← Back</button>
+       </div>
+    </div>
+    <div class="bible-reader-tools">
+      <div class="bible-translation-slot"><label for="bible-reader-translation">Translation</label>
+        <select id="bible-reader-translation" aria-label="Bible translation">
+          <option value="BSB">BSB · Berean Standard Bible</option>
+          <option value="ESV">ESV · English Standard Version</option>
+          <option value="LSB">LSB · Legacy Standard Bible</option>
+          <option value="NASB">NASB · 1995 Edition</option>
+        </select>
+      </div>
+      <div><label for="bible-reader-book">Book</label><select id="bible-reader-book" aria-label="Bible book"></select></div>
+      <div><label for="bible-reader-chapter">Chapter</label><select id="bible-reader-chapter" aria-label="Bible chapter"></select></div>
+    </div>
+    <p id="bible-reader-status" class="bible-reader-progress" role="status" aria-live="polite">Opening Scripture…</p>
+    <p class="bible-reference-row" id="bible-reader-reference"></p>
+    <div class="bible-reader-workspace" id="bible-reader-workspace">
+       <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
+       <aside id="bible-note-pane" class="bible-note-pane" hidden>
+         <div class="bible-note-pane-heading"><strong id="bible-note-reference">My observations</strong>
+           <button type="button" class="btn text" data-bible-action="notes">Hide notes</button></div>
+         <p class="bible-note-help">Tap a verse number to insert its reference into your notes.</p>
+         <textarea id="bible-note-text" maxlength="8000" aria-label="Scripture study notes"
+           placeholder="What do I observe in this passage?"></textarea>
+         <small id="bible-note-status" role="status">Saved with your passage</small>
+       </aside>
+     </div>
+    <div class="bible-reader-footer">
+      <div class="bible-paging">
+        <button class="btn secondary" type="button" data-bible-action="prev" aria-label="Previous chapter">← Previous</button>
+        <button class="btn secondary" type="button" data-bible-action="next" aria-label="Next chapter">Next →</button>
+      </div>
+      <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
+    </div>
+        </div>
       </section>
 
       <section id="screen-books" class="screen" aria-labelledby="books-title" hidden>
@@ -680,48 +725,6 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     <p class="modal-subtitle">Choose what fits your day. Unfinished extras can be safely set aside.</p>
     <div class="energy-buttons" id="pace-choices" role="group" aria-label="Choose new pace"></div>
     <div class="modal-actions"><button type="button" class="btn secondary" data-action="close-pace">Keep current pace</button></div>
-  </dialog>
-  <dialog id="bible-dialog" class="bible-dialog" aria-labelledby="bible-dialog-title">
-    <div class="bible-dialog-bar">
-      <div><span class="worship-eyebrow">BIBLE READER</span><h2 id="bible-dialog-title">Scripture</h2></div>
-      <div class="bible-dialog-actions">
-         <button type="button" class="bible-theme-btn" data-bible-action="theme" aria-label="Switch Bible reader theme">☾ Night</button>
-         <button type="button" class="bible-theme-btn" id="bible-note-toggle" data-bible-action="notes" aria-controls="bible-note-pane" aria-expanded="false" hidden>Notes</button>
-         <button type="button" class="bible-close-btn" data-bible-action="close" aria-label="Close Bible reader">×</button>
-       </div>
-    </div>
-    <div class="bible-reader-tools">
-      <div class="bible-translation-slot"><label for="bible-reader-translation">Translation</label>
-        <select id="bible-reader-translation" aria-label="Bible translation">
-          <option value="BSB">BSB · Berean Standard Bible</option>
-          <option value="ESV">ESV · English Standard Version</option>
-          <option value="LSB">LSB · Legacy Standard Bible</option>
-          <option value="NASB">NASB · 1995 Edition</option>
-        </select>
-      </div>
-      <div><label for="bible-reader-book">Book</label><select id="bible-reader-book" aria-label="Bible book"></select></div>
-      <div><label for="bible-reader-chapter">Chapter</label><select id="bible-reader-chapter" aria-label="Bible chapter"></select></div>
-    </div>
-    <p id="bible-reader-status" class="bible-reader-progress" role="status" aria-live="polite">Opening Scripture…</p>
-    <p class="bible-reference-row" id="bible-reader-reference"></p>
-    <div class="bible-reader-workspace" id="bible-reader-workspace">
-       <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
-       <aside id="bible-note-pane" class="bible-note-pane" hidden>
-         <div class="bible-note-pane-heading"><strong id="bible-note-reference">My observations</strong>
-           <button type="button" class="btn text" data-bible-action="notes">Hide notes</button></div>
-         <p class="bible-note-help">Tap a verse number to insert its reference into your notes.</p>
-         <textarea id="bible-note-text" maxlength="8000" aria-label="Scripture study notes"
-           placeholder="What do I observe in this passage?"></textarea>
-         <small id="bible-note-status" role="status">Saved with your passage</small>
-       </aside>
-     </div>
-    <div class="bible-reader-footer">
-      <div class="bible-paging">
-        <button class="btn secondary" type="button" data-bible-action="prev" aria-label="Previous chapter">← Previous</button>
-        <button class="btn secondary" type="button" data-bible-action="next" aria-label="Next chapter">Next →</button>
-      </div>
-      <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
-    </div>
   </dialog>
   <dialog id="setup-dialog" class="modal setup-modal" aria-label="Review my Steward setup"></dialog>
   <dialog id="public-family-share-dialog" class="public-family-share-dialog" aria-label="Preview public worship share"></dialog>
@@ -1182,7 +1185,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
   }
   function switchTab(name, options = {}) {
-    activeTab = ['today','worship','books','more','later','settings','help','study'].includes(name) ? name : 'today';
+    if(name==='bible'&&!options.readerEntry&&options.resetScroll!==false&&window.StewardBible){
+      window.StewardBible.openQuick();return;
+    }
+    const next = ['today','worship','bible','books','more','later','settings','help','study'].includes(name) ? name : 'today';
+    if(activeTab==='bible'&&next!=='bible')window.StewardBible?.leavePage?.();
+    activeTab = next;
+    document.body?.classList?.toggle('steward-bible-active',activeTab==='bible');
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
       const on = b.dataset.tab === activeTab ||
@@ -1481,19 +1490,6 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       '<button type="button" class="btn text" data-action="close-day">'+
       (d.closed?'Reopen today':'Finish today')+'</button></div></details></aside>';
   }
-  function renderTodayWorshipShortcuts() {
-    if(isSunday() || !state.profileReady)return "";
-    const options=state.worship?.options||{};
-    const personal=Boolean(options.privateEnabled),family=Boolean(options.familyEnabled);
-    if(!personal&&!family)return "";
-    return '<section class="panel today-worship-shortcuts" aria-label="Continue worship">'+
-      '<div class="today-worship-copy"><span class="section-overline">SCRIPTURE & PRAYER</span>'+
-      '<h2>Continue worship</h2><p>Pick up where you left off, at your own pace.</p></div>'+
-      '<div class="today-worship-buttons">'+
-      (personal?'<button type="button" class="btn primary" data-today-worship="private">Personal Scripture →</button>':"")+
-      (family?'<button type="button" class="btn '+(personal?'secondary':'primary')+'" data-today-worship="family">Family worship →</button>':"")+
-      '</div></section>';
-  }
   function renderTodayBookQueue() {
     if(isSunday()||!state.profileReady||!state.settings.booksEnabled||!window.StewardBookSchedule)
       return "";
@@ -1565,7 +1561,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       startPlan({silent:true});return;
     }
     if(!d){
-      content.innerHTML='<div class="today-stack">'+renderTodayWorshipShortcuts()+renderTodayBookQueue()+
+      content.innerHTML='<div class="today-stack">'+renderTodayBookQueue()+
         (window.StewardDiscipleship?.presenceToday?.()||'')+renderCheckin()+'</div>';
       return;
     }
@@ -1573,7 +1569,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const empty=!state.settings.personalRhythm&&!state.settings.familyRhythm&&
       !state.settings.booksEnabled&&!state.settings.presenceRhythm&&!state.settings.responsibilitiesEnabled;
     content.innerHTML='<div class="today-stack">'+
-      (sunday?renderRoutines(d):renderTodayWorshipShortcuts()+book+presence+
+      (sunday?renderRoutines(d):book+presence+
         (empty?'<section class="panel today-start-bible"><h2>Open Scripture anytime.</h2>'+
           '<button type="button" class="btn primary" data-open-bible="true">Open Bible →</button></section>':'')+
         renderPriorities(d))+
@@ -1617,7 +1613,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(worship)worship.hidden=!setupDone||!(state.worship.options.privateEnabled||state.worship.options.familyEnabled);
     if(books)books.hidden=!setupDone||!state.settings.booksEnabled;
     if(more)more.hidden=!setupDone;
-    if(!setupDone&&activeTab!=='today')activeTab='today';
+    if(!setupDone&&!['today','bible'].includes(activeTab))activeTab='today';
     if((activeTab==='worship'&&worship?.hidden)||(activeTab==='books'&&books?.hidden))
       activeTab='today';
   }
@@ -1872,6 +1868,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if(e.target.closest('[data-copy-steward]')){copyStewardLink();return;}
       if(e.target.closest('[data-close-steward-share]')){el('share-steward-dialog').close();return;}
       if(e.target.closest('[data-open-bible]')){
+        const setupForm=e.target.closest('#onboard-step1');
+        if(setupForm){
+          const fd=new FormData(setupForm);
+          for(const key of ['personal','books','family','planning','presence'])onboardDraft[key]=fd.has(key);
+        }
         window.StewardBible?.openQuick?.();return;
       }
       if(e.target.closest('#header-theme-toggle')){
@@ -1879,14 +1880,6 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         const systemDark=window.matchMedia?.("(prefers-color-scheme: dark)").matches===true;
         state.settings.theme=option==="dark"||(option==="system"&&systemDark)?"light":"dark";
         save();setTheme();renderSettings();toast("Appearance switched to "+state.settings.theme+" mode.");
-        return;
-      }
-      const worshipShortcut=e.target.closest('[data-today-worship]');
-      if(worshipShortcut){
-        if(worshipShortcut.dataset.todayWorship==='private'&&state.worship.options.privateEnabled)
-          window.StewardWorship?.openPrivate?.();
-        else if(worshipShortcut.dataset.todayWorship==='family'&&state.worship.options.familyEnabled)
-          window.StewardWorship?.openFamily?.();
         return;
       }
       const bookLink=e.target.closest('[data-today-book]');
@@ -1931,6 +1924,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   window.StewardBridge = Object.freeze({
     snapshot: () => JSON.parse(JSON.stringify(state)),
+    activeTab: () => activeTab,
+    showBiblePage: () => switchTab('bible',{readerEntry:true}),
+    returnFromBible: tab => switchTab(tab==='bible'?'today':tab),
     dayKey: () => currentKey,
     workContext: () => window.StewardShift.context(state.worship.options),
     updateBooks: (mutator) => {
@@ -2014,6 +2010,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       }
     },
     resetLocal: () => {
+      window.StewardBible?.leavePage?.({discard:true});
+      activeTab='today';
       clearTimeout(saveNoteTimeout);
       state = defaults();
       showFirstSteps=false;onboardStep=1;editingSetup=false;
