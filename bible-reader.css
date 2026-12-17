@@ -237,3 +237,5 @@
  .bible-reference-bar{flex-shrink:0}
  .bible-bookmarks{max-height:110px}
 }
+
+#screen-bible .bible-verse.saved-verse{border-inline-start:3px solid var(--accent);background:var(--soft);padding-inline-start:8px}
