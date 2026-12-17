@@ -368,11 +368,11 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           '<button type="button" class="btn primary" data-book-action="auto-plan">Create automatic plan from EPUB</button>':""}
         <button type="button" class="btn secondary" data-book-action="prompt">${book.type==="epub"?"Optional: custom AI prompt":"Prepare and copy prompt for Claude"}</button>
         ${preparedPrompt?.bookId===book.id?`<div class="books-prompt-ready">
-          <p class="books-hint"><strong>Step 1:</strong> Copy this prompt into Claude. It describes the EPUB chapter structure and approximate word counts, not the full copyrighted book text.</p>
+          <p class="books-hint"><strong>Optional:</strong> Copy this prompt into Claude if you want a custom reading plan. It includes headings and word counts, not book passages.</p>
           <textarea id="books-generated-prompt" rows="5" readonly aria-label="Prompt for Claude">${esc(preparedPrompt.text)}</textarea>
           <button class="btn secondary" type="button" data-book-action="copy-prepared">Copy for Claude</button>
         </div>`:""}
-        <p class="books-hint"><strong>Step 2:</strong> Paste Claude's JSON below once, preview it, then confirm. Your scheduled readings appear on Today automatically.</p>
+        <p class="books-hint">For a custom AI plan, paste its JSON below, preview, then confirm. Automatic EPUB plans require no JSON.</p>
         <label for="books-import-text">Paste the AI result</label>
         <textarea id="books-import-text" rows="5" placeholder="Paste JSON or numbered sessions here…"></textarea>
         <div class="worship-actions">
