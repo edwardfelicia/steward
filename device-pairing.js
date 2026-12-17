@@ -103,16 +103,16 @@ async function offer(){
 }
 async function authorizePairing(){
  if(!account||!account.isUnlocked()||role)return;
- const connection=account,uid=connection.uid,token=epoch,field=$("pair-escrow-input");
+ const connection=account,uid=connection.uid,token=epoch,flow=flowSerial,field=$("pair-escrow-input");
  const secret=field?.value||"";if(field)field.value="";
  try{
   const valid=await connection.verifySecret(secret);
-  if(!valid||!current(uid,token))throw Error("Verification failed.");
+  if(!valid||!current(uid,token)||flow!==flowSerial)throw Error("Verification failed.");
   await V.rememberPairingMaterial(connection.scope,secret);
-  if(!current(uid,token)){await V.forgetPairingMaterial(connection.scope).catch(()=>{});return;}
+  if(!current(uid,token)||flow!==flowSerial){await V.forgetPairingMaterial(connection.scope).catch(()=>{});return;}
   visible("pair-escrow-flow",false);message("Pairing enabled on this trusted browser. Your key was encrypted locally.");
   await offer();
- }catch{if(current(uid,token))message("Could not verify and enable pairing. Check the saved key; nothing was uploaded.");}
+ }catch{if(current(uid,token)&&flow===flowSerial)message("Could not verify and enable pairing. Check the saved key; nothing was uploaded.");}
 }
 async function approve(){
  if(!account||role!=="host"||!host?.context||!$("pair-match")?.checked||!account.isUnlocked())return;
@@ -130,7 +130,7 @@ async function approve(){
    tx.update(ref,{stage:"approved",approvedAt:connection.api.serverTimestamp(),...wrapped});
   });
   if(current(uid,token)&&flow===flowSerial&&host?.ref===ref){visible("pair-host-approve",false);message("Encrypted transfer sent. The new device is verifying its cloud plan.");}
- }catch{if(current(uid,token)){message("Approval was not completed. No recovery key was shared.");$("pair-approve").disabled=false;}}
+ }catch{if(current(uid,token)&&flow===flowSerial){message("Approval was not completed. No recovery key was shared.");$("pair-approve").disabled=false;}}
 }
 async function beginJoin(uid,token){
  if(!account||!request||role||joining||!enabled)return;
@@ -182,7 +182,7 @@ async function beginJoin(uid,token){
   scheduleExpiry(uid,token,d.expiresAt);
   refresh();
  }catch{if(current(uid,token))message("Could not join this invitation. Verify that both devices use the same Google account, and restart pairing if it expired.");}
- finally{joining=false;}
+ finally{if(flow===flowSerial)joining=false;}
 }
 async function cancel(){
  const ref=role==="host"?host?.ref:null,who=account;
