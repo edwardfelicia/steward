@@ -13,7 +13,7 @@ const snapshot=p=>p.evaluate(()=>window.StewardBridge.snapshot());
 const checked=(p,name)=>p.locator('#onboard-step1 input[name="'+name+'"]').isChecked();
 async function fits(p,label){const sizes=await p.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.ok(sizes.scroll<=sizes.width+2,label+" horizontal overflow: "+JSON.stringify(sizes));}
 async function focusStep(p){assert.equal(await p.evaluate(()=>document.activeElement?.hasAttribute("data-setup-heading")),true,"Focus moves to new step heading");}
-async function openBible(p,selector){await click(p,selector);await visible(p,"#bible-dialog[open]");await visible(p,"#bible-text .bible-verse");}
+async function openBible(p,selector){await click(p,selector);await visible(p,"#bible-dialog[open]");await visible(p,"#bible-verse-1");}
 async function chapter(p,book,n){await p.locator("#bible-reader-book").selectOption(book);await p.waitForFunction(book=>document.getElementById("bible-reader-book").value===book&&document.querySelector("#bible-text .bible-verse"),book);await p.locator("#bible-reader-chapter").selectOption(String(n));await p.waitForFunction(ref=>document.getElementById("bible-reader-reference").textContent===ref,book+" "+n);}
 async function fresh(browser,viewport,date,touch=true){
  const context=await browser.newContext({viewport,isMobile:touch,hasTouch:touch,timezoneId:"Asia/Manila",serviceWorkers:"block"});
@@ -53,7 +53,7 @@ async function bibleOnly(browser){
   await finish(p);await visible(p,".first-steps");
   const saved=await snapshot(p);assert.equal(saved.settings.responsibilitiesEnabled,false);assert.equal(saved.worship.options.familyEnabled,false);
   await click(p,'[data-action="first-steps-start"]');await visible(p,"#bible-dialog[open]");
-  await visible(p,"#bible-text .bible-verse");assert.equal(await p.locator("#bible-reader-reference").textContent(),"Romans 8");
+  await visible(p,"#bible-verse-1");assert.equal(await p.locator("#bible-reader-reference").textContent(),"Romans 8");
   await click(p,'#bible-dialog [data-bible-action="close"]');
   await click(p,'.main-nav [data-tab="more"]');await visible(p,"#screen-more");
   await click(p,'#screen-more [data-tab="help"]');await visible(p,"#screen-help");
