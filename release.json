@@ -1,6 +1,20 @@
 {
-  "version": 31,
+  "version": 32,
   "history": [
+    {
+      "version": 32,
+      "date": "2026-12-17",
+      "title": "Privacy and adoption insights",
+      "changes": [
+        "Add public Privacy & data notice and optional reporting consent, off by default.",
+        "Prepare permission-gated aggregate adoption dashboard, daily version/browser counts, broad sync reliability and voluntary feedback categories; no individual spiritual activity or free text.",
+        "Prepare self-service account and cloud-plan deletion with fresh Google authentication and protection against stale-device recreation.",
+        "Cloud reporting and account deletion remain unavailable until the project administrator activates the tested Firebase rules and configuration."
+      ],
+      "prs": [
+        28
+      ]
+    },
     {
       "version": 31,
       "date": "2026-12-17",

@@ -1,13 +1,84 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // One private state document per authenticated Google account.
-    // Nothing is readable by anonymous visitors or other accounts.
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function notDeleted(uid) {
+      return !exists(/databases/$(database)/documents/stewardDeletedAccounts/$(uid));
+    }
+    function enabled(flag) {
+      let p = /databases/$(database)/documents/stewardOps/config;
+      return exists(p) && get(p).data.version == 1 && get(p).data.get(flag, false) == true;
+    }
+    function isAdmin() {
+      return signedIn() && notDeleted(request.auth.uid) &&
+        exists(/databases/$(database)/documents/stewardAdmins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/stewardAdmins/$(request.auth.uid)).data.enabled == true;
+    }
+    // Keep existing owner-only plan access. Never grant an analytics admin access
+    // to other users' private plans. A deletion marker blocks stale-client writes.
     match /users/{userId}/private/{documentId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId
-        && documentId == "steward";
+      allow read, delete: if owner(userId) && documentId == "steward";
+      allow create, update: if owner(userId) && documentId == "steward" && notDeleted(userId);
+    }
+    // Only project administrators using trusted Firebase IAM tools create
+    // activation or administrator documents. Browser clients cannot grant roles.
+    match /stewardOps/config {
+      allow get: if signedIn();
+    }
+    match /stewardAdmins/{userId} {
+      allow get: if owner(userId);
+    }
+    match /stewardDeletedAccounts/{userId} {
+      allow get: if owner(userId);
+      allow create: if owner(userId) && enabled('deletionEnabled') &&
+        request.auth.token.auth_time is int &&
+        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm') &&
+        request.resource.data.keys().hasOnly(['deletedAt']) &&
+        request.resource.data.deletedAt == request.time &&
+        !existsAfter(/databases/$(database)/documents/users/$(userId)/private/steward);
+    }
+    match /stewardMetrics/{reportId} {
+      function validCounter(n) { return n is int && n >= 0 && n <= 100000; }
+      function validReport(d) {
+        return d.keys().hasAll(['day','release']) && d.keys().hasOnly(['day','release', 'first_open', 'return_open', 'setup_ready', 'sync_failure', 'sync_conflict', 'feedback_navigation', 'feedback_technical', 'feedback_other']) &&
+          d.day is int && d.day >= 0 && d.day * 86400000 <= request.time.toMillis() &&
+          (d.day + 1) * 86400000 > request.time.toMillis() &&
+          d.release is int && d.release >= 32 && d.release <= 9999 &&
+          reportId == string(d.day) + '-' + string(d.release) &&
+          validCounter(d.get('first_open', 0)) &&
+          validCounter(d.get('return_open', 0)) &&
+          validCounter(d.get('setup_ready', 0)) &&
+          validCounter(d.get('sync_failure', 0)) &&
+          validCounter(d.get('sync_conflict', 0)) &&
+          validCounter(d.get('feedback_navigation', 0)) &&
+          validCounter(d.get('feedback_technical', 0)) &&
+          validCounter(d.get('feedback_other', 0));
+      }
+      function total(d) { return d.get('first_open', 0) + d.get('return_open', 0) + d.get('setup_ready', 0) + d.get('sync_failure', 0) + d.get('sync_conflict', 0) + d.get('feedback_navigation', 0) + d.get('feedback_technical', 0) + d.get('feedback_other', 0); }
+      function deltaOk(before, after, k) {
+        return after.get(k, 0) >= before.get(k, 0) &&
+          after.get(k, 0) <= before.get(k, 0) + 1;
+      }
+      function incrementOnly(before, after) {
+        return before.day == after.day && before.release == after.release &&
+          deltaOk(before, after, 'first_open') &&
+          deltaOk(before, after, 'return_open') &&
+          deltaOk(before, after, 'setup_ready') &&
+          deltaOk(before, after, 'sync_failure') &&
+          deltaOk(before, after, 'sync_conflict') &&
+          deltaOk(before, after, 'feedback_navigation') &&
+          deltaOk(before, after, 'feedback_technical') &&
+          deltaOk(before, after, 'feedback_other') &&
+          total(after) == total(before) + 1;
+      }
+      function mayReport() {
+        return signedIn() && notDeleted(request.auth.uid) && enabled('metricsEnabled');
+      }
+      allow get, list: if isAdmin();
+      allow create: if mayReport() && validReport(request.resource.data) && total(request.resource.data) == 1;
+      allow update: if mayReport() && validReport(request.resource.data) && incrementOnly(resource.data, request.resource.data);
+      // No browser deletes aggregate data. The project operator may expire it.
     }
   }
 }

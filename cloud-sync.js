@@ -45,6 +45,7 @@
   let changeSerial = 0;
   let pendingTimer = null;
   let baseRevision=null,conflict=null;
+  let deleting=false,deletedAccount=false;
   const revisionKey=uid=>'steward.cloud.revision.'+uid;
   function cloudRevision(snap){
     if(!snap.exists())return "missing";
@@ -82,7 +83,7 @@
     if(downloadRemote)downloadRemote.disabled=!value?.remote;
     if(useRemote)useRemote.disabled=!value?.remote||value.remote.version!==1;
     if(keepLocal)keepLocal.disabled=!value||value.revision===null;
-    if(value)status("Sync paused","Review both copies in Settings before choosing which to keep.","Sync paused");
+    if(value){status("Sync paused","Review both copies in Settings before choosing which to keep.","Sync paused");window.StewardPrivacy?.technical?.("conflict");}
   }
   function exportState(data,name){
     if(!data)return;
@@ -148,6 +149,7 @@
   }
 
   function recordPending() {
+    if(deletedAccount)return;
     if(!user){
       // Firebase may not have initialized yet on an offline device. Keep the
       // pending flag attached to the owner of the currently cached plan.
@@ -157,6 +159,7 @@
     pending = true;
     changeSerial++;
     try { localStorage.setItem(pendingKey(user.uid), '1'); } catch {}
+    if(deleting)return;
     if(conflict){showConflict(conflict);return;}
     status('Saved on this device', navigator.onLine ? 'Sending your changes to the cloud…' : 'Offline. Your plan will sync when you reconnect.', navigator.onLine ? 'Syncing…' : 'Saved offline');
     clearTimeout(pendingTimer);
@@ -164,7 +167,7 @@
   }
 
   async function flush() {
-    if (!user || !initialized || uploading || !pending || !navigator.onLine || conflict) return;
+    if (!user || !initialized || uploading || !pending || !navigator.onLine || conflict || deleting || deletedAccount) return;
     const currentUserId=user.uid,version=changeSerial,payload=bridge.snapshot(),ref=firestoreDoc;
     const expected=baseRevision;
     const nextRevision="r-"+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
@@ -188,7 +191,7 @@
         status("Up to date","Your changes have reached the cloud.","Cloud synced");
       }
     }catch(e){
-      if(user&&user.uid===currentUserId)status("Saved on this device",describeError(e),"Not synced");
+      if(user&&user.uid===currentUserId){status("Saved on this device",describeError(e),"Not synced");window.StewardPrivacy?.technical?.("failure");}
       console.warn("Steward sync:",e);
     }finally{
       uploading=false;
@@ -276,7 +279,7 @@
   });
 
   signOutButton.addEventListener('click', async () => {
-    if (!firebaseAuth || !firebaseSignOut || !user) return;
+    if (!firebaseAuth || !firebaseSignOut || !user || deleting) return;
     if (pending) {
       window.alert('Some changes have not reached the cloud. Reconnect and wait for “Cloud synced” before signing out.');
       return;
@@ -325,14 +328,105 @@
       getDocFromServer=storeApi.getDocFromServer;
       serverTimestamp = storeApi.serverTimestamp;
 
-      authApi.onAuthStateChanged(firebaseAuth, (nextUser) => {
+      const opsRef=storeApi.doc(firestore,"stewardOps","config");
+      const deletedRef=uid=>storeApi.doc(firestore,"stewardDeletedAccounts",uid);
+      const adminRef=uid=>storeApi.doc(firestore,"stewardAdmins",uid);
+      const assertCurrent=uid=>{if(user?.uid!==uid||firebaseAuth.currentUser?.uid!==uid)throw Error("Account changed.");};
+      async function deleteOwnAccount(uid){
+        assertCurrent(uid);
+        if(deleting||uploading||!navigator.onLine)return "unconfirmed";
+        const account=user,ref=storeApi.doc(firestore,"users",uid,"private","steward"),marker=deletedRef(uid);
+        deleting=true;
+        let committed=false,frozen=false;
+        try{
+          // Reconfirm activation with the server, then require fresh Google authentication.
+          const cap=await getDocFromServer(opsRef);
+          if(!cap.exists()||cap.data()?.version!==1||cap.data()?.deletionEnabled!==true)throw Error("Deletion is not activated.");
+          assertCurrent(uid);
+          await authApi.reauthenticateWithPopup(account,googleProvider);
+          assertCurrent(uid);
+          await account.getIdToken(true);
+          assertCurrent(uid);
+          frozen=true;initialized=false;clearTimeout(pendingTimer);
+          if(unsubscribe){unsubscribe();unsubscribe=null;}
+          const existing=await getDocFromServer(marker);
+          assertCurrent(uid);
+          if(!existing.exists()){
+            const batch=storeApi.writeBatch(firestore);
+            batch.set(marker,{deletedAt:serverTimestamp()});
+            batch.delete(ref);
+            await batch.commit();
+          }
+          committed=true;assertCurrent(uid);
+          deletedAccount=true;pending=false;
+          try{localStorage.removeItem(pendingKey(uid));localStorage.removeItem(revisionKey(uid));}catch{}
+          window.StewardPrivacy?.markDeleted?.();
+          status("Cloud plan deleted","Finish removing the Steward sign-in in Privacy & data.","Sync paused");
+          await authApi.deleteUser(account);
+          // Never clear a newly signed-in, different account's data.
+          if(!firebaseAuth.currentUser||firebaseAuth.currentUser.uid===uid){
+            try{localStorage.removeItem(OWNER_KEY);localStorage.removeItem("steward.privacy.reporting.v1");}catch{}
+            bridge.resetLocal();
+            bridge.notice("Steward account and synced plan removed. Clear site data for local-only files.");
+          }
+          return "deleted";
+        }catch(e){
+          if(user?.uid===uid){
+            if(!frozen){
+              status("Deletion cancelled or unavailable","No deletion was attempted. Your plan remains available.",pending?"Not synced":"Cloud synced");
+              return "cancelled";
+            }
+            if(!committed){
+              try{const check=await getDocFromServer(marker);committed=check.exists();}catch{}
+            }
+            if(committed){
+              deletedAccount=true;initialized=false;pending=false;
+              try{localStorage.removeItem(pendingKey(uid));}catch{}
+              window.StewardPrivacy?.markDeleted?.();
+              status("Cloud plan deleted","Account sign-in removal is incomplete. Retry in Privacy & data.","Sync paused");
+              return "plan-deleted";
+            }
+            // A failed or ambiguous operation must not resume writes automatically.
+            initialized=false;clearTimeout(pendingTimer);
+            if(unsubscribe){unsubscribe();unsubscribe=null;}
+            status("Deletion not confirmed","Reopen Steward online to check the account state before resuming sync.","Sync paused");
+          }
+          return "unconfirmed";
+        }finally{
+          deleting=false;
+          if(!frozen&&user?.uid===uid&&initialized&&pending&&!deletedAccount){clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);}
+        }
+      }
+      function privacyConnection(uid){
+        return {
+          uid,
+          async loadConfig(){assertCurrent(uid);const snap=await getDocFromServer(opsRef);return snap.exists()?snap.data():null;},
+          async isDeleted(){assertCurrent(uid);return (await getDocFromServer(deletedRef(uid))).exists();},
+          async isAdmin(){assertCurrent(uid);const snap=await getDocFromServer(adminRef(uid));return snap.exists()&&snap.data()?.enabled===true;},
+          async send(day,release,metric){
+            assertCurrent(uid);
+            if(deleting||deletedAccount||!["first_open","return_open","setup_ready","sync_failure","sync_conflict","feedback_navigation","feedback_technical","feedback_other"].includes(metric))throw Error("Reporting unavailable.");
+            // Only a fixed counter, UTC day and release number enter the aggregate document.
+            await storeApi.setDoc(storeApi.doc(firestore,"stewardMetrics",String(day)+"-"+String(release)),{day,release,[metric]:storeApi.increment(1)},{merge:true});
+          },
+          async loadTotals(fromDay){
+            assertCurrent(uid);
+            const q=storeApi.query(storeApi.collection(firestore,"stewardMetrics"),storeApi.where("day",">=",fromDay),storeApi.orderBy("day","desc"),storeApi.limit(200));
+            const snap=await storeApi.getDocsFromServer(q);assertCurrent(uid);
+            return snap.docs.map(d=>d.data());
+          },
+          deleteAccount:()=>deleteOwnAccount(uid)
+        };
+      }
+      authApi.onAuthStateChanged(firebaseAuth, async(nextUser) => {
         setSignInBusy(false);
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
         user = nextUser;
-        pending = false;baseRevision=null;showConflict(null);
+        pending = false;baseRevision=null;deletedAccount=false;showConflict(null);
         clearTimeout(pendingTimer);
         if (!nextUser) {
+          void window.StewardPrivacy?.connect?.(null);
           showButtons(false);
           status('Sign in to sync', 'Use the same Google account on your phone, computer, and tablet.', 'Local only');
           return;
@@ -351,9 +445,24 @@
         }catch{pending=false;baseRevision=null;}
         try { localStorage.setItem(OWNER_KEY, nextUser.uid); } catch {}
 
+        void window.StewardPrivacy?.connect?.(privacyConnection(nextUser.uid));
+        // Older rules deny this new marker path; preserve normal sync until activation.
+        if(navigator.onLine){
+          try{
+            const marker=await getDocFromServer(deletedRef(nextUser.uid));
+            if(user?.uid!==nextUser.uid)return;
+            if(marker.exists()){
+              deletedAccount=true;pending=false;initialized=false;
+              window.StewardPrivacy?.markDeleted?.();
+              status("Cloud plan deleted","This account cannot recreate its deleted plan. Finish account removal in Privacy & data.","Sync paused");
+              return;
+            }
+          }catch{}
+          if(user?.uid!==nextUser.uid)return;
+        }
         let firstSnapshot = true;
         unsubscribe = storeApi.onSnapshot(firestoreDoc, { includeMetadataChanges: true }, (snap) => {
-          if (!user || user.uid !== nextUser.uid) return;
+          if (!user || user.uid !== nextUser.uid || deleting || deletedAccount) return;
           if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
             if(firstSnapshot&&!conflict)status(navigator.onLine?'Connecting to the cloud':'Offline',
               'Waiting for the server; your local records stay available.',navigator.onLine?'Connecting':'Saved offline');
