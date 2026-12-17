@@ -296,6 +296,11 @@ async function privacyLayout(browser){
   assert.match(await newDevice.locator("#pair-status").textContent(),/same Google account/i);
   assert.deepEqual(pairErrors,[],"QR landing page must not throw");
   await newDevice.close();
+  // Some installed PWAs reuse an existing app page when following a QR link.
+  // Hash-only navigation should also reveal pairing without reloading data.
+  await p.goto(invite,{waitUntil:"domcontentloaded"});
+  await visible(p,"#screen-privacy");await visible(p,"#pair-panel");
+  assert.match(await p.locator("#pair-status").textContent(),/same Google account/i);
   assert.deepEqual(errors,[]);
   console.log("PASS: responsive privacy cards and real Chromium remembered-device key storage.");
  }finally{await context.close();}
