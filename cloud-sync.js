@@ -35,7 +35,7 @@
   let firebaseSignOut = null;
   let firestore = null;
   let firestoreDoc = null;
-  let runTransaction = null;
+  let runTransaction = null,getDocFromServer=null;
   let serverTimestamp = null;
   let unsubscribe = null;
   let user = null;
@@ -52,7 +52,8 @@
     // The server timestamp also detects writes from older app versions.
     const stamp=data.updatedAt;
     return typeof data.revision==="string"&&data.revision.startsWith("r-")?"rev:"+data.revision:
-      Number.isInteger(stamp?.seconds)&&Number.isInteger(stamp?.nanoseconds)?"time:"+stamp.seconds+":"+stamp.nanoseconds:null;
+      Number.isInteger(stamp?.seconds)&&Number.isInteger(stamp?.nanoseconds)?"time:"+stamp.seconds+":"+stamp.nanoseconds:
+      "legacy:"+canonical(data.state??null);
   }
   function canonical(value){
     if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
@@ -147,7 +148,12 @@
   }
 
   function recordPending() {
-    if (!user) return;
+    if(!user){
+      // Firebase may not have initialized yet on an offline device. Keep the
+      // pending flag attached to the owner of the currently cached plan.
+      try{const owner=localStorage.getItem(OWNER_KEY);if(owner)localStorage.setItem(pendingKey(owner),"1");}catch{}
+      return;
+    }
     pending = true;
     changeSerial++;
     try { localStorage.setItem(pendingKey(user.uid), '1'); } catch {}
@@ -195,15 +201,27 @@
 
   retryButton?.addEventListener("click",flush);
   downloadRemote?.addEventListener("click",()=>exportState(conflict?.remote,"steward-cloud-conflict-"+Date.now()+".json"));
-  useRemote?.addEventListener("click",()=>{
+  useRemote?.addEventListener("click",async()=>{
     if(!user||!conflict?.remote||conflict.remote.version!==1)return;
     if(!window.confirm("Replace this device's unsynced records with the reviewed cloud copy? Your current device copy will be downloaded first."))return;
-    const choice=conflict;
-    exportState(bridge.snapshot(),"steward-device-before-cloud-"+Date.now()+".json");
-    if(!bridge.applyRemote(choice.remote))return;
-    pending=false;try{localStorage.removeItem(pendingKey(user.uid));}catch{}
-    rememberRevision(choice.revision);showConflict(null);
-    status("Cloud copy loaded","Your previous device copy was offered as a backup. Reconnect to check for further cloud changes.","Cloud synced");
+    const choice=conflict,uid=user.uid,serial=changeSerial;
+    useRemote.disabled=true;keepLocal.disabled=true;
+    try{
+      const latest=await getDocFromServer(firestoreDoc);
+      if(user?.uid!==uid||conflict!==choice)return;
+      const revision=cloudRevision(latest),remote=latest.exists()?latest.data()?.state:null;
+      if(revision!==choice.revision||serial!==changeSerial){showConflict({kind:"conflict",revision,remote});return;}
+      if(!remote||remote.version!==1){showConflict({kind:"conflict",revision,remote});return;}
+      exportState(bridge.snapshot(),"steward-device-before-cloud-"+Date.now()+".json");
+      if(!bridge.applyRemote(remote))return;
+      pending=false;try{localStorage.removeItem(pendingKey(uid));}catch{}
+      rememberRevision(revision);showConflict(null);
+      status("Cloud copy loaded","Your previous device copy was offered as a backup.","Cloud synced");
+    }catch(e){
+      if(user?.uid===uid&&conflict===choice)status("Sync paused","Could not verify the latest cloud copy. Reconnect and review again.","Sync paused");
+    }finally{
+      if(user?.uid===uid&&conflict){useRemote.disabled=!conflict.remote||conflict.remote.version!==1;keepLocal.disabled=conflict.revision===null;}
+    }
   });
   keepLocal?.addEventListener("click",()=>{
     if(!user||!conflict||conflict.revision===null)return;
@@ -214,7 +232,7 @@
   });
 
   window.addEventListener('steward:local-change', () => {
-    if (user) recordPending();
+    recordPending();
   });
   window.addEventListener('online', () => {
     if (user) {
@@ -268,7 +286,7 @@
     try {
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
       await firebaseSignOut(firebaseAuth);
-      try { localStorage.removeItem(OWNER_KEY); } catch {}
+      try { localStorage.removeItem(OWNER_KEY); if(user?.uid)localStorage.removeItem(revisionKey(user.uid)); } catch {}
       bridge.resetLocal();
       status('Signed out', 'Your data remains in your Google account and can be loaded again.', 'Local only');
       showButtons(false);
@@ -304,6 +322,7 @@
       firebaseSignOut = authApi.signOut;
       firestore = storeApi.getFirestore(app);
       runTransaction = storeApi.runTransaction;
+      getDocFromServer=storeApi.getDocFromServer;
       serverTimestamp = storeApi.serverTimestamp;
 
       authApi.onAuthStateChanged(firebaseAuth, (nextUser) => {
@@ -335,8 +354,9 @@
         let firstSnapshot = true;
         unsubscribe = storeApi.onSnapshot(firestoreDoc, { includeMetadataChanges: true }, (snap) => {
           if (!user || user.uid !== nextUser.uid) return;
-          if (snap.metadata.fromCache) {
-            if(firstSnapshot)status('Connecting to the cloud', 'Waiting for the server; your local records stay available.', 'Connecting');
+          if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
+            if(firstSnapshot&&!conflict)status(navigator.onLine?'Connecting to the cloud':'Offline',
+              'Waiting for the server; your local records stay available.',navigator.onLine?'Connecting':'Saved offline');
             return;
           }
           if (firstSnapshot) {
