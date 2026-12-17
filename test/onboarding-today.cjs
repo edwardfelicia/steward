@@ -68,6 +68,9 @@ assert.match(step,/Not sure where to start/);
 assert.match(step,/Raising children/);
 assert.match(step,/Single or living independently/);
 assert.match(step,/New to Christianity/);
+assert.match(step,/Exploring Christianity/);
+assert.match(step,/New to Reformed Baptist beliefs/);
+assert.match(step,/Explore the Christian faith first/);
 assert.match(step,/Just looking for a Bible reader/);
 assert.match(step,/not saved to your account/);
 const choices=Object.fromEntries(["personal","books","family","presence","planning"].map(key=>[key,{checked:key==="family"}]));
@@ -82,8 +85,22 @@ context.applyLifeSeasonSuggestion(form);
 assert.equal(choices.personal.checked,true);
 assert.equal(choices.presence.checked,true);
 assert.equal(choices.family.checked,false,"Family leadership requires a separate deliberate opt-in");
+season.value="explore";
+context.applyLifeSeasonSuggestion(form);
+assert.equal(context.onboardDraft.startGuide,"explore");
+assert.ok(Object.values(choices).every(x=>!x.checked),"Exploring faith requires no worship routine");
+season.value="beginner";
+context.applyLifeSeasonSuggestion(form);
+assert.equal(context.onboardDraft.startGuide,"foundations");
+assert.equal(choices.personal.checked,true);
+assert.equal(choices.family.checked,false);
+season.value="reformed";
+context.applyLifeSeasonSuggestion(form);
+assert.equal(context.onboardDraft.startGuide,"reformed");
+assert.equal(choices.books.checked,false);
 season.value="bible";
 context.applyLifeSeasonSuggestion(form);
+assert.equal(context.onboardDraft.startGuide,"");
 assert.ok(Object.values(choices).every(x=>!x.checked),"Bible-only preset disables optional modules");
 season.value="study";
 context.applyLifeSeasonSuggestion(form);
@@ -212,6 +229,7 @@ assert.match(app,/window\.StewardWorship\?\.openFamily\?\.\(\)/);
 
 
 const guideContext=vm.createContext({
+ onboardDraft:{},
  state:{settings:{booksEnabled:false},worship:{options:{privateEnabled:false,familyEnabled:false}}}
 });
 vm.runInContext(slice("  function renderFirstSteps() {","  function renderToday() {")+
@@ -226,6 +244,8 @@ assert.match(guideContext.guide(),/data-value="family"/);
 guideContext.state.worship.options.familyEnabled=false;
 guideContext.state.settings.booksEnabled=true;
 assert.match(guideContext.guide(),/data-value="books"/);
+guideContext.onboardDraft.startGuide="reformed";
+assert.match(guideContext.guide(),/data-value="guide-reformed"/);
 const todaySource=slice("  function renderToday() {","  function renderLater() {");
 assert.match(todaySource,/if\(showFirstSteps&&!sunday\)/,"No introductory weekday guide on Sunday");
 assert.match(html,/id="screen-help"/);
