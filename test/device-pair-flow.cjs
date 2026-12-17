@@ -46,7 +46,11 @@ function client(backend,{hash="",uid="alice",unlocked=false,pairSecret=null,onSe
   async recallPairingMaterial(name){assert.equal(name,scope);return pairSecret;},
   async rememberPairingMaterial(name,secret){assert.equal(name,scope);pairSecret=secret;}
  };
- const window={StewardPairCrypto:P,StewardVault:localVault,QRCode,location};
+ const listeners=new Map();
+ const window={StewardPairCrypto:P,StewardVault:localVault,QRCode,location,
+  addEventListener(type,handler){listeners.set(type,handler)},
+  dispatchEvent(event){listeners.get(event.type)?.(event)}
+ };
  const context=vm.createContext({document,window,location,history,navigator:{clipboard:{writeText:async()=>{}}},setTimeout,clearTimeout,console:{warn(){},log(){}}});
  vm.runInContext(source,context);
  function connect(){
