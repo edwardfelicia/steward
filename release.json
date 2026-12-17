@@ -1,6 +1,20 @@
 {
-  "version": 35,
+  "version": 36,
   "history": [
+    {
+      "version": 36,
+      "date": "2026-12-18",
+      "title": "Comfortable mobile reading and whole-book progress",
+      "changes": [
+        "Show a whole-book progress meter that counts completed sessions and partial progress in the current or other unfinished readings.",
+        "Make long mobile reading-session titles readable without wrapping the Mark read control into narrow columns.",
+        "Tuck optional EPUB-specific AI planning and offline file management into collapsible sections once a book plan is configured.",
+        "Keep the book-aware custom AI prompt, reading plans, completion checks and private notes unchanged."
+      ],
+      "prs": [
+        39
+      ]
+    },
     {
       "version": 35,
       "date": "2026-12-18",

@@ -53,8 +53,8 @@
     return outline;
   }
   function renderControls(book){
-    return `<section class="books-detail-toggle">
-      <h3>${book.type==="physical"?"Optional digital copy":"Your offline book file"}</h3>
+    return `<details class="books-detail-toggle books-file-details" id="books-file-details">
+      <summary>${book.type==="physical"?"Optional digital copy":"Your offline book file"} · manage</summary>
       <p class="books-hint">Upload a lawfully acquired, DRM-free EPUB or PDF to read offline inside Steward. Files remain only on this device. Plans and notes sync; files do not.</p>
       <div class="worship-actions">
         <label class="btn secondary books-file-button">Upload EPUB or PDF
@@ -67,7 +67,7 @@
       <p class="books-hint">Last attached file size: ${book.mediaSize?(book.mediaSize/1048576).toFixed(1)+" MB":"none recorded"}.
         File bytes do not sync. On a different phone or computer you must upload your own lawful copy again.
         Browser storage may be cleared, so keep your original file backed up.</p>
-    </section>`;
+    </details>`;
   }
   async function saveFile(input,bookId,knownOutline=null){
     if(!input||!bookId)return;

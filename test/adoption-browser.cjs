@@ -337,6 +337,78 @@ async function privacyLayout(browser){
   console.log("PASS: responsive privacy cards and real Chromium remembered-device key storage.");
  }finally{await context.close();}
 }
+async function booksMobile(browser){
+  const {context,page:p,errors}=await fresh(browser,{width:360,height:800},"2026-12-18T04:00:00Z");
+  try{
+    await p.locator('#onboard-step1 input[name="books"]').check();
+    await finish(p);
+    const plan=await p.evaluate(()=>{
+      const sessions=[
+        "Introduction / When Rest Feels Dangerous",
+        "When Enough Becomes a System / When the Lie Feels Spiritual",
+        "Seeking Approval / Misunderstanding Grace",
+        "Turning Faith into Effort / From Transaction to Relationship",
+        "The Voice You Trust / Fireproof, Not Escape",
+        "Practicing Rest / Choosing a Better Rhythm",
+        "Conclusion / Living More Freely"
+      ].map((label,i)=>({id:"session-"+(i+1),order:i+1,label,unitStart:i+1,unitEnd:i+1,outlineId:"outline-v1-1234abcd"}));
+      const saved=window.StewardBridge.updateBooks(all=>all.push({
+        id:"book-mobile-reading",title:"The Long Book Title for Mobile Reading",
+        author:"Test Author",type:"epub",edition:"",totalPages:null,toc:"",
+        daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:"2026-12-18",
+        plan:{title:"Real EPUB reading plan",outlineId:"outline-v1-1234abcd",sessions},
+        planVersion:1,completed:{"session-1":"2026-12-18T04:00:00Z"},
+        sessionProgress:{"session-2":{percent:50,page:null,epubIndex:null,unitIndex:2,scrollFraction:.5}},
+        history:[],currentPage:0,note:"Saved private test note",updatedAt:"2026-12-18T04:00:00Z"
+      }));
+      return saved;
+    });
+    assert.equal(plan,true,"Synthetic test book added without external account");
+    await click(p,'.main-nav [data-tab="books"]');
+    await visible(p,"#screen-books .books-overall-meter");
+    assert.equal(await p.locator(".books-overall-meter").getAttribute("aria-valuenow"),"21",
+      "Whole-book progress counts finished plus partially read sessions (1.5/7)");
+    assert.match(await p.locator(".books-overall-caption").innerText(),/1 of 7 sessions read/);
+    assert.equal(await p.locator("#books-ai-import").evaluate(node=>node.open),false,
+      "Already configured EPUB planning tools start collapsed");
+    assert.equal(await p.locator("#books-file-details").evaluate(node=>node.open),false,
+      "Offline-book management starts collapsed");
+    await click(p,"#books-sessions-details>summary");
+    const rows=p.locator(".books-session");
+    assert.equal(await rows.count(),7);
+    assert.equal(await rows.nth(1).locator(".books-session-action").evaluate(el=>getComputedStyle(el).whiteSpace),"nowrap",
+      "Mark read never breaks across lines on a phone");
+    assert.match(await rows.nth(1).innerText(),/When Enough Becomes a System/);
+    await fits(p,"Mobile book reading sessions");
+    await click(p,"#books-ai-import>summary");
+    assert.equal(await p.locator("#books-custom-ai-details").evaluate(node=>node.open),false,
+      "Optional custom AI section remains collapsed inside EPUB setup");
+    assert.equal(await p.locator("#books-import-text").isVisible(),false);
+    await click(p,"#books-custom-ai-details>summary");
+    await visible(p,"#books-import-text");
+    assert.match(await p.locator("#books-ai-import").innerText(),/Review a new automatic plan/);
+    const prompts=await p.evaluate(()=>{
+      const book=window.StewardBridge.snapshot().books.find(b=>b.id==="book-mobile-reading");
+      const outline=(id,label)=>({id,title:book.title,author:book.author,wordCount:3450,
+        sections:[{spineIndex:1,heading:label,role:"read"}],
+        units:[{index:1,spineIndex:1,words:1700,label},{index:2,spineIndex:1,words:1750,label:label+" continued"}]});
+      return {
+        one:window.StewardBooks.aiPrompt(book,outline("outline-v1-1234abcd","Actual EPUB Chapter One")),
+        two:window.StewardBooks.aiPrompt(book,outline("outline-v1-87654321","Different EPUB Contents"))
+      };
+    });
+    assert.match(prompts.one,/Actual EPUB Chapter One/);
+    assert.match(prompts.two,/Different EPUB Contents/);
+    assert.notEqual(prompts.one,prompts.two,"Custom AI prompt adapts to verified EPUB structure");
+    const before=(await snapshot(p)).books.find(b=>b.id==="book-mobile-reading");
+    await click(p,"#books-notes-details>summary");
+    const after=(await snapshot(p)).books.find(b=>b.id==="book-mobile-reading");
+    assert.deepEqual(after,before,"Expanding reading controls cannot mutate notes, sessions or progress");
+    await fits(p,"Mobile book advanced planning controls");
+    assert.deepEqual(errors,[],"No Books page errors");
+    console.log("PASS: 360px Books progress, compact sessions, preserved state and EPUB-specific optional AI prompt.");
+  }finally{await context.close();}
+}
 async function sunday(browser){
  const {context,page:p,errors}=await fresh(browser,{width:1280,height:900},"2026-12-20T04:00:00Z",false);
  try{
@@ -353,4 +425,4 @@ async function sunday(browser){
   assert.deepEqual(errors,[]);console.log("PASS: Sunday remains set apart; voluntary Bible access works on desktop.");
  }finally{await context.close();}
 }
-(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await beginner(browser);await privacyLayout(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await beginner(browser);await privacyLayout(browser);await booksMobile(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});
