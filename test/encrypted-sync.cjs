@@ -60,7 +60,7 @@ function client(db,{storage=new Map(),deviceKeys=new Map(),local=state("local pl
  await until(()=>!b.$("vault-unlock").hidden,"fresh locked");
  const before=db.writes;await b.unlock(vault.generate());await turn();
  assert.equal(db.writes,before);assert.equal(b.local.notes.a,"guest placeholder");assert.equal(b.$("vault-key").value,"");
- await b.unlock(key);await until(()=>b.status()==="Up to date","second device unlocked");
+ await b.unlock(key,true);await until(()=>b.status()==="Up to date","second device unlocked");assert.equal(b.deviceKeys.size,1);
  assert.equal(b.local.notes.a,"updated after migration");
  // Existing encrypted account sync works after turning off new migrations.
  db.docs.set("stewardOps/config",{version:1,encryptionEnabled:false});
@@ -69,7 +69,7 @@ function client(db,{storage=new Map(),deviceKeys=new Map(),local=state("local pl
  assert.equal(db.docs.get(path).state,undefined);
  await b.signOut();
  await until(()=>["Sign in to sync","Signed out"].includes(b.status())&&b.$("vault-unlock").hidden,"sign out clears key");
- assert.equal(b.local.notes.a,"reset");assert.equal(b.$("vault-key").value,"");
+ assert.equal(b.local.notes.a,"reset");assert.equal(b.$("vault-key").value,"");assert.equal(b.deviceKeys.size,0);
  const remembered=client(db,{storage:new Map(a.storage),deviceKeys:a.deviceKeys,local:a.local});
  await until(()=>remembered.status()==="Up to date","trusted device auto-unlock");assert.ok(remembered.$("vault-unlock").hidden);assert.equal(remembered.local.notes.a,"other device update");
  await remembered.click("vault-forget");await until(()=>!remembered.$("vault-unlock").hidden,"forget trusted browser");assert.equal(a.deviceKeys.size,0);
@@ -100,7 +100,9 @@ function client(db,{storage=new Map(),deviceKeys=new Map(),local=state("local pl
  const disabledDB=backend();disabledDB.docs.delete(path);disabledDB.docs.set("stewardOps/config",{version:1,encryptionEnabled:false});
  const disabled=client(disabledDB);await until(()=>disabled.status()==="Up to date"&&disabledDB.writes===1,"legacy sync with setup disabled");
  const failure=client(freshDB,{storageFailure:true});await until(()=>!failure.$("vault-unlock").hidden,"storage fallback");
- await failure.unlock(freshSecret,true);await until(()=>failure.status()==="Up to date","session-only fallback");
+ failure.$("vault-unlock-remember").checked=true;
+ failure.$("vault-recovery-file").files=[{size:freshSecret.length,text:async()=>freshSecret}];
+ await failure.$("vault-recovery-file").events.change();await until(()=>failure.status()==="Up to date","file unlock and session-only fallback");
  assert.match(failure.$("vault-status").textContent,/could not remember your key/);
  console.log("PASS: one-time setup, private first upload, explicit regular sync, auto-unlock, forget device, storage failure, wrong key and encrypted two-device sync.");
 })().catch(e=>{console.error(e);process.exitCode=1});

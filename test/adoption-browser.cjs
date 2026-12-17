@@ -240,8 +240,24 @@ async function privacyLayout(browser){
    }
    await fits(p,"Privacy layout "+width);
   }
+  // Verify the actual browser can persist a nonextractable CryptoKey, recall it
+  // after a reload, and remove it. All data is synthetic and local.
+  const envelope=await p.evaluate(async()=>{
+   const v=window.StewardVault,key=await v.importKey(v.generate());
+   await v.rememberDeviceKey("test:alice",key);
+   return v.seal(key,"alice","r-test",{version:1,notes:"synthetic local test"});
+  });
+  await p.reload();await p.waitForFunction(()=>window.StewardVault?.available());
+  const check=await p.evaluate(async envelope=>{
+   const v=window.StewardVault,key=await v.recallDeviceKey("test:alice");
+   const other=await v.recallDeviceKey("test:bob");
+   const value=await v.open(key,"alice",envelope);
+   await v.forgetDeviceKey("test:alice");
+   return {notes:value.notes,extractable:key.extractable,other:other===null,forgotten:await v.recallDeviceKey("test:alice")===null};
+  },envelope);
+  assert.deepEqual(check,{notes:"synthetic local test",extractable:false,other:true,forgotten:true});
   assert.deepEqual(errors,[]);
-  console.log("PASS: privacy cards aligned at desktop, foldable and narrow widths.");
+  console.log("PASS: responsive privacy cards and real Chromium remembered-device key storage.");
  }finally{await context.close();}
 }
 async function sunday(browser){

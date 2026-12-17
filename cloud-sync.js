@@ -381,6 +381,7 @@
     try {
       const forgotten=await forgetDevice(uid);
       if(!current(uid,session))return;
+      if(forgotten)vaultRemembered=false;
       if(pending&&!keepDevice){window.alert("New changes are waiting to sync. Sign-out was cancelled.");return;}
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
       initialized=false;clearTimeout(pendingTimer);
@@ -534,6 +535,7 @@
         pending = false;baseRevision=null;deletedAccount=false;showConflict(null);
         clearTimeout(pendingTimer);
         if (!nextUser) {
+          if(!previousUid){try{const cachedOwner=localStorage.getItem(OWNER_KEY);if(cachedOwner)void forgetDevice(cachedOwner);}catch{}}
           void window.StewardPrivacy?.connect?.(null);
           showButtons(false);
           status('Sign in to sync', 'Use the same Google account on your phone, computer, and tablet.', 'Local only');
@@ -632,7 +634,7 @@
               }else if(pending){
                 status("Checking offline changes","Comparing this device with the current cloud copy…","Syncing…");flush();
               }else{
-                if(guestBackupNeeded&&hasUsefulLocalContent(local)){
+                if(guestBackupNeeded&&hasUsefulLocalContent(local)&&canonical(local)!==canonical(remote)){
                   try{localStorage.setItem("steward.precloud."+Date.now(),JSON.stringify(local));}
                   catch{initialized=false;status("Sync paused","Could not save an earlier local backup. Export it before continuing.","Sync paused");return;}
                   bridge.notice("Your earlier local plan was saved as a readable browser backup.");
