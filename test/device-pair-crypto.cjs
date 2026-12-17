@@ -24,7 +24,7 @@ const pair=require("../device-pair-crypto.js");
  assert(!JSON.stringify(box).includes(key),"relay cannot contain plaintext recovery material");
  await assert.rejects(pair.unseal(gc,"wrong-user",id,host.publicKey,guest.publicKey,box));
  await assert.rejects(pair.unseal(gc,uid,pair.sessionId(),host.publicKey,guest.publicKey,box));
- await assert.rejects(pair.unseal(gc,uid,id,host.publicKey,guest.publicKey,{...box,sealed:box.sealed.slice(0,-2)+"AA"}));
+ await assert.rejects(pair.unseal(gc,uid,id,host.publicKey,guest.publicKey,{...box,sealed:(box.sealed[0]==="A"?"B":"A")+box.sealed.slice(1)}));
  const attacker=await pair.ephemeral();
  const ac=await pair.context(attacker.privateKey,host.publicKey,uid,id,host.publicKey,attacker.publicKey);
  assert.notEqual(ac.code,hc.code,"different joiner must not have same verification code");
