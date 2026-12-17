@@ -211,3 +211,52 @@
  .today-worship-buttons{width:100%}
  .today-worship-buttons .btn{flex:1 1 160px}
 }
+
+
+/* Phase U — optional, accessible help for new readers. */
+.setup-progress{display:flex;gap:6px;margin:0 0 18px}
+.setup-progress span{height:5px;flex:1;background:var(--line);border-radius:8px}
+.setup-progress .filled{background:var(--accent)}
+.setup-intro{font-size:13px;line-height:1.55;margin:0 0 15px;color:var(--muted)}
+.setup-intro strong{color:var(--ink)}
+.setup-choice-group{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--paper)}
+.setup-choice-group .setup-choice{border:0;border-radius:0}
+.setup-choice-group .setup-choice:focus-within{outline-offset:-3px}
+.setup-choice-group .setup-choice strong{font-size:14px}
+.setup-choice-group .setup-choice small{font-size:12px;line-height:1.5}
+.term-help{font-size:13px;color:var(--muted);line-height:1.55}
+.term-help>summary{display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer;
+ color:var(--accent-dark);font-weight:700;list-style:none;padding:7px 10px}
+.term-help>summary::-webkit-details-marker{display:none}
+.term-help>summary::after{content:"+";margin-left:auto;font-size:19px;font-weight:400;flex:none}
+.term-help[open]>summary::after{content:"−"}
+.term-help>summary:focus-visible{outline:3px solid var(--accent);outline-offset:-3px;border-radius:8px}
+.term-help-icon{display:grid;place-items:center;width:24px;height:24px;flex:none;border:1px solid var(--line-strong);
+ border-radius:50%;font-size:13px;font-weight:800;background:var(--soft);color:var(--accent-dark)}
+.term-help>p,.term-help .term-definitions{margin:0;padding:0 12px 12px 43px;overflow-wrap:anywhere}
+.term-help .term-definitions p{margin:0 0 9px}
+.setup-choice-group .term-help{border-top:1px solid var(--line)}
+.setup-choice-group .term-help>summary{padding-left:13px;font-size:12px}
+.setup-choice-group .term-help>p{font-size:12px}
+.worship-term-help,.settings-term-help{border:1px solid var(--line);border-radius:11px;background:var(--paper);margin:0 0 12px}
+.first-steps{max-width:680px}
+.first-steps h2,.help-center h2{font:500 27px/1.25 Georgia,serif;margin:5px 0 8px;color:var(--ink)}
+.first-steps p,.help-center .help-start>p{font-size:14px;color:var(--muted);line-height:1.65;margin:0 0 14px}
+.first-step-card{border:1px solid var(--line-strong);border-radius:13px;padding:18px;background:var(--soft-2)}
+.first-step-card h3{font:500 22px/1.25 Georgia,serif;margin:0 0 8px;color:var(--ink)}
+.first-steps-actions,.help-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}
+.first-steps .btn,.help-center .btn{min-height:44px}
+.first-steps .btn:focus-visible,.help-center .btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.help-center{display:grid;gap:15px;max-width:760px;padding-bottom:25px}
+.help-center .panel{margin:0}
+.help-topics .term-help{border-top:1px solid var(--line)}
+.help-start .setup-footnote{margin:12px 0 0}
+@media(max-width:600px){
+ .first-steps-actions>.btn,.help-actions>.btn{flex:1 1 160px}
+ .help-center .panel{padding:16px}
+ .worship-switch button{padding:10px 8px;white-space:normal;min-width:0}
+}
+@media(max-width:360px){
+ .setup-choice-group .setup-choice{padding:10px;gap:9px}
+ .term-help>p,.term-help .term-definitions{padding-left:12px}
+}
