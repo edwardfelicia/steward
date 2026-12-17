@@ -6,7 +6,7 @@
 (()=>{"use strict";
 const $=id=>document.getElementById(id),P=window.StewardPairCrypto,V=window.StewardVault;
 if(!P||!V||!$("pair-panel"))return;
-const request=P.parse(window.location.hash);
+let request=P.parse(window.location.hash);
 let account=null,epoch=0,enabled=false,role=null,unsubscribe=null,deadline=null,host=null,guest=null;
 let joining=false,completing=false,flowSerial=0;
 const message=value=>{if($("pair-status"))$("pair-status").textContent=value||"";};
@@ -175,6 +175,7 @@ async function beginJoin(uid,token){
     message("Device paired! Encrypted sync is unlocked. Keep your recovery key backup for emergencies.");
     cleanupListener();role=null;guest=null;
     history.replaceState(null,"",window.location.pathname+window.location.search);
+    request=null;
     visible("pair-join-flow",false);refresh();
    }catch{if(current(uid,token))message("Pairing did not unlock this cloud plan. Keep your recovery key and try again.");}
    finally{completing=false;}
@@ -186,7 +187,8 @@ async function beginJoin(uid,token){
 }
 async function cancel(){
  const ref=role==="host"?host?.ref:null,who=account;
- reset();message("Pairing cancelled. Your encrypted cloud plan was not changed.");
+ reset();if(request){request=null;history.replaceState(null,"",window.location.pathname+window.location.search);}
+ message("Pairing cancelled. Your encrypted cloud plan was not changed.");
  if(ref&&who)void who.api.deleteDoc(ref).catch(()=>{});
  refresh();
 }
@@ -199,6 +201,23 @@ $("pair-link-copy")?.addEventListener("click",async()=>{
  if(!host?.link)return;
  try{await navigator.clipboard.writeText(host.link);message("Pairing invitation link copied. Open it only on your new device.");}
  catch{message("Copy not available. Scan the QR code instead.");}
+});
+// Opening an invitation link on an already-open PWA can be a same-document
+// hash navigation, not a reload. Handle it without discarding local edits.
+window.addEventListener("hashchange",()=>{
+ const next=P.parse(window.location.hash);
+ if(next){
+  if(request?.id===next.id&&request.hostPublic===next.hostPublic)return;
+  const ref=role==="host"?host?.ref:null,prior=account;
+  reset();request=next;
+  if(ref&&prior)void prior.api.deleteDoc(ref).catch(()=>{});
+  message("Pairing invitation detected. Sign in with the same Google account to continue.");
+  document.querySelector('.app-footer [data-tab="privacy"]')?.click();
+  refresh();
+  if(account&&enabled)void beginJoin(account.uid,epoch);
+ }else if(request){
+  reset();request=null;message("Pairing invitation closed.");refresh();
+ }
 });
 if(request){
  visible("pair-panel",true);message("Pairing invitation detected. Sign in with the same Google account to continue.");
