@@ -153,18 +153,41 @@
     showReaderNotes(active&&wants);
   }
   const themeButton=dialog.querySelector('[data-bible-action="theme"]');
-  function savedReaderTheme(){
-    try{const chosen=localStorage.getItem("steward.bible.readerTheme");
+  const themeModeSelect=document.getElementById("bible-theme-mode");
+  const themeModeKey="steward.bible.readerTheme.v2";
+  // v1 stored an independent Day/Night choice forever, even after users
+  // switched Steward to Light. Start v2 in "Match app" instead so existing
+  // mobile readers cannot stay unexpectedly dark because of a stale choice.
+  function readerThemeMode(){
+    try{const chosen=localStorage.getItem(themeModeKey);
       if(["light","dark"].includes(chosen))return chosen;}catch{}
+    return "follow";
+  }
+  function appReaderTheme(){
     const app=document.documentElement.dataset.theme;
     return app==="dark"||(app!=="light"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches)?"dark":"light";
   }
+  function savedReaderTheme(){
+    const mode=readerThemeMode();
+    return mode==="follow"?appReaderTheme():mode;
+  }
   function applyReaderTheme(value=savedReaderTheme()){
     dialog.dataset.readerTheme=value;
+    if(themeModeSelect)themeModeSelect.value=readerThemeMode();
     if(themeButton){
       themeButton.textContent=value==="dark"?"☀ Day":"☾ Night";
       themeButton.setAttribute("aria-label",value==="dark"?"Switch Bible to light mode":"Switch Bible to dark mode");
+      themeButton.title=readerThemeMode()==="follow"?"Bible matches Steward appearance. Tap to choose a separate reading mode.":"Bible appearance is customized. Use Aa to match Steward again.";
     }
+  }
+  function setReaderThemeMode(mode){
+    if(!["follow","light","dark"].includes(mode))return;
+    try{
+      if(mode==="follow")localStorage.removeItem(themeModeKey);
+      else localStorage.setItem(themeModeKey,mode);
+      localStorage.removeItem("steward.bible.readerTheme"); // obsolete v1 preference
+    }catch{}
+    applyReaderTheme();
   }
   let offlineStatusTicket = 0;
   const $ = id => document.getElementById(id);
@@ -855,6 +878,7 @@
   async function handleReader(event) {
     const target=event.target;
     if(event.type==="change"){
+      if(target===themeModeSelect){setReaderThemeMode(target.value);return;}
       if(target===sizeSelect||target===spacingSelect){
         rememberVerse();
         readingStyle={size:Number(sizeSelect?.value)||19,spacing:Number(spacingSelect?.value)||1.8};
@@ -885,9 +909,8 @@
     }
     if(a==="theme"){
       const next=dialog.dataset.readerTheme==="dark"?"light":"dark";
-      try{localStorage.setItem("steward.bible.readerTheme",next);}catch{}
-      applyReaderTheme(next);
-      return; // Keep the same book, verse, scroll position and modal open.
+      setReaderThemeMode(next);
+      return; // Keep the same book, verse, scroll position and page open.
     }
     if(a==="reading-options"){
       if(focusReading)setFocusMode(false);
@@ -976,6 +999,12 @@
   });
   textHost.addEventListener("scroll",rememberVerse,{passive:true});
   window.addEventListener("pagehide",rememberVerse);
+  // Changing Steward's own appearance explicitly returns the Bible to
+  // matching it. A separate Bible Day/Night selection is still available.
+  window.addEventListener("steward:appearance-changed",()=>setReaderThemeMode("follow"));
+  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change",()=>{
+    if(readerThemeMode()==="follow")applyReaderTheme();
+  });
   dialog.addEventListener("change",handleReader);
   dialog.addEventListener("click",handleReader);
 
