@@ -6,9 +6,10 @@ if(!consent||!admin||!results)return;
 const key="steward.privacy.reporting.v1",day=()=>Math.floor(Date.now()/86400000),release=Number($("app-version")?.dataset.releaseVersion);
 const labels={first_open:"First reported browser-days",return_open:"Returning browser-days",setup_ready:"Setup-ready browser-days",sync_failure:"Sync failure reports",sync_conflict:"Sync conflict reports",feedback_navigation:"Navigation feedback",feedback_technical:"Technical feedback",feedback_other:"Other feedback"};
 let connection=null,caps=null,authorized=false,loading=false,deleteBusy=false,blocked=false,epoch=0,deleteMessage="";
+const withdrawn=new Set();
 const read=()=>{try{const v=JSON.parse(localStorage.getItem(key)||"null");return v&&v.uid===connection?.uid?v:null;}catch{return null;}};
 function write(v){try{localStorage.setItem(key,JSON.stringify(v));return true;}catch{return false;}}
-const choice=()=>read()?.enabled===true,available=()=>Boolean(connection&&caps?.metricsEnabled===true&&!blocked);
+const choice=()=>read()?.enabled===true&&!withdrawn.has(connection?.uid),available=()=>Boolean(connection&&caps?.metricsEnabled===true&&!blocked);
 function render(){
  consent.checked=choice();consent.disabled=!available()&&!choice();
  reportStatus.textContent=available()?(choice()?"Reporting is on for this browser and account.":"Reporting is off. Plan sync works independently."):(choice()?"Reporting is paused. You may withdraw consent now.":"Reporting is off. Sign in and connect to an enabled reporting service to opt in.");
@@ -20,22 +21,26 @@ function render(){
 async function send(metric,slot,requiresConsent=true){
  if(!available()||!navigator.onLine||!Number.isInteger(release)||release<32||!Object.hasOwn(labels,metric))return "unavailable";
  const old=read()||{uid:connection.uid,enabled:false,seen:false};
- if(requiresConsent&&!old.enabled)return "off";
+ if(requiresConsent&&!choice())return "off";
  const today=day(),sent=old.day===today&&old.sent&&typeof old.sent==="object"?old.sent:{};
  if(sent[slot])return "already";
- if(!write({uid:connection.uid,enabled:old.enabled===true,seen:old.seen===true||slot==="open",day:today,sent:{...sent,[slot]:true}}))return "unavailable";
+ if(!write({uid:connection.uid,enabled:choice(),seen:old.seen===true||slot==="open",day:today,sent:{...sent,[slot]:true}}))return "unavailable";
  if(metric==="first_open"&&old.seen===true)metric="return_open";
  try{await connection.send(today,release,metric);return "sent";}catch{return "unconfirmed";}
 }
-function openReport(){if(!choice()||!available())return;void send("first_open","open");if(window.StewardBridge?.snapshot?.().profileReady===true)reportSetup();}
+function openReport(){if(!choice()||!available())return;void send("first_open","open");if(window.StewardBridge?.isSetupReady?.()===true)reportSetup();}
 function reportSetup(){void send("setup_ready","setup");}
 function technical(kind){if(kind==="failure"||kind==="conflict")void send("sync_"+kind,"sync_"+kind);}
 consent.addEventListener("change",()=>{
  if(!connection||consent.checked&&!available()){render();return;}
  const old=read()||{uid:connection.uid,seen:false,sent:{}};
- const saved=write({...old,uid:connection.uid,enabled:consent.checked});render();
- if(!saved){reportStatus.textContent="Could not store your choice. Check browser storage settings.";return;}
- if(consent.checked)openReport();
+ const enabled=consent.checked;
+ if(!enabled)withdrawn.add(connection.uid);
+ const saved=write({...old,uid:connection.uid,enabled});
+ if(saved&&enabled)withdrawn.delete(connection.uid);
+ render();
+ if(!saved){withdrawn.add(connection.uid);render();reportStatus.textContent="Reporting stopped for this session, but your choice could not be stored. Clear site data or update browser storage before reopening.";return;}
+ if(enabled)openReport();
 });
 feedback.addEventListener("click",async()=>{
  const metric=$("privacy-feedback-kind").value;
@@ -87,7 +92,7 @@ async function connect(next){
   caps=config;blocked=deleted;authorized=allowed;render();openReport();
  }catch{if(token===epoch){caps=null;authorized=false;render();}}
 }
-function markDeleted(){blocked=true;authorized=false;results.replaceChildren();const v=read();if(v)write({...v,enabled:false});render();}
+function markDeleted(){blocked=true;authorized=false;results.replaceChildren();if(connection)withdrawn.add(connection.uid);const v=read();if(v)write({...v,enabled:false});render();}
 window.StewardPrivacy=Object.freeze({connect,render,reportSetup,technical,markDeleted});
 window.addEventListener("online",()=>{if(connection&&!deleteBusy)void connect(connection);});
 window.addEventListener("offline",render);
