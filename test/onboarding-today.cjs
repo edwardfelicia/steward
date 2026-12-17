@@ -203,7 +203,7 @@ const sw=fs.readFileSync("sw.js","utf8");
 assert.match(sw,/steward-simple.css/);
 
 const worshipSource=fs.readFileSync("worship.js","utf8");
-assert.equal((app.match(/id="worship-today-summary"/g)||[]).length,1);
+assert.equal((html.match(/id="worship-today-summary"/g)||[]).length,1);
 assert.doesNotMatch(app,/renderTodayWorshipShortcuts/,"Today must not repeat the worship summary");
 assert.match(worshipSource,/summary\.hidden = !\(w\.options\.privateEnabled\|\|w\.options\.familyEnabled\)/);
 assert.match(worshipSource,/if \(isLordsDay\(\) \|\| !current\(\)\.profileReady\)/);
@@ -226,6 +226,7 @@ assert.match(guideContext.guide(),/data-value="family"/);
 guideContext.state.worship.options.familyEnabled=false;
 guideContext.state.settings.booksEnabled=true;
 assert.match(guideContext.guide(),/data-value="books"/);
+const todaySource=slice("  function renderToday() {","  function renderLater() {");
 assert.match(todaySource,/if\(showFirstSteps&&!sunday\)/,"No introductory weekday guide on Sunday");
 assert.match(html,/id="screen-help"/);
 assert.match(html,/data-tab="help"/);
