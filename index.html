@@ -725,6 +725,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   let saveNoteTimeout;
   let onboardStep = 1;
   let editingSetup = false;
+  // A voluntary first-session guide, never an account requirement or stored completion score.
+  let showFirstSteps = false;
   let onboardDraft = { personal:true, books:false, family:false, planning:false, presence:false,
     translation:'BSB', name:'', householdSize:1, includeSpouse:false };
 
@@ -1195,19 +1197,27 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     else renderToday();
   }
   function finishSetup() {
-    const d=onboardDraft;
-    state.settings=cleanSettings({...state.settings,
-      name:d.name,personalRhythm:d.personal,familyRhythm:d.family,presenceRhythm:d.presence,
-      booksEnabled:d.books,responsibilitiesEnabled:d.planning,
-      familyRole:d.family?'leader':'none',householdSize:d.householdSize,includeSpouse:d.includeSpouse});
-    state.worship=cleanWorship({...state.worship,options:{...state.worship.options,
-      privateEnabled:d.personal,familyEnabled:d.family,translation:d.translation,
-      workProtection:d.planning}});
-    state.discipleship=cleanDiscipleship({...state.discipleship,modules:{
-      ...state.discipleship.modules,prayer:d.personal,hymn:d.family,catechism:d.family,
-      confession:editingSetup?state.discipleship.modules.confession:false,presence:d.presence}});
-    state.profileReady=true;
+    const d=onboardDraft,old=state.settings,options=state.worship.options,modules=state.discipleship.modules;
     const wasEditing=editingSetup;
+    // Revisiting setup without changing a choice must not overwrite advanced preferences.
+    const personalChanged=!wasEditing||d.personal!==old.personalRhythm;
+    const familyChanged=!wasEditing||d.family!==(old.familyRole==='leader');
+    const presenceChanged=!wasEditing||d.presence!==old.presenceRhythm;
+    const planningChanged=!wasEditing||d.planning!==old.responsibilitiesEnabled;
+    state.settings=cleanSettings({...old,
+      name:d.name,personalRhythm:d.personal,familyRhythm:familyChanged?d.family:old.familyRhythm,presenceRhythm:d.presence,
+      booksEnabled:d.books,responsibilitiesEnabled:d.planning,
+      familyRole:familyChanged?(d.family?'leader':'none'):old.familyRole,householdSize:d.householdSize,includeSpouse:d.includeSpouse});
+    state.worship=cleanWorship({...state.worship,options:{...options,
+      privateEnabled:personalChanged?d.personal:options.privateEnabled,
+      familyEnabled:familyChanged?d.family:options.familyEnabled,translation:d.translation,
+      workProtection:planningChanged?d.planning:options.workProtection}});
+    state.discipleship=cleanDiscipleship({...state.discipleship,modules:{
+      ...modules,prayer:personalChanged?d.personal:modules.prayer,
+      hymn:familyChanged?d.family:modules.hymn,catechism:familyChanged?d.family:modules.catechism,
+      confession:wasEditing?modules.confession:false,presence:presenceChanged?d.presence:modules.presence}});
+    state.profileReady=true;
+    if(!wasEditing)showFirstSteps=true;
     editingSetup=false;onboardStep=1;
     el('setup-dialog')?.close();
     save();renderAll();
@@ -1393,6 +1403,30 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       '<h2>Continue reading</h2></div></div>'+
       '<div class="today-book-list">'+show(cards[0])+more+'</div></section>';
   }
+  function renderFirstSteps() {
+    const o=state.worship.options;
+    let title="Begin with the Bible",description="Choose any book or chapter. The Bible Reader remembers where you leave off, independently of worship plans.",action="bible",label="Open Bible";
+    if(o.privateEnabled){
+      title="Begin with Scripture and prayer";
+      description="Open your personal worship space for a suggested passage, reflection and prayer. There is no daily target you must reach.";
+      action="private";label="Open personal worship";
+    }else if(o.familyEnabled){
+      title="Prepare a simple time together";
+      description="Open Family Worship to prepare a hymn, Bible passage, discussion and prayer for your household.";
+      action="family";label="Open family worship";
+    }else if(state.settings.booksEnabled){
+      title="Add a book you want to read";
+      description="Your reading library can track a physical book or open a digital copy you already own.";
+      action="books";label="Open my library";
+    }
+    return '<section class="panel first-steps" aria-label="Your first step in Steward">'+
+      '<span class="section-overline">WELCOME TO STEWARD</span><h2>Take your time.</h2>'+
+      '<p>You do not need to do everything today. Here is one place to start.</p>'+
+      '<div class="first-step-card"><h3>'+title+'</h3><p>'+description+'</p>'+
+      '<button type="button" class="btn primary" data-action="first-steps-start" data-value="'+action+'">'+label+' →</button></div>'+
+      '<div class="first-steps-actions"><button type="button" class="btn secondary" data-action="first-steps-dismiss">Show my Today dashboard</button>'+
+      '<button type="button" class="btn text" data-tab="help">Help &amp; Getting Started →</button></div></section>';
+  }
   function renderToday() {
     const sunday=isSunday();
     el('today-date').textContent=dayText();
@@ -1404,6 +1438,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       name?'Good day, '+escapeHtml(name)+'.<br><em>Begin simply.</em>':'Make room for<br><em>what matters.</em>';
     const content=el('today-content');
     if(!state.profileReady){content.innerHTML=renderOnboard();return;}
+    if(showFirstSteps&&!sunday){content.innerHTML='<div class="today-stack">'+renderFirstSteps()+'</div>';return;}
     let d=day();
     // Optional work planning must never block Scripture, books or Sunday.
     if(!d&&(sunday||!state.settings.responsibilitiesEnabled)){
@@ -1498,6 +1533,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (action === 'setup-finish') {finishSetup();return;}
     if (action === 'setup-cancel') {editingSetup=false;onboardStep=1;el('setup-dialog')?.close();return;}
     if (action === 'review-setup') {beginSetupReview();return;}
+    if (action === 'first-steps-dismiss'||action === 'first-steps-start') {
+      showFirstSteps=false;renderToday();
+      if(action==='first-steps-start'){
+        if(value==='private'&&state.worship.options.privateEnabled)window.StewardWorship?.openPrivate?.();
+        else if(value==='family'&&state.worship.options.familyEnabled)window.StewardWorship?.openFamily?.();
+        else if(value==='books'&&state.settings.booksEnabled)switchTab('books');
+        else window.StewardBible?.openQuick?.();
+      }
+      return;
+    }
     if (action === 'go-work-hours') {
       const disclosure=el('settings-advanced');if(disclosure)disclosure.open=true;
       el('work-protection-panel')?.scrollIntoView({behavior:'smooth',block:'start'});
@@ -1815,6 +1860,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     resetLocal: () => {
       clearTimeout(saveNoteTimeout);
       state = defaults();
+      showFirstSteps=false;onboardStep=1;editingSetup=false;
+      onboardDraft={personal:true,books:false,family:false,planning:false,presence:false,translation:'BSB',name:'',householdSize:1,includeSpouse:false};
       currentKey = nowDayKey();
       lastSavedJson = JSON.stringify(state);
       try { localStorage.removeItem(KEY); } catch {}
