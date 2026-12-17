@@ -43,6 +43,303 @@ service cloud.firestore {
         (encrypted(resource.data) ? validEncrypted(request.resource.data) :
           (!encrypted(request.resource.data) || (enabled('encryptionEnabled') && validEncrypted(request.resource.data))));
     }
+    // Short-lived same-account QR pairing relay. Only ephemeral public keys,
+    // a request state and an AES-GCM-wrapped recovery key are ever stored here.
+    // No key, notes, prayer text, or plan state is permitted in these documents.
+    // Disabled until a separate rule review and pairingEnabled=true activation.
+    match /users/{userId}/pairings/{sessionId} {
+      function validPub(pub) {
+        return pub is string && pub.size() == 87 &&
+          pub.matches('^[A-Za-z0-9_-]{87}    // activation or administrator documents. Browser clients cannot grant roles.
+    match /stewardOps/config {
+      allow get: if signedIn();
+    }
+    match /stewardAdmins/{userId} {
+      allow get: if owner(userId);
+    }
+    match /stewardDeletedAccounts/{userId} {
+      allow get: if owner(userId);
+      allow create: if owner(userId) && enabled('deletionEnabled') &&
+        request.auth.token.auth_time is int &&
+        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm') &&
+        request.resource.data.keys().hasOnly(['deletedAt']) &&
+        request.resource.data.deletedAt == request.time &&
+        !existsAfter(/databases/$(database)/documents/users/$(userId)/private/steward);
+    }
+    match /stewardMetrics/{reportId} {
+      function validCounter(n) { return n is int && n >= 0 && n <= 100000; }
+      function validReport(d) {
+        return d.keys().hasAll(['day','release']) && d.keys().hasOnly(['day','release', 'first_open', 'return_open', 'setup_ready', 'sync_failure', 'sync_conflict', 'feedback_navigation', 'feedback_technical', 'feedback_other']) &&
+          d.day is int && d.day >= 0 && d.day * 86400000 <= request.time.toMillis() &&
+          (d.day + 1) * 86400000 > request.time.toMillis() &&
+          d.release is int && d.release >= 32 && d.release <= 9999 &&
+          reportId == string(d.day) + '-' + string(d.release) &&
+          validCounter(d.get('first_open', 0)) &&
+          validCounter(d.get('return_open', 0)) &&
+          validCounter(d.get('setup_ready', 0)) &&
+          validCounter(d.get('sync_failure', 0)) &&
+          validCounter(d.get('sync_conflict', 0)) &&
+          validCounter(d.get('feedback_navigation', 0)) &&
+          validCounter(d.get('feedback_technical', 0)) &&
+          validCounter(d.get('feedback_other', 0));
+      }
+      function total(d) { return d.get('first_open', 0) + d.get('return_open', 0) + d.get('setup_ready', 0) + d.get('sync_failure', 0) + d.get('sync_conflict', 0) + d.get('feedback_navigation', 0) + d.get('feedback_technical', 0) + d.get('feedback_other', 0); }
+      function deltaOk(before, after, k) {
+        return after.get(k, 0) >= before.get(k, 0) &&
+          after.get(k, 0) <= before.get(k, 0) + 1;
+      }
+      function incrementOnly(before, after) {
+        return before.day == after.day && before.release == after.release &&
+          deltaOk(before, after, 'first_open') &&
+          deltaOk(before, after, 'return_open') &&
+          deltaOk(before, after, 'setup_ready') &&
+          deltaOk(before, after, 'sync_failure') &&
+          deltaOk(before, after, 'sync_conflict') &&
+          deltaOk(before, after, 'feedback_navigation') &&
+          deltaOk(before, after, 'feedback_technical') &&
+          deltaOk(before, after, 'feedback_other') &&
+          total(after) == total(before) + 1;
+      }
+      function mayReport() {
+        return signedIn() && notDeleted(request.auth.uid) && enabled('metricsEnabled');
+      }
+      allow get, list: if isAdmin();
+      allow create: if mayReport() && validReport(request.resource.data) && total(request.resource.data) == 1;
+      allow update: if mayReport() && validReport(request.resource.data) && incrementOnly(resource.data, request.resource.data);
+      // No browser deletes aggregate data. The project operator may expire it.
+    }
+  }
+}
+);
+      }
+      function validBase(d) {
+        return d.v == 1 &&
+          d.createdAt is timestamp && d.expiresAt is timestamp &&
+          d.expiresAt > request.time &&
+          d.expiresAt <= d.createdAt + duration.value(3, 'm') &&
+          validPub(d.hostPub) &&
+          sessionId.matches('^[A-Za-z0-9_-]{32}    // activation or administrator documents. Browser clients cannot grant roles.
+    match /stewardOps/config {
+      allow get: if signedIn();
+    }
+    match /stewardAdmins/{userId} {
+      allow get: if owner(userId);
+    }
+    match /stewardDeletedAccounts/{userId} {
+      allow get: if owner(userId);
+      allow create: if owner(userId) && enabled('deletionEnabled') &&
+        request.auth.token.auth_time is int &&
+        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm') &&
+        request.resource.data.keys().hasOnly(['deletedAt']) &&
+        request.resource.data.deletedAt == request.time &&
+        !existsAfter(/databases/$(database)/documents/users/$(userId)/private/steward);
+    }
+    match /stewardMetrics/{reportId} {
+      function validCounter(n) { return n is int && n >= 0 && n <= 100000; }
+      function validReport(d) {
+        return d.keys().hasAll(['day','release']) && d.keys().hasOnly(['day','release', 'first_open', 'return_open', 'setup_ready', 'sync_failure', 'sync_conflict', 'feedback_navigation', 'feedback_technical', 'feedback_other']) &&
+          d.day is int && d.day >= 0 && d.day * 86400000 <= request.time.toMillis() &&
+          (d.day + 1) * 86400000 > request.time.toMillis() &&
+          d.release is int && d.release >= 32 && d.release <= 9999 &&
+          reportId == string(d.day) + '-' + string(d.release) &&
+          validCounter(d.get('first_open', 0)) &&
+          validCounter(d.get('return_open', 0)) &&
+          validCounter(d.get('setup_ready', 0)) &&
+          validCounter(d.get('sync_failure', 0)) &&
+          validCounter(d.get('sync_conflict', 0)) &&
+          validCounter(d.get('feedback_navigation', 0)) &&
+          validCounter(d.get('feedback_technical', 0)) &&
+          validCounter(d.get('feedback_other', 0));
+      }
+      function total(d) { return d.get('first_open', 0) + d.get('return_open', 0) + d.get('setup_ready', 0) + d.get('sync_failure', 0) + d.get('sync_conflict', 0) + d.get('feedback_navigation', 0) + d.get('feedback_technical', 0) + d.get('feedback_other', 0); }
+      function deltaOk(before, after, k) {
+        return after.get(k, 0) >= before.get(k, 0) &&
+          after.get(k, 0) <= before.get(k, 0) + 1;
+      }
+      function incrementOnly(before, after) {
+        return before.day == after.day && before.release == after.release &&
+          deltaOk(before, after, 'first_open') &&
+          deltaOk(before, after, 'return_open') &&
+          deltaOk(before, after, 'setup_ready') &&
+          deltaOk(before, after, 'sync_failure') &&
+          deltaOk(before, after, 'sync_conflict') &&
+          deltaOk(before, after, 'feedback_navigation') &&
+          deltaOk(before, after, 'feedback_technical') &&
+          deltaOk(before, after, 'feedback_other') &&
+          total(after) == total(before) + 1;
+      }
+      function mayReport() {
+        return signedIn() && notDeleted(request.auth.uid) && enabled('metricsEnabled');
+      }
+      allow get, list: if isAdmin();
+      allow create: if mayReport() && validReport(request.resource.data) && total(request.resource.data) == 1;
+      allow update: if mayReport() && validReport(request.resource.data) && incrementOnly(resource.data, request.resource.data);
+      // No browser deletes aggregate data. The project operator may expire it.
+    }
+  }
+}
+);
+      }
+      function offered(d) {
+        return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub']) &&
+          d.keys().hasAll(['v','stage','createdAt','expiresAt','hostPub']) &&
+          validBase(d) && d.stage == 'offered' &&
+          d.createdAt == request.time &&
+          d.expiresAt <= request.time + duration.value(3, 'm');
+      }
+      function requested(d) {
+        return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt']) &&
+          d.keys().hasAll(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt']) &&
+          validBase(d) && d.stage == 'requested' && validPub(d.guestPub) &&
+          d.requestAt == request.time;
+      }
+      function approved(d) {
+        return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt','nonce','sealed','approvedAt']) &&
+          d.keys().hasAll(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt','nonce','sealed','approvedAt']) &&
+          validBase(d) && d.stage == 'approved' &&
+          d.nonce is string && d.nonce.matches('^[A-Za-z0-9_-]{16}    // activation or administrator documents. Browser clients cannot grant roles.
+    match /stewardOps/config {
+      allow get: if signedIn();
+    }
+    match /stewardAdmins/{userId} {
+      allow get: if owner(userId);
+    }
+    match /stewardDeletedAccounts/{userId} {
+      allow get: if owner(userId);
+      allow create: if owner(userId) && enabled('deletionEnabled') &&
+        request.auth.token.auth_time is int &&
+        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm') &&
+        request.resource.data.keys().hasOnly(['deletedAt']) &&
+        request.resource.data.deletedAt == request.time &&
+        !existsAfter(/databases/$(database)/documents/users/$(userId)/private/steward);
+    }
+    match /stewardMetrics/{reportId} {
+      function validCounter(n) { return n is int && n >= 0 && n <= 100000; }
+      function validReport(d) {
+        return d.keys().hasAll(['day','release']) && d.keys().hasOnly(['day','release', 'first_open', 'return_open', 'setup_ready', 'sync_failure', 'sync_conflict', 'feedback_navigation', 'feedback_technical', 'feedback_other']) &&
+          d.day is int && d.day >= 0 && d.day * 86400000 <= request.time.toMillis() &&
+          (d.day + 1) * 86400000 > request.time.toMillis() &&
+          d.release is int && d.release >= 32 && d.release <= 9999 &&
+          reportId == string(d.day) + '-' + string(d.release) &&
+          validCounter(d.get('first_open', 0)) &&
+          validCounter(d.get('return_open', 0)) &&
+          validCounter(d.get('setup_ready', 0)) &&
+          validCounter(d.get('sync_failure', 0)) &&
+          validCounter(d.get('sync_conflict', 0)) &&
+          validCounter(d.get('feedback_navigation', 0)) &&
+          validCounter(d.get('feedback_technical', 0)) &&
+          validCounter(d.get('feedback_other', 0));
+      }
+      function total(d) { return d.get('first_open', 0) + d.get('return_open', 0) + d.get('setup_ready', 0) + d.get('sync_failure', 0) + d.get('sync_conflict', 0) + d.get('feedback_navigation', 0) + d.get('feedback_technical', 0) + d.get('feedback_other', 0); }
+      function deltaOk(before, after, k) {
+        return after.get(k, 0) >= before.get(k, 0) &&
+          after.get(k, 0) <= before.get(k, 0) + 1;
+      }
+      function incrementOnly(before, after) {
+        return before.day == after.day && before.release == after.release &&
+          deltaOk(before, after, 'first_open') &&
+          deltaOk(before, after, 'return_open') &&
+          deltaOk(before, after, 'setup_ready') &&
+          deltaOk(before, after, 'sync_failure') &&
+          deltaOk(before, after, 'sync_conflict') &&
+          deltaOk(before, after, 'feedback_navigation') &&
+          deltaOk(before, after, 'feedback_technical') &&
+          deltaOk(before, after, 'feedback_other') &&
+          total(after) == total(before) + 1;
+      }
+      function mayReport() {
+        return signedIn() && notDeleted(request.auth.uid) && enabled('metricsEnabled');
+      }
+      allow get, list: if isAdmin();
+      allow create: if mayReport() && validReport(request.resource.data) && total(request.resource.data) == 1;
+      allow update: if mayReport() && validReport(request.resource.data) && incrementOnly(resource.data, request.resource.data);
+      // No browser deletes aggregate data. The project operator may expire it.
+    }
+  }
+}
+) &&
+          d.sealed is string && d.sealed.matches('^[A-Za-z0-9_-]{44,200}    // activation or administrator documents. Browser clients cannot grant roles.
+    match /stewardOps/config {
+      allow get: if signedIn();
+    }
+    match /stewardAdmins/{userId} {
+      allow get: if owner(userId);
+    }
+    match /stewardDeletedAccounts/{userId} {
+      allow get: if owner(userId);
+      allow create: if owner(userId) && enabled('deletionEnabled') &&
+        request.auth.token.auth_time is int &&
+        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm') &&
+        request.resource.data.keys().hasOnly(['deletedAt']) &&
+        request.resource.data.deletedAt == request.time &&
+        !existsAfter(/databases/$(database)/documents/users/$(userId)/private/steward);
+    }
+    match /stewardMetrics/{reportId} {
+      function validCounter(n) { return n is int && n >= 0 && n <= 100000; }
+      function validReport(d) {
+        return d.keys().hasAll(['day','release']) && d.keys().hasOnly(['day','release', 'first_open', 'return_open', 'setup_ready', 'sync_failure', 'sync_conflict', 'feedback_navigation', 'feedback_technical', 'feedback_other']) &&
+          d.day is int && d.day >= 0 && d.day * 86400000 <= request.time.toMillis() &&
+          (d.day + 1) * 86400000 > request.time.toMillis() &&
+          d.release is int && d.release >= 32 && d.release <= 9999 &&
+          reportId == string(d.day) + '-' + string(d.release) &&
+          validCounter(d.get('first_open', 0)) &&
+          validCounter(d.get('return_open', 0)) &&
+          validCounter(d.get('setup_ready', 0)) &&
+          validCounter(d.get('sync_failure', 0)) &&
+          validCounter(d.get('sync_conflict', 0)) &&
+          validCounter(d.get('feedback_navigation', 0)) &&
+          validCounter(d.get('feedback_technical', 0)) &&
+          validCounter(d.get('feedback_other', 0));
+      }
+      function total(d) { return d.get('first_open', 0) + d.get('return_open', 0) + d.get('setup_ready', 0) + d.get('sync_failure', 0) + d.get('sync_conflict', 0) + d.get('feedback_navigation', 0) + d.get('feedback_technical', 0) + d.get('feedback_other', 0); }
+      function deltaOk(before, after, k) {
+        return after.get(k, 0) >= before.get(k, 0) &&
+          after.get(k, 0) <= before.get(k, 0) + 1;
+      }
+      function incrementOnly(before, after) {
+        return before.day == after.day && before.release == after.release &&
+          deltaOk(before, after, 'first_open') &&
+          deltaOk(before, after, 'return_open') &&
+          deltaOk(before, after, 'setup_ready') &&
+          deltaOk(before, after, 'sync_failure') &&
+          deltaOk(before, after, 'sync_conflict') &&
+          deltaOk(before, after, 'feedback_navigation') &&
+          deltaOk(before, after, 'feedback_technical') &&
+          deltaOk(before, after, 'feedback_other') &&
+          total(after) == total(before) + 1;
+      }
+      function mayReport() {
+        return signedIn() && notDeleted(request.auth.uid) && enabled('metricsEnabled');
+      }
+      allow get, list: if isAdmin();
+      allow create: if mayReport() && validReport(request.resource.data) && total(request.resource.data) == 1;
+      allow update: if mayReport() && validReport(request.resource.data) && incrementOnly(resource.data, request.resource.data);
+      // No browser deletes aggregate data. The project operator may expire it.
+    }
+  }
+}
+) &&
+          d.approvedAt == request.time;
+      }
+      function consumed(d) {
+        return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt','nonce','sealed','approvedAt','usedAt']) &&
+          d.keys().hasAll(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt','nonce','sealed','approvedAt','usedAt']) &&
+          validBase(d) && d.stage == 'used' && d.usedAt == request.time;
+      }
+      allow get: if owner(userId) && notDeleted(userId) &&
+        enabled('pairingEnabled') && resource.data.expiresAt > request.time;
+      allow create: if owner(userId) && notDeleted(userId) &&
+        enabled('pairingEnabled') && offered(request.resource.data);
+      allow update: if owner(userId) && notDeleted(userId) &&
+        enabled('pairingEnabled') &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['stage','guestPub','requestAt','nonce','sealed','approvedAt','usedAt']) &&
+        ((resource.data.stage == 'offered' && requested(request.resource.data)) ||
+         (resource.data.stage == 'requested' && approved(request.resource.data)) ||
+         (resource.data.stage == 'approved' && consumed(request.resource.data)));
+      allow delete: if owner(userId);
+      // No list permission: clients may retrieve only their own guessed-resistant IDs.
+    }
     // Only project administrators using trusted Firebase IAM tools create
     // activation or administrator documents. Browser clients cannot grant roles.
     match /stewardOps/config {
