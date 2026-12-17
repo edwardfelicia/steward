@@ -44,6 +44,7 @@ jobs:
           node test/cloud-vault.cjs
           node test/encrypted-sync.cjs
           node test/device-pair-crypto.cjs
+          node test/device-pair-flow.cjs
       - name: Verify optional WEB pack
         run: |
           python3 - <<'PY'
