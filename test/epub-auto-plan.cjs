@@ -25,6 +25,13 @@ const navOutline=service.build([mk(1,"The beginning"),mk(2,"A second chapter")],
 assert.equal(outline.id,navOutline.id);
 assert.equal(navOutline.sections[0].tocTitle,"1. The beginning");
 assert.equal(navOutline.sections[0].role,"reading");
+const metadata=service.build([
+ {...mk(1,""),path:"OEBPS/copyright.xhtml",heading:""},
+ {...mk(2,""),path:"OEBPS/part-001.xhtml",heading:"Part I"},
+ {...mk(3,"The real chapter"),path:"OEBPS/part-001-chapter-001.xhtml"}
+],{title:"Metadata",fileSize:1000,tocTitles:{"OEBPS/copyright.xhtml":"Copyright"}});
+assert.deepEqual(metadata.sections.map(s=>s.role),["omit","part","reading"],
+ "Skip explicit publisher front matter without treating part/chapter filenames as non-reading");
 
 const sessions=[
  {id:"session-1",order:1,label:"Chapter 1",unitStart:1,unitEnd:2},
@@ -112,6 +119,21 @@ assert(native.sessions.every((s,i)=>s.id==="session-"+(i+1)&&s.order===i+1));
 assert(native.sessions.every(s=>s.notes.includes("Approximately ")));
 assert(native.sessions[0].notes.includes("1, 2, 3, 4, 36, 37"));
 assert.equal(service.validateSegments(native.sessions,realOutline).omitted,6);
+const ambiguousOutline={...realOutline,sections:realOutline.sections.map(s=>
+ s.spineIndex===3?{...s,role:"reading"}:s)};
+const conservative=service.automaticPlan(ambiguousOutline);
+assert(conservative.sessions.some(s=>s.unitStart<=2&&s.unitEnd>=2),
+ "Never skip an ambiguous unlabeled copyright-like unit without verified metadata");
+const oversized={id:"outline-v1-oversized",title:"Long chapter",
+ units:[{index:1,spineIndex:1,label:"A long chapter",words:1700},
+        {index:2,spineIndex:1,label:"A long chapter",words:1600},
+        {index:3,spineIndex:2,label:"Another chapter",words:1300}],
+ sections:[{spineIndex:1,role:"reading",heading:"A long chapter"},
+           {spineIndex:2,role:"reading",heading:"Another chapter"}]};
+const split=service.automaticPlan(oversized);
+assert.equal(service.validateSegments(split.sessions,oversized).omitted,0);
+assert(split.sessions.some(s=>s.label.includes("portion")),
+ "Oversized chapter can split only at verified unit indices");
 const rewritten=context.window.StewardBooks.parseImport(JSON.stringify(native),
  {...book,type:"epub",title:realOutline.title},realOutline);
 assert.equal(rewritten.sessions.length,7);
