@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v21";
+  const SHELL_CACHE = "steward-shell-v22";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let manifestPromise;
@@ -38,6 +38,17 @@
   const chunkCache = new Map();
   const localBibleCache = new Map();
   let current = {book:"Mark",chapter:1,from:1,to:8,selection:"Mark 1:1-8"};
+  let independentReading=false;
+  const readingKey="steward.bible.independentPosition.v1";
+  let independentPosition="Genesis 1";
+  function resumeIndependent(){
+    try{return localStorage.getItem(readingKey)||independentPosition;}catch{return independentPosition;}
+  }
+  function rememberIndependent(){
+    if(!independentReading)return;
+    independentPosition=current.book+" "+current.chapter;
+    try{localStorage.setItem(readingKey,independentPosition);}catch{}
+  }
   let readerTicket = 0;
   let notePassageId=null,noteTimer=null,notesSaving=false;
   function flushReaderNotes(){
@@ -146,7 +157,7 @@
     const record=await getPersonalFile(code);
     if(!record)throw new Error("No EPUB/PDF file for this edition on this device.");
     if(record.navigation?.format==="crossway-esv-verses-v1"&&code==="ESV"){
-      open(current.selection||current.book+" "+current.chapter);
+      render();
       return;
     }
     if(!window.StewardLocalReader?.openFile)throw new Error("Local book reader unavailable.");
@@ -429,7 +440,9 @@
   function open(ref,options={}) {
     flushReaderNotes();
     notePassageId=typeof options?.passageId==="string"?options.passageId:null;
-    current=parseRef(ref||current.selection||"Mark 1");
+    independentReading=options.independent===true;
+    current=parseRef(independentReading?resumeIndependent():(ref||"Mark 1"));
+    rememberIndependent();
     applyReaderTheme();configureReaderNotes();
     if(!dialog.open){
       if (typeof dialog.showModal === "function")dialog.showModal();
@@ -457,6 +470,7 @@
       }else return;
       current.from=null;current.to=null;
       current.selection=current.book+" "+current.chapter;
+      rememberIndependent();
       render();
       textHost.scrollTop=0;
     }catch(error){statusHost.textContent=error.message;}
@@ -736,6 +750,7 @@
       if(target===chapterSelect){current.chapter=Number(target.value);current.from=null;current.to=null;}
       if(target===bookSelect || target===chapterSelect){
         current.selection=current.book+" "+current.chapter;
+        rememberIndependent();
         render();textHost.scrollTop=0;
       }
       return;
@@ -809,7 +824,7 @@
     renderSettings();
     if(dialog.open)render();
   });
-  window.StewardBible=Object.freeze({open,openQuick:()=>open(),preferred:preference,renderSettings,ensureOffline,
+  window.StewardBible=Object.freeze({open,openQuick:()=>open(null,{independent:true}),preferred:preference,renderSettings,ensureOffline,
     ensureWebOffline:installWebOffline});
   renderSettings();
 })();

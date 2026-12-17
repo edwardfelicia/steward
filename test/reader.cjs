@@ -34,7 +34,9 @@ async function main(){
   if(!fs.existsSync(name))return{ok:false,status:404};
   return{ok:true,status:200,async json(){return JSON.parse(fs.readFileSync(name,'utf8'))}};
  };
- const context=vm.createContext({window:win,document,fetch,URL,console,Date,Promise});
+ const storage=new Map();
+ const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+ const context=vm.createContext({window:win,document,fetch,URL,console,Date,Promise,localStorage});
  vm.runInContext(fs.readFileSync('bible-reader.js','utf8'),context,{filename:'bible-reader.js'});
  assert.ok(win.StewardBible,'Bible interface initialized');
  win.StewardBible.open('Mark 1:1-8');
@@ -116,6 +118,27 @@ async function main(){
  evt({type:'change',target:nodes['bible-reader-book']});
  await flush();
  assert.match(nodes['bible-text'].innerHTML,/In the beginning/i);
+ win.StewardBible.openQuick();
+ await flush();
+ nodes['bible-reader-book'].value='Romans';
+ await evt({type:'change',target:nodes['bible-reader-book']});
+ nodes['bible-reader-chapter'].value='8';
+ await evt({type:'change',target:nodes['bible-reader-chapter']});
+ await flush();
+ assert.equal(storage.get('steward.bible.independentPosition.v1'),'Romans 8');
+ win.StewardBible.open('Mark 3');
+ await flush();
+ win.StewardBible.open('Mark 1:1-8');
+ await flush();
+ win.StewardBible.openQuick();
+ await flush();
+ assert.equal(nodes['bible-reader-book'].value,'Romans');
+ assert.equal(String(nodes['bible-reader-chapter'].value),'8');
+ vm.runInContext(fs.readFileSync('bible-reader.js','utf8'),context);
+ win.StewardBible.openQuick();
+ await flush();
+ assert.equal(nodes['bible-reader-book'].value,'Romans');
+ assert.equal(String(nodes['bible-reader-chapter'].value),'8');
  console.log('Bible reader integration tests passed: BSB reading, passage, books, and translation switching.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
