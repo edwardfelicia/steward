@@ -84,7 +84,9 @@ function prepare(p){
 }
 function stageContent(p){
  const opt=choices(p),q=questions(p),n=step;
- if(n===0)return '<h2>Sing together.</h2><p class="family-reading-title">'+esc(opt.currentHymn?.title||"Choose a hymn")+
+ if(n===0)return '<h2>Sing together.</h2>'+
+   '<details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What is a hymn?</summary><p>A hymn is a song of praise to God. Sing together or read the words aloud if you do not know the tune.</p></details>'+
+   '<p class="family-reading-title">'+esc(opt.currentHymn?.title||"Choose a hymn")+
    '</p><p>'+esc(opt.currentHymn?.author||"")+'</p>'+
    '<div class="family-hymn-words">'+hymnMarkup(opt.currentHymn)+'</div>'+
    '<div class="worship-actions"><button class="btn secondary" type="button" data-family-flow="hymn-previous">← Hymn</button>'+
@@ -99,7 +101,9 @@ function stageContent(p){
  if(n===2)return '<h2>Talk about the passage.</h2>'+
    (q.length?'<ol class="family-questions">'+q.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol>':
      '<p class="ds-hint">No prepared questions. You can discuss what you have read together.</p>');
- if(n===3)return '<h2>Practice the Catechism.</h2><span class="ds-status">QUESTION '+opt.number+' OF 114</span>'+
+ if(n===3)return '<h2>Practice the Catechism.</h2>'+
+   '<details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What is a catechism?</summary><p>A catechism teaches biblical truths through questions and answers. Read the question, discuss it, then reveal the answer when you are ready.</p></details>'+
+   '<span class="ds-status">QUESTION '+opt.number+' OF 114</span>'+
    '<p class="family-reading-title">'+esc(opt.question?.question||"Loading catechism question…")+'</p>'+
    '<details class="worship-detail"><summary>Show answer</summary><p class="ds-reading">'+esc(opt.question?.answer||"")+'</p></details>'+
    '<div class="worship-actions"><button type="button" class="btn secondary" data-family-flow="catechism-previous">← Question</button>'+

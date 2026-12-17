@@ -40,7 +40,7 @@ const actions=[];
 const context=vm.createContext({
  safeText,escapeHtml:s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"),
  cleanSettings,cleanWorship:x=>x,cleanDiscipleship:x=>x,
- state,onboardStep:1,editingSetup:false,
+ state,onboardStep:1,editingSetup:false,showFirstSteps:false,
  onboardDraft:{personal:true,books:false,family:false,planning:false,presence:false,
    translation:"BSB",name:"",householdSize:1,includeSpouse:false},
  el:id=>id==="setup-dialog"?{close(){actions.push("closed")}}:null,
@@ -55,6 +55,13 @@ let step=context.renderOnboard();
 assert.match(step,/Read Scripture and pray/);
 assert.match(step,/Prepare and lead family worship/);
 assert.match(step,/Plan personal responsibilities/);
+assert.match(step,/The Bible Reader is always available/);
+assert.match(step,/Try the Bible now/);
+assert.match(step,/data-open-bible="true"/);
+assert.match(step,/What is private worship[?]/);
+assert.match(step,/What is family worship[?]/);
+assert.equal((step.match(/<details class="term-help">/g)||[]).length,5);
+assert.doesNotMatch(step,/<label class="setup-choice">[^<]*<details/,"Help must not be nested in a checkbox label");
 assert.doesNotMatch(step,/certification are you pursuing|work limit would help/i,
  "No career-pressure prompts during first setup");
 assert.match(step,/name="personal" checked/);
@@ -64,6 +71,9 @@ context.onboardDraft.householdSize=4;context.onboardDraft.includeSpouse=true;
 step=context.renderOnboard();
 assert.match(step,/How many people are in your household/);
 assert.match(step,/Preferred Bible translation/);
+assert.match(step,/NASB2020/);
+assert.match(step,/Christian Standard Bible/);
+assert.match(step,/Berean Standard Bible/);
 context.onboardStep=3;
 assert.match(context.renderOnboard(),/Open Steward/);
 context.onboardDraft={...context.onboardDraft,name:"Reader",books:true,planning:false,
@@ -85,6 +95,36 @@ assert.equal(state.worship.read["mark-01"],"saved","Keep previous reading comple
 assert.equal(state.discipleship.prayers[0].title,"Private","Keep private prayer data");
 assert.equal(state.later[0].title,"Follow up with someone","Keep Later items");
 assert.ok(actions.includes("saved")&&actions.includes("steward:data-updated"));
+assert.equal(context.showFirstSteps,true,"New setup presents a voluntary first-session guide");
+
+// Opening setup again must preserve advanced preferences not touched in the review.
+context.showFirstSteps=false;
+context.editingSetup=true;
+state.settings.familyRole="participant";
+state.settings.familyRhythm=true;
+state.worship.options.familyEnabled=true;
+state.worship.options.privateEnabled=false;
+state.worship.options.workProtection=true;
+state.worship.options.translation="CSB";
+state.discipleship.modules.prayer=false;
+state.discipleship.modules.hymn=true;
+state.discipleship.modules.catechism=false;
+state.discipleship.modules.confession=true;
+context.onboardDraft={...context.onboardDraft,personal:true,family:false,planning:false,translation:"CSB"};
+context.finishSetup();
+assert.equal(context.showFirstSteps,false,"Existing users are not forced through a new guide");
+assert.equal(state.settings.familyRole,"participant");
+assert.equal(state.settings.familyRhythm,true);
+assert.equal(state.worship.options.privateEnabled,false);
+assert.equal(state.worship.options.familyEnabled,true);
+assert.equal(state.worship.options.workProtection,true);
+assert.equal(state.worship.options.translation,"CSB");
+assert.equal(state.discipleship.modules.prayer,false);
+assert.equal(state.discipleship.modules.hymn,true);
+assert.equal(state.discipleship.modules.catechism,false);
+assert.equal(state.discipleship.modules.confession,true);
+assert.equal(state.worship.read["mark-01"],"saved");
+assert.equal(state.discipleship.prayers[0].title,"Private");
 const sourcePlan=slice("  function startPlan(","  function routinesForToday(");
 assert.doesNotMatch(sourcePlan,/takeFromLater\(|findPriorUnfinished\(/,
  "Later and unfinished work must not be promoted automatically");
@@ -141,5 +181,34 @@ assert.equal((todaySource.match(/renderTodayWorshipShortcuts\(\)/g)||[]).length,
   "Shortcuts appear whether optional responsibilities have started or not");
 assert.match(app,/window\.StewardWorship\?\.openPrivate\?\.\(\)/);
 assert.match(app,/window\.StewardWorship\?\.openFamily\?\.\(\)/);
+
+
+const guideContext=vm.createContext({
+ state:{settings:{booksEnabled:false},worship:{options:{privateEnabled:false,familyEnabled:false}}}
+});
+vm.runInContext(slice("  function renderFirstSteps() {","  function renderToday() {")+
+ "\nthis.guide=renderFirstSteps;",guideContext);
+assert.match(guideContext.guide(),/data-value="bible"/);
+assert.match(guideContext.guide(),/Show my Today dashboard/);
+guideContext.state.worship.options.privateEnabled=true;
+assert.match(guideContext.guide(),/data-value="private"/);
+guideContext.state.worship.options.privateEnabled=false;
+guideContext.state.worship.options.familyEnabled=true;
+assert.match(guideContext.guide(),/data-value="family"/);
+guideContext.state.worship.options.familyEnabled=false;
+guideContext.state.settings.booksEnabled=true;
+assert.match(guideContext.guide(),/data-value="books"/);
+assert.match(todaySource,/if\(showFirstSteps&&!sunday\)/,"No introductory weekday guide on Sunday");
+assert.match(html,/id="screen-help"/);
+assert.match(html,/data-tab="help"/);
+assert.match(html,/Read the Bible independently/);
+assert.match(html,/Confession of faith/);
+assert.match(html,/independent Bible chapter position stay on each device/);
+assert.match(app,/cleanWorship\(\{options:\{translation:'BSB'\}\}\)/,"New users have an available Bible before setup");
+assert.match(simple,/\.term-help>summary\{[^}]*min-height:44px/);
+assert.match(simple,/\.term-help>summary:focus-visible/);
+const familySource=fs.readFileSync("family-flow.js","utf8");
+assert.match(familySource,/What is a catechism[?]/);
+assert.match(familySource,/What is a hymn[?]/);
 
 console.log("PASS: new user opt-in, older-account preservation, optional multiple interests, ungated Today and no automatic Later promotion.");
