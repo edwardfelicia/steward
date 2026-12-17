@@ -11,7 +11,9 @@
         "Tuck optional EPUB-specific AI planning and offline file management into collapsible sections once a book plan is configured.",
         "Keep the book-aware custom AI prompt, reading plans, completion checks and private notes unchanged."
       ],
-      "prs": []
+      "prs": [
+        39
+      ]
     },
     {
       "version": 35,
