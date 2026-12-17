@@ -66,7 +66,7 @@
   .bible-reader-footer { padding:10px 15px; }
 }
 
-/* Reader appearance is independent from app appearance; toggling does not close Scripture. */
+/* Reader follows the app by default; a separate Day/Night choice is optional. */
 .bible-dialog-actions{display:flex;align-items:center;gap:7px}
 .bible-theme-btn{min-height:40px;padding:8px 12px;border-radius:10px;
   border:1px solid var(--line);background:var(--soft-2);color:var(--ink);font-size:12px;
