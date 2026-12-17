@@ -460,7 +460,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     ${selected()?renderBook(selected()):""}`;
     const activeId=selected()?.id||null;
     const sameBook=lastRenderedBookId===activeId;
-    for(const node of root.querySelectorAll("details[id]")){
+    for(const node of Array.from(root.querySelectorAll?.("details[id]")||[])){
       if(opened.has(node.id)&&(sameBook||node.id==="books-add-details"&&list.length))node.open=true;
     }
     lastRenderedBookId=activeId;
