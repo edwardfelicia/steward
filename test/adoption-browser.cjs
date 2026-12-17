@@ -256,6 +256,30 @@ async function privacyLayout(browser){
    return {notes:value.notes,extractable:key.extractable,other:other===null,forgotten:await v.recallDeviceKey("test:alice")===null};
   },envelope);
   assert.deepEqual(check,{notes:"synthetic local test",extractable:false,other:true,forgotten:true});
+  // Never retain a recoverable secret merely because trusted-device mode is on.
+  // Pairing material requires a second, explicit opt-in and survives a reload
+  // only as an encrypted record protected with a nonextractable local key.
+  const pairSecret=await p.evaluate(async()=>{
+   const v=window.StewardVault,scope="test:pair-alice",secret=v.generate();
+   await v.rememberDeviceKey(scope,await v.importKey(secret));
+   if(await v.recallPairingMaterial(scope)!==null)throw Error("Unexpected implicit pairing escrow");
+   await v.rememberPairingMaterial(scope,secret);
+   return secret;
+  });
+  await p.reload();await p.waitForFunction(()=>window.StewardVault?.available());
+  const paired=await p.evaluate(async secret=>{
+   const v=window.StewardVault,scope="test:pair-alice";
+   const restored=await v.recallPairingMaterial(scope);
+   const remembered=await v.recallDeviceKey(scope);
+   const code=window.StewardPairCrypto,host=await code.ephemeral(),guest=await code.ephemeral(),id=code.sessionId();
+   const h=await code.context(host.privateKey,guest.publicKey,"alice",id,host.publicKey,guest.publicKey);
+   const g=await code.context(guest.privateKey,host.publicKey,"alice",id,host.publicKey,guest.publicKey);
+   const wrap=await code.seal(h,"alice",id,host.publicKey,guest.publicKey,restored);
+   const transferred=await code.unseal(g,"alice",id,host.publicKey,guest.publicKey,wrap);
+   await v.forgetDeviceKey(scope);
+   return {identical:restored===secret,extractable:remembered?.extractable,codeMatch:h.code===g.code,transfer:transferred===secret,forgotten:await v.recallPairingMaterial(scope)===null};
+  },pairSecret);
+  assert.deepEqual(paired,{identical:true,extractable:false,codeMatch:true,transfer:true,forgotten:true});
   assert.deepEqual(errors,[]);
   console.log("PASS: responsive privacy cards and real Chromium remembered-device key storage.");
  }finally{await context.close();}
