@@ -1,6 +1,20 @@
 {
-  "version": 34,
+  "version": 35,
   "history": [
+    {
+      "version": 35,
+      "date": "2026-12-18",
+      "title": "Trusted-device QR pairing (staged)",
+      "changes": [
+        "Prepare short-lived QR invitations that carry no recovery key and require both devices to verify an eight-digit code.",
+        "Use account-scoped ephemeral key agreement and an encrypted owner-only relay to authorize a new device without copying a long recovery key.",
+        "Require separate trusted-device consent to keep encrypted pairing material locally; never upload readable keys or private plans.",
+        "Pairing remains disabled until reviewed Firestore rules are published and pairingEnabled is deliberately activated; no automatic migration."
+      ],
+      "prs": [
+        33
+      ]
+    },
     {
       "version": 34,
       "date": "2026-12-17",

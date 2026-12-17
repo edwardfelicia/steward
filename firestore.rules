@@ -43,6 +43,60 @@ service cloud.firestore {
         (encrypted(resource.data) ? validEncrypted(request.resource.data) :
           (!encrypted(request.resource.data) || (enabled('encryptionEnabled') && validEncrypted(request.resource.data))));
     }
+    // QR relay is not a public key directory. Only the account owner can
+    // retrieve a guessed-resistant ID; no collection listing is permitted.
+    // Never store readable recovery keys or plan content in pairing documents.
+    match /users/{userId}/pairings/{sessionId} {
+      function validPub(pub) {
+        return pub is string && pub.size() == 87 &&
+          pub.matches('^[A-Za-z0-9_-]{87}$');
+      }
+      function validBase(d) {
+        return d.v == 1 &&
+          d.createdAt is timestamp && d.expiresAt is timestamp &&
+          d.expiresAt > request.time &&
+          validPub(d.hostPub);
+      }
+      function offered(d) {
+        return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub']) &&
+          d.keys().hasAll(['v','stage','createdAt','expiresAt','hostPub']) &&
+          validBase(d) && d.stage == 'offered' &&
+          d.createdAt == request.time &&
+          d.expiresAt <= request.time + duration.value(3, 'm');
+      }
+      function requested(d) {
+        return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt']) &&
+          d.keys().hasAll(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt']) &&
+          validBase(d) && d.stage == 'requested' && validPub(d.guestPub) &&
+          d.requestAt == request.time;
+      }
+      function approved(d) {
+        return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt','nonce','sealed','approvedAt']) &&
+          d.keys().hasAll(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt','nonce','sealed','approvedAt']) &&
+          validBase(d) && d.stage == 'approved' &&
+          d.nonce is string && d.nonce.matches('^[A-Za-z0-9_-]{16}$') &&
+          d.sealed is string && d.sealed.matches('^[A-Za-z0-9_-]{44,200}$') &&
+          d.approvedAt == request.time;
+      }
+      function consumed(d) {
+        return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt','nonce','sealed','approvedAt','usedAt']) &&
+          d.keys().hasAll(['v','stage','createdAt','expiresAt','hostPub','guestPub','requestAt','nonce','sealed','approvedAt','usedAt']) &&
+          validBase(d) && d.stage == 'used' && d.usedAt == request.time;
+      }
+      allow get: if owner(userId) && notDeleted(userId) &&
+        enabled('pairingEnabled') && resource.data.expiresAt > request.time;
+      allow create: if owner(userId) && notDeleted(userId) &&
+        enabled('pairingEnabled') && offered(request.resource.data);
+      allow update: if owner(userId) && notDeleted(userId) &&
+        enabled('pairingEnabled') &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['stage','guestPub','requestAt','nonce','sealed','approvedAt','usedAt']) &&
+        ((resource.data.stage == 'offered' && requested(request.resource.data)) ||
+         (resource.data.stage == 'requested' && approved(request.resource.data)) ||
+         (resource.data.stage == 'approved' && consumed(request.resource.data)));
+      allow delete: if owner(userId);
+      // Default-deny listing. Expired session documents are unreadable.
+    }
     // Only project administrators using trusted Firebase IAM tools create
     // activation or administrator documents. Browser clients cannot grant roles.
     match /stewardOps/config {

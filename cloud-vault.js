@@ -88,10 +88,40 @@ async function rememberDeviceKey(scope,key){
  await withStore("readwrite",store=>store.put(key,scope));
  if(!await recallDeviceKey(scope))throw Error("Device key could not be verified.");
 }
+// QR pairing is separately OPT-IN. The recovery key is encrypted under a random,
+// nonextractable device-local AES key before it is stored. Same-origin code can
+// decrypt it, so this is NOT hardware-backed storage or protection from XSS.
+const pairSlot=scope=>"pair:"+scope;
+const pairAAD=scope=>enc.encode(JSON.stringify(["steward-local-pair",1,scope]));
+function validRecovery(value){return typeof value==="string"&&/^steward1-[A-Za-z0-9_-]{43}$/.test(value);}
+async function recallPairingMaterial(scope){
+ if(typeof scope!=="string"||!scope)return null;
+ const record=await withStore("readonly",store=>store.get(pairSlot(scope)));
+ if(!record)return null;
+ if(record.v!==1||!deviceKeyValid(record.key)||!(record.iv instanceof Uint8Array)||record.iv.length!==12||!(record.ciphertext instanceof Uint8Array))throw Error("Invalid saved pairing material.");
+ const bytes=new Uint8Array(await cryptoAPI.subtle.decrypt({name:"AES-GCM",iv:record.iv,additionalData:pairAAD(scope)},record.key,record.ciphertext));
+ try{const secret=dec.decode(bytes);if(!validRecovery(secret))throw Error("Invalid saved pairing material.");return secret;}
+ finally{bytes.fill(0);}
+}
+async function rememberPairingMaterial(scope,secret){
+ if(typeof scope!=="string"||!scope||!validRecovery(secret)||!await recallDeviceKey(scope))throw Error("Only an opted-in trusted browser can pair another device.");
+ const wrap=await cryptoAPI.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+ const iv=cryptoAPI.getRandomValues(new Uint8Array(12)),plain=enc.encode(secret);
+ try{
+  const ciphertext=new Uint8Array(await cryptoAPI.subtle.encrypt({name:"AES-GCM",iv,additionalData:pairAAD(scope)},wrap,plain));
+  await withStore("readwrite",store=>store.put({v:1,key:wrap,iv,ciphertext},pairSlot(scope)));
+  if(await recallPairingMaterial(scope)!==secret)throw Error("Could not verify trusted pairing storage.");
+ }catch(e){await forgetPairingMaterial(scope).catch(()=>{});throw e;}
+ finally{plain.fill(0);}
+}
+async function forgetPairingMaterial(scope){
+ if(!globalThis.indexedDB)return;
+ await withStore("readwrite",store=>store.delete(pairSlot(scope)));
+}
 async function forgetDeviceKey(scope){
  if(!globalThis.indexedDB)return;
- await withStore("readwrite",store=>store.delete(scope));
+ await withStore("readwrite",store=>{const first=store.delete(scope);store.delete(pairSlot(scope));return first;});
 }
-globalThis.StewardVault=Object.freeze({available,generate,importKey,isEncrypted,seal,open,rememberDeviceKey,recallDeviceKey,forgetDeviceKey});
+globalThis.StewardVault=Object.freeze({available,generate,importKey,isEncrypted,seal,open,rememberDeviceKey,recallDeviceKey,forgetDeviceKey,rememberPairingMaterial,recallPairingMaterial,forgetPairingMaterial});
 if(typeof module!=="undefined")module.exports=globalThis.StewardVault;
 })();

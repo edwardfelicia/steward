@@ -1,0 +1,37 @@
+// Cryptographic acceptance only: no production Firebase credentials or account data.
+"use strict";
+const assert=require("node:assert/strict");
+const crypto=require("node:crypto").webcrypto;
+Object.defineProperty(globalThis,"crypto",{value:crypto,configurable:true});
+const pair=require("../device-pair-crypto.js");
+(async()=>{
+ const uid="synthetic-user",id=pair.sessionId(),host=await pair.ephemeral(),guest=await pair.ephemeral();
+ assert.match(id,/^[A-Za-z0-9_-]{32}$/);
+ assert.equal(host.privateKey.extractable,false,"Ephemeral ECDH private keys must not be exportable");
+ assert.equal(guest.privateKey.extractable,false);
+ assert(pair.validPublic(host.publicKey));
+ assert(pair.validPublic(guest.publicKey));
+ const link=pair.link("https://example.org/steward/",id,host.publicKey);
+ assert.throws(()=>pair.link("http://untrusted.example/steward/",id,host.publicKey));
+ assert.match(pair.link("http://127.0.0.1:8765/steward/",id,host.publicKey),/^http:\/\/127\.0\.0\.1/);
+ const parsed=pair.parse(new URL(link).hash);
+ assert.deepEqual(parsed,{id,hostPublic:host.publicKey});
+ assert.equal(pair.parse("#steward-pair=bad"),null);
+ const key="steward1-"+Buffer.alloc(32,127).toString("base64url");
+ assert(!link.includes(key),"QR never carries long-term recovery key");
+ const hc=await pair.context(host.privateKey,guest.publicKey,uid,id,host.publicKey,guest.publicKey);
+ const gc=await pair.context(guest.privateKey,host.publicKey,uid,id,host.publicKey,guest.publicKey);
+ assert.equal(hc.code,gc.code,"SAS must match when peers share the same transcript");
+ assert.match(hc.code,/^\d{4} \d{4}$/);
+ const box=await pair.seal(hc,uid,id,host.publicKey,guest.publicKey,key);
+ assert.equal(await pair.unseal(gc,uid,id,host.publicKey,guest.publicKey,box),key);
+ assert(!JSON.stringify(box).includes(key),"relay cannot contain plaintext recovery material");
+ await assert.rejects(pair.unseal(gc,"wrong-user",id,host.publicKey,guest.publicKey,box));
+ await assert.rejects(pair.unseal(gc,uid,pair.sessionId(),host.publicKey,guest.publicKey,box));
+ await assert.rejects(pair.unseal(gc,uid,id,host.publicKey,guest.publicKey,{...box,sealed:(box.sealed[0]==="A"?"B":"A")+box.sealed.slice(1)}));
+ const attacker=await pair.ephemeral();
+ const ac=await pair.context(attacker.privateKey,host.publicKey,uid,id,host.publicKey,attacker.publicKey);
+ assert.notEqual(ac.code,hc.code,"different joiner must not have same verification code");
+ await assert.rejects(pair.unseal(ac,uid,id,host.publicKey,attacker.publicKey,box));
+ console.log("PASS: QR contains no key, P-256 ECDH code agreement, AEAD relay confidentiality, user/session binding, tamper and wrong-peer rejection.");
+})().catch(e=>{console.error(e);process.exitCode=1;});
