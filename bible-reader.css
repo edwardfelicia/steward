@@ -163,3 +163,47 @@
  .bible-dialog,.bible-dialog.with-study-pane{inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;box-shadow:none;box-sizing:border-box;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
  .bible-dialog::backdrop{background:var(--paper);backdrop-filter:none}
 }
+
+
+/* Dedicated Bible destination: normal app navigation stays visible, no modal or backdrop. */
+#screen-bible{animation:none}
+.steward-bible-active .app-footer{display:none}
+#screen-bible .bible-reader-page,#screen-bible .bible-reader-page.with-study-pane{
+ display:flex;flex-direction:column;position:relative;inset:auto;width:100%;max-width:none;
+ height:calc(100dvh - 118px);max-height:none;min-height:400px;margin:0;
+ padding:0;border:0;border-radius:0;box-shadow:none;overflow:hidden;background:var(--bg)
+}
+#screen-bible .bible-dialog-bar{padding:8px 0 14px;gap:12px}
+#screen-bible .bible-dialog-bar h1{font-family:Georgia,serif;font-weight:500;font-size:clamp(27px,3.6vw,39px);line-height:1.14;margin:3px 0 0}
+#screen-bible .bible-dialog-bar .worship-eyebrow{margin:0 0 3px}
+#screen-bible .bible-dialog-actions{flex-wrap:wrap;justify-content:flex-end}
+#screen-bible .bible-return-button{min-height:44px}
+#screen-bible .bible-reader-tools{padding:12px 0;background:transparent;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,.7fr)}
+#screen-bible .bible-reader-tools>div{min-width:0}
+#screen-bible .bible-reader-progress{padding:8px 0;min-height:0;margin:0}
+#screen-bible .bible-reference-row{padding:6px 0;margin:0}
+#screen-bible .bible-text{padding:20px clamp(8px,3vw,40px) 30px}
+#screen-bible .bible-reading-header,#screen-bible .bible-verse-list,#screen-bible .bible-attribution{max-width:72ch;margin-inline:auto}
+#screen-bible .bible-reader-footer{padding:10px 0;background:var(--bg)}
+#screen-bible .bible-note-pane{overflow:auto}
+@media(max-width:760px){
+ #screen-bible .bible-reader-page,#screen-bible .bible-reader-page.with-study-pane{
+  height:calc(100dvh - 173px - env(safe-area-inset-bottom));min-height:360px
+ }
+ #screen-bible .bible-dialog-bar{padding:5px 0 9px}
+ #screen-bible .bible-reader-tools{padding:8px 0;gap:8px}
+ #screen-bible .bible-text{padding:12px 0 24px}
+ #screen-bible .bible-reader-footer{padding:8px 0}
+}
+@media(max-width:600px){
+ #screen-bible .bible-reader-tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #screen-bible .bible-reader-tools .bible-translation-slot{grid-column:1 / -1}
+ #screen-bible .bible-reader-page,#screen-bible .bible-reader-page.with-study-pane{height:calc(100dvh - 160px - env(safe-area-inset-bottom))}
+ #screen-bible .bible-dialog-bar .worship-eyebrow{font-size:9px;letter-spacing:.6px}
+ #screen-bible .bible-verse{padding:5px 1px;grid-template-columns:22px minmax(0,1fr)}
+}
+@media(max-width:420px){
+ #screen-bible .bible-reader-footer>a{width:auto;flex:1;min-width:0}
+ #screen-bible .bible-reader-footer .bible-paging{width:auto;flex:1 1 150px}
+ #screen-bible .bible-reader-footer button,#screen-bible .bible-reader-footer a{padding-inline:8px;font-size:11px;white-space:normal}
+}
