@@ -371,3 +371,43 @@
 .release-source-links a{color:var(--accent);text-underline-offset:2px}
 #screen-updates{padding-bottom:20px}
 @media(max-width:600px){.release-status-card{grid-template-columns:minmax(0,1fr)}.release-actions .btn{flex:1 1 140px}.release-entry{padding:15px}}
+
+
+/* v30: shared layout rhythm, aligned headings and readable desktop density. */
+:root{--surface-radius:15px;--surface-gap:16px}
+#app-main>.screen .panel{border-radius:var(--surface-radius)}
+#app-main .page-heading{margin:clamp(18px,3vw,30px) 0 var(--surface-gap);gap:16px}
+#app-main .page-heading h1{font-size:clamp(29px,3.5vw,40px);line-height:1.15;overflow-wrap:anywhere}
+#app-main .page-heading p{line-height:1.6;max-width:78ch}
+#screen-today .today-stack{gap:var(--surface-gap)}
+#screen-today .today-stack>.panel{max-width:none}
+#screen-today .today-start-bible,#screen-today .today-study-link{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+#screen-today .today-start-bible{display:block}
+#screen-today .today-start-bible p,#screen-today .today-study-link p{color:var(--muted);font-size:13px;margin:5px 0 12px}
+#screen-today .today-study-link>div{flex:1 1 240px;min-width:0}
+#screen-today .today-study-link h2{font:500 23px/1.25 Georgia,serif;margin:0}
+#screen-today .today-study-link p{margin-bottom:0}
+#screen-today .today-book-card{min-width:0}
+#screen-today .today-book-card h3{overflow-wrap:anywhere}
+#screen-more .more-options{gap:12px}
+.more-option{grid-template-columns:42px minmax(0,1fr) auto}
+.more-option strong,.more-option small{overflow-wrap:anywhere}
+.help-discovery{display:grid;gap:8px;margin-top:20px}
+.help-discovery h3{font-size:14px;margin:0 0 3px}
+.help-discovery .more-option{padding:12px}
+#feedback-template{width:100%;margin-top:10px}
+@media(min-width:1050px){
+ #screen-more .more-options{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+ #screen-more .more-option{min-height:86px}
+ .topbar:has(.header-account:not([hidden])) .topbar-status{display:none}
+ #screen-today .today-stack>.panel{padding:22px}
+ #screen-today .today-start-bible{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+ #screen-today .today-start-bible .section-overline,#screen-today .today-start-bible h2,#screen-today .today-start-bible p{grid-column:1;margin:0}
+ #screen-today .today-start-bible .btn{grid-column:2;grid-row:1 / 4}
+}
+@media(max-width:600px){
+ :root{--surface-gap:12px}
+ #app-main .page-heading h1{font-size:30px}
+ #screen-today .today-study-link .btn{width:100%}
+ .more-option{padding:13px;gap:10px}
+}
