@@ -111,15 +111,15 @@ function menu(){
  '<button type="button" class="more-option" data-study="open" data-view="invite"><span aria-hidden="true">↗</span><span><strong>Book discussion invitation</strong><small>Invite friends to read and discuss a book together.</small></span><b aria-hidden="true">›</b></button>'+
  '</div></section>';
 }
-function render(){
+function render(preserveDetails=true){
  if(!visible())return;
- const wasOpen=Array.from(root.querySelectorAll?.("details[id][open]")||[]).map(x=>x.id);
+ const wasOpen=preserveDetails?Array.from(root.querySelectorAll?.("details[id][open]")||[]).map(x=>x.id):[];
  root.innerHTML=view===""?menu():'<button type="button" class="btn text" data-study="home">← Study resources</button>'+(view==='memory'?scriptureMemory():view==='invite'?bookDiscussion():personalCatechism());
  for(const id of wasOpen){const node=document.getElementById(id);if(node)node.open=true;}
 }
 function question(n){
  if(!Number.isInteger(n)||n<1||n>114)return;
- bridge.updateDiscipleship(d=>{d.personalCatechism.current=n;});render();
+ bridge.updateDiscipleship(d=>{d.personalCatechism.current=n;});render(false);
 }
 root.addEventListener("click",event=>{
  const b=event.target.closest("[data-study]");if(!b)return;
