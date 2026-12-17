@@ -36,7 +36,8 @@ async function bibleOnly(browser){
   assert.equal(await p.locator("#privacy-consent").isEnabled(),false);
   assert.equal(await p.locator("#privacy-admin").isVisible(),false);
   assert.equal(await p.locator("#privacy-delete").isEnabled(),false);
-  assert.match(await p.locator("#screen-privacy").innerText(),/not end-to-end encrypted/);
+  await visible(p,"#vault-title");assert.equal(await p.locator("#vault-start").isVisible(),false);assert.equal(await p.locator("#vault-unlock").isVisible(),false);
+  assert.match(await p.locator("#screen-privacy").innerText(),/authorized Firebase project administrators may access/);
   await fits(p,"Narrow privacy notice");
   await click(p,'#screen-privacy [data-tab="today"]');await visible(p,"#onboard-step1");
 

@@ -1,7 +1,7 @@
 // Emulator only. No production credentials or actual accounts.
 "use strict";
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require("@firebase/rules-unit-testing");
-const {doc,getDoc,getDocs,collection,setDoc,increment,serverTimestamp,writeBatch}=require("firebase/firestore");
+const {doc,getDoc,getDocs,collection,setDoc,deleteDoc,increment,serverTimestamp,writeBatch}=require("firebase/firestore");
 const fs=require("node:fs"),assert=require("node:assert/strict");
 (async()=>{
  const env=await initializeTestEnvironment({projectId:"demo-steward",firestore:{rules:fs.readFileSync("firestore.rules","utf8")}});
@@ -41,6 +41,21 @@ const fs=require("node:fs"),assert=require("node:assert/strict");
   await assertFails(setDoc(metric(alice),{day,release,first_open:0},{merge:true}));
   await assertFails(setDoc(doc(alice,"stewardMetrics/"+(day-1)+"-"+release),{day:day-1,release,first_open:1}));
   await assertFails(setDoc(doc(alice,"stewardMetrics/wrong"),{day,release,first_open:1}));
+  const envelope={cipherVersion:1,nonce:"abcdefghijklmnop",ciphertext:"A".repeat(80),revision:"r-encrypted",updatedAt:serverTimestamp()};
+  await assertFails(setDoc(plan(alice),envelope)); // encryption disabled
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(conf(ctx.firestore()),{version:1,metricsEnabled:true,deletionEnabled:true,encryptionEnabled:true}));
+  await assertFails(setDoc(plan(bob),envelope));
+  await assertFails(setDoc(plan(alice),{...envelope,state:{version:1}}));
+  await assertFails(setDoc(plan(alice),{...envelope,nonce:"bad"}));
+  await assertSucceeds(setDoc(plan(alice),envelope));
+  assert.equal((await assertSucceeds(getDoc(plan(alice)))).data().state,undefined);
+  await assertFails(getDoc(plan(operator)));
+  await assertFails(setDoc(plan(alice),{state:{version:1}})); // old client downgrade
+  await assertFails(setDoc(plan(alice),{state:{version:1}},{merge:true}));
+  await assertFails(deleteDoc(plan(alice))); // no delete-then-recreate downgrade
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(conf(ctx.firestore()),{version:1,metricsEnabled:true,deletionEnabled:true,encryptionEnabled:false}));
+  await assertSucceeds(setDoc(plan(alice),{...envelope,revision:"r-next"})); // flag off does not lock encrypted accounts
+  await assertFails(setDoc(plan(alice),{state:{version:1}}));
   await assertFails(setDoc(mark(alice),{deletedAt:serverTimestamp()})); // must also delete existing plan
   await assertFails(setDoc(mark(bob),{deletedAt:serverTimestamp()}));
   let b=writeBatch(stale);b.set(mark(stale),{deletedAt:serverTimestamp()});b.delete(plan(stale));await assertFails(b.commit());

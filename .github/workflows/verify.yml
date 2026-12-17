@@ -41,6 +41,7 @@ jobs:
           node test/privacy.cjs
           node test/privacy-deletion.cjs
           node test/cloud-guard.cjs
+          node test/cloud-vault.cjs
       - name: Verify optional WEB pack
         run: |
           python3 - <<'PY'
