@@ -9,6 +9,7 @@ const visible=()=>document.getElementById("screen-study")?.hidden===false;
 const now=()=>new Date().toISOString(),notice=s=>bridge.notice?.(s);
 let catalog=null,loading=false,error="",attempted=false,view="";
 let bibleBooks=null,bibleLoading=false,bibleError="";
+let inviteDraft={title:"",author:"",reading:"",meeting:"",question:""},invitePreview="";
 function load(){
  if(catalog||loading||attempted)return;loading=true;attempted=true;
  fetch("./assets/baptist-catechism-1695.json")
@@ -64,16 +65,56 @@ function scriptureMemory(){
  <button type="button" class="btn text" data-study="remove-memory" data-id="${esc(v.id)}">Remove</button></div></article>`).join("")||'<p>No passages saved yet.</p>'}</div>
  <p class="ds-hint">Only references and your chosen learning status are saved. Bible text is read using your selected translation and available licensed or offline copy.</p></section>`;
 }
+function invitationText(draft){
+ const title=String(draft.title||"").trim();
+ const reading=String(draft.reading||"").trim();
+ if(!title||!reading)return "";
+ return ["You're invited to a book discussion.",
+   "Book: "+title+(draft.author?" — "+draft.author:""),
+   "Read: "+reading,
+   draft.meeting?"Meet: "+draft.meeting:"",
+   draft.question?"Discussion question: "+draft.question:"",
+   "Bring your own lawful copy of the book. We can discuss together at our own pace.",
+   "Steward (optional personal reading companion): https://edwardfelicia.github.io/steward/"].filter(Boolean).join("\n");
+}
+function bookDiscussion(){
+ const d=inviteDraft;
+ return `<section class="panel study-card"><span class="section-overline">LEARN TOGETHER · OPTIONAL</span><h2>Invite a book discussion</h2>
+ <p>Use this to arrange a discussion with friends or members of your church. It creates an invitation, not a shared online account or a synchronized reading group.</p>
+ <form id="book-discussion-form" class="ds-form">
+ <label>Book title<input name="title" maxlength="180" required value="${esc(d.title)}"></label>
+ <label>Author (optional)<input name="author" maxlength="150" value="${esc(d.author)}"></label>
+ <label>Reading to discuss<input name="reading" maxlength="200" required value="${esc(d.reading)}" placeholder="e.g. Chapter 1 or pages 1–20"></label>
+ <label>When / where (optional)<input name="meeting" maxlength="160" value="${esc(d.meeting)}"></label>
+ <label>Discussion question (optional)<textarea name="question" rows="3" maxlength="400">${esc(d.question)}</textarea></label>
+ <p class="ds-hint">Only what you type here will appear. Do not include private prayer requests, personal study notes or copied copyrighted passages. The draft is temporary and is not stored or synced.</p>
+ <button class="btn primary" type="submit">Preview invitation</button></form>
+ ${invitePreview?`<div class="study-invite-preview"><h3>Review before sharing</h3><textarea id="book-discussion-preview" readonly rows="10" aria-label="Invitation preview">${esc(invitePreview)}</textarea>
+ <div class="study-actions"><button class="btn primary" type="button" data-study="share-invite">Share invitation</button><button class="btn secondary" type="button" data-study="copy-invite">Copy invitation</button></div>
+ <p id="book-discussion-status" role="status" aria-live="polite"></p></div>`:""}
+ </section>`;
+}
+async function shareInvitation(native){
+ if(!invitePreview)return;
+ const field=document.getElementById("book-discussion-preview"),status=document.getElementById("book-discussion-status");
+ if(native&&typeof navigator.share==="function"){
+   try{await navigator.share({title:"Book discussion invitation",text:invitePreview});return;}
+   catch(e){if(e?.name==="AbortError")return;}
+ }
+ try{await navigator.clipboard.writeText(invitePreview);if(status)status.textContent="Invitation copied.";}
+ catch{field?.focus();field?.select();if(status)status.textContent="Select and copy the invitation using your device's copy command.";}
+}
 function menu(){
  return '<section class="panel study-card"><h2>Choose what would help you</h2><p>Use these resources whenever you want. Your private and family worship routines stay unchanged.</p><div class="study-menu">'+
  '<button type="button" class="more-option" data-study="open" data-view="catechism"><span aria-hidden="true">?</span><span><strong>Personal catechism</strong><small>Learn Christian beliefs through questions and answers.</small></span><b aria-hidden="true">›</b></button>'+
  '<button type="button" class="more-option" data-study="open" data-view="memory"><span aria-hidden="true">✦</span><span><strong>Scripture memory</strong><small>Save passages and practice recalling them.</small></span><b aria-hidden="true">›</b></button>'+
+ '<button type="button" class="more-option" data-study="open" data-view="invite"><span aria-hidden="true">↗</span><span><strong>Book discussion invitation</strong><small>Invite friends to read and discuss a book together.</small></span><b aria-hidden="true">›</b></button>'+
  '</div></section>';
 }
 function render(){
  if(!visible())return;
  const wasOpen=Array.from(root.querySelectorAll?.("details[id][open]")||[]).map(x=>x.id);
- root.innerHTML=view===""?menu():'<button type="button" class="btn text" data-study="home">← Study resources</button>'+(view==='memory'?scriptureMemory():personalCatechism());
+ root.innerHTML=view===""?menu():'<button type="button" class="btn text" data-study="home">← Study resources</button>'+(view==='memory'?scriptureMemory():view==='invite'?bookDiscussion():personalCatechism());
  for(const id of wasOpen){const node=document.getElementById(id);if(node)node.open=true;}
 }
 function question(n){
@@ -84,10 +125,11 @@ root.addEventListener("click",event=>{
  const b=event.target.closest("[data-study]");if(!b)return;
  const a=b.dataset.study;
  if(a==="home"){view="";render();return;}
- if(a==="open"&&["catechism","memory"].includes(b.dataset.view)){view=b.dataset.view;render();return;}
+ if(a==="open"&&["catechism","memory","invite"].includes(b.dataset.view)){view=b.dataset.view;render();return;}
  if(a==="retry"){attempted=false;error="";render();return;}
  if(a==="question"){question(Number(b.dataset.number));return;}
  if(a==="retry-bible"){bibleError="";render();return;}
+ if(a==="share-invite"||a==="copy-invite"){shareInvitation(a==="share-invite");return;}
  const verse=state().memoryVerses?.find(v=>v.id===b.dataset.id);
  if(!verse)return;
  if(a==="read-memory"){window.StewardBible?.open?.(verse.reference);return;}
@@ -100,8 +142,15 @@ root.addEventListener("click",event=>{
 });
 root.addEventListener("submit",event=>{
  const form=event.target;
- if(!["personal-catechism-jump","personal-catechism-save","memory-add-form"].includes(form.id))return;
+ if(!["personal-catechism-jump","personal-catechism-save","memory-add-form","book-discussion-form"].includes(form.id))return;
  event.preventDefault();const fd=new FormData(form);
+ if(form.id==="book-discussion-form"){
+   const limits={title:180,author:150,reading:200,meeting:160,question:400};
+   inviteDraft=Object.fromEntries(Object.entries(limits).map(([key,n])=>[key,String(fd.get(key)||"").trim().slice(0,n)]));
+   invitePreview=invitationText(inviteDraft);
+   if(!invitePreview){notice("Enter a book title and reading assignment.");return;}
+   render();return;
+ }
  if(form.id==="memory-add-form"){
    const reference=memoryReference(fd.get("book"),fd.get("chapter"),fd.get("from"),fd.get("to"));
    if(!reference){notice("Check the book, chapter and verse range.");return;}
@@ -117,7 +166,14 @@ root.addEventListener("submit",event=>{
  if(bridge.updateDiscipleship(d=>{d.personalCatechism.states[n]={status:stat,note,updatedAt:now()};}))notice("Personal study notes saved.");
  render();
 });
-window.addEventListener("steward:data-updated",()=>{if(visible())render();});
+root.addEventListener("input",event=>{
+ if(event.target.closest?.("#book-discussion-form")){
+   const key=event.target.name;
+   if(Object.hasOwn(inviteDraft,key))inviteDraft[key]=event.target.value;
+   if(invitePreview){invitePreview="";root.querySelector?.(".study-invite-preview")?.remove();}
+ }
+});
+window.addEventListener("steward:data-updated",()=>{inviteDraft={title:"",author:"",reading:"",meeting:"",question:""};invitePreview="";view="";if(visible())render();});
 window.StewardPersonalStudy=Object.freeze({render});
 render();
 })();
