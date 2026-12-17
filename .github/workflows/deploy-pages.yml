@@ -47,11 +47,12 @@ jobs:
           node test/presence-rotation.cjs
           node test/release.cjs
           node test/faith-guides.cjs
+          node test/privacy.cjs
           node test/cloud-guard.cjs
       - name: Stage site
         run: |
           mkdir -p _site/assets/bibles
-          cp index.html cloud-sync.js firebase-config.js install.js reading-data.js reading-plan.js reading-schedule.js shift-utils.js worship.js worship.css family-flow.js public-family.js public-family.css discipleship.css discipleship-prayer.js hymn-library.js hymn-library.css steward-simple.css discipleship-hymns.js discipleship-catechism.js discipleship-confession.js discipleship-presence.js faith-guide-data.js faith-guides.js personal-study.js release-info.js release.json books.js books.css local-reader.js epub-outline.js books-files.js bible-reader.js bible-reader.css manifest.webmanifest sw.js _site/
+          cp index.html privacy.js cloud-sync.js firebase-config.js install.js reading-data.js reading-plan.js reading-schedule.js shift-utils.js worship.js worship.css family-flow.js public-family.js public-family.css discipleship.css discipleship-prayer.js hymn-library.js hymn-library.css steward-simple.css discipleship-hymns.js discipleship-catechism.js discipleship-confession.js discipleship-presence.js faith-guide-data.js faith-guides.js personal-study.js release-info.js release.json books.js books.css local-reader.js epub-outline.js books-files.js bible-reader.js bible-reader.css manifest.webmanifest sw.js _site/
           cp assets/icon-192.png assets/icon-512.png assets/lbcf-1689.json assets/baptist-catechism-1695.json _site/assets/
           cp assets/bibles/*.json _site/assets/bibles/
           touch _site/.nojekyll
