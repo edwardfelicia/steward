@@ -198,3 +198,56 @@
   .books-quick-epub .btn{width:100%;text-align:center}
   .books-prompt-ready{padding:12px}
 }
+
+/* v36 Books mobile reading workspace: progress first, advanced tools on demand. */
+.books-overall-progress{margin:0 0 14px;padding:13px 15px;border:1px solid var(--line);
+  background:var(--soft-2);border-radius:12px}
+.books-overall-caption{display:flex;align-items:baseline;justify-content:space-between;
+  gap:12px;margin-bottom:9px;line-height:1.4}
+.books-overall-caption span{min-width:0;font-size:12px;color:var(--muted);font-weight:650}
+.books-overall-caption strong{flex:none;font-size:18px;font-weight:800;color:var(--accent);
+  font-variant-numeric:tabular-nums}
+.books-overall-meter{height:10px;background:var(--line)}
+#screen-books .books-detail-toggle{margin-top:8px;padding:9px 0}
+#screen-books .books-detail-toggle>summary{min-height:42px;display:flex;align-items:center;
+  line-height:1.35;padding:3px 0;overflow-wrap:anywhere}
+#screen-books .books-detail-toggle[open]>summary{margin-bottom:8px}
+#screen-books .books-sessions{margin-top:4px;max-height:440px;overflow:auto}
+#screen-books .books-session{display:grid;grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;column-gap:12px;row-gap:3px;padding:9px 0;
+  border-bottom:1px solid var(--line)}
+#screen-books .books-session-title{display:block;grid-column:1/-1;min-width:0;
+  font-size:14px;line-height:1.42;overflow-wrap:anywhere}
+#screen-books .books-session-date{display:block;grid-column:1;grid-row:2;
+  padding:0;font-size:11px;line-height:1.35;color:var(--muted)}
+#screen-books .books-session-action{grid-column:2;grid-row:2;flex:none;
+  min-height:36px;white-space:nowrap;text-align:center;padding:6px 11px;
+  border:1px solid var(--line-strong);border-radius:9px;font-size:12px;
+  font-weight:700;line-height:1.2}
+#screen-books .books-session-done .books-session-title{color:var(--muted)}
+#screen-books .books-custom-ai{margin-top:13px;padding:9px 12px;
+  border:1px solid var(--line);border-radius:12px;background:var(--soft-2)}
+#screen-books .books-custom-ai>summary{cursor:pointer;min-height:41px;display:flex;
+  align-items:center;font-size:13px;line-height:1.35;font-weight:700;color:var(--ink)}
+#screen-books .books-custom-ai[open]>summary{margin-bottom:10px}
+#screen-books .books-custom-ai .books-hint{line-height:1.55;margin:6px 0 11px}
+#screen-books .books-import-label{display:block;font-size:12px;font-weight:700;
+  color:var(--ink);margin-top:13px}
+#screen-books #books-import-text{display:block;margin:7px 0 10px;
+  background:var(--paper);color:var(--ink);min-height:100px}
+#screen-books .books-import-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+#screen-books .books-import-actions .btn{min-height:42px}
+#screen-books .books-ai-details>.books-hint{line-height:1.55;margin:4px 0 12px}
+#screen-books .books-ai-details>.btn{min-height:42px;max-width:100%;white-space:normal}
+#screen-books .books-quick-epub{gap:10px;padding:12px 14px;margin-bottom:12px}
+#screen-books .books-quick-epub p{line-height:1.45;margin-top:4px}
+#screen-books .books-file-details .worship-actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:650px){
+  #screen-books .books-overall-progress{padding:12px}
+  #screen-books .books-session{padding:9px 0}
+  #screen-books .books-session-title{font-size:13px;line-height:1.45}
+  #screen-books .books-import-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #screen-books .books-import-actions .btn{width:100%;max-width:100%;white-space:normal;
+    display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px}
+  #screen-books .books-quick-epub .btn{width:auto;max-width:100%}
+}
