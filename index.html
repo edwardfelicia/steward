@@ -2209,6 +2209,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     notice: toast
   });
   bindEvents(); renderAll();
+  // QR invitations must reach Privacy even when the new device has not finished onboarding.
+  if(/^#steward-pair=[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{87}$/.test(window.location.hash))switchTab("privacy");
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   }
