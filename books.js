@@ -7,6 +7,7 @@
   let selectedId=null;
   let preview=null;
   let preparedPrompt=null;
+  let lastRenderedBookId=null;
   const schedule=window.StewardBookSchedule;
   const currentDay=()=>bridge.dayKey?.()||new Date().toISOString().slice(0,10);
   const weekdays=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]];
@@ -252,6 +253,17 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const all=book.plan.sessions.length,done=book.plan.sessions.filter(s=>book.completed[s.id]).length;
     return all?`${done} of ${all} sessions read`:"No reading plan yet";
   }
+  // Add completed sessions and any partial reading progress without changing saved data.
+  function overallReadingProgress(book){
+    const sessions=book.plan.sessions;
+    if(!sessions.length)return 0;
+    const earned=sessions.reduce((sum,session)=>{
+      if(book.completed[session.id])return sum+1;
+      const partial=Number(book.sessionProgress?.[session.id]?.percent);
+      return sum+(Number.isFinite(partial)?Math.max(0,Math.min(99,partial))/100:0);
+    },0);
+    return Math.min(100,Math.round(earned/sessions.length*100));
+  }
   function renderBook(book){
     const entry=currentReading(book);
     const current=entry?.session||null, all=book.plan.sessions;
@@ -259,6 +271,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const progress=current?progressOf(book,current):0;
     const progressData=current?(book.sessionProgress?.[current.id]||{}):{};
     const done=all.filter(session=>book.completed[session.id]).length;
+    const overall=overallReadingProgress(book);
     const days=new Set(schedule?.daysOf(book)||[]);
     return `<section class="panel books-detail">
       <div class="section-top"><div>
@@ -266,8 +279,10 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         <h2>${esc(book.title)}</h2>
         <p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
       </div><button type="button" class="btn text" data-book-action="delete">Remove book</button></div>
-      <div class="books-progress">${esc(readingStatus(book))}
-        ${book.currentPage?" · Last recorded page "+book.currentPage:""}</div>
+      <div class="books-overall-progress">
+        <div class="books-overall-caption"><span>${esc(readingStatus(book))}${book.currentPage?" · Page "+book.currentPage:""}</span><strong>${overall}%</strong></div>
+        <div class="books-meter books-overall-meter" role="progressbar" aria-label="Overall book reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overall}"><span style="width:${overall}%"></span></div>
+      </div>
       ${current?`<div class="books-current" id="books-current-session">
         <div class="books-session-eyebrow">${due?(entry.carried?"CARRIED FORWARD · STILL YOUR NEXT READING":"SCHEDULED FOR TODAY"):
           "COMING UP · "+esc(readableDate(entry.date))}</div>
@@ -317,12 +332,13 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button class="btn secondary" type="submit">Save reading schedule</button>
         </form>
       </details>
-      <details class="books-detail-toggle"><summary>Reading sessions (${done}/${all.length})</summary>
+      <details class="books-detail-toggle" id="books-sessions-details"><summary>Reading sessions (${done}/${all.length})</summary>
         <div class="books-sessions">${(schedule?.planDates(book,today)||[]).map(entry=>{
           const item=entry.session,marked=Boolean(book.completed[item.id]);
-          return `<div class="books-session"><span>${marked?"✓":"○"} ${esc(item.label)}
-            <small>· ${esc(entry.date)}</small></span>
-            <button type="button" class="btn text" data-book-action="${marked?"undo":"mark"}"
+          return `<div class="books-session ${marked?"books-session-done":""}">
+            <span class="books-session-title">${marked?"✓":"○"} ${esc(item.label)}</span>
+            <small class="books-session-date">${esc(entry.date)}</small>
+            <button type="button" class="btn text books-session-action" data-book-action="${marked?"undo":"mark"}"
               data-session="${esc(item.id)}">${marked?"Undo":"Mark read"}</button>
           </div>`;
         }).join("")||"<p>No reading sessions yet.</p>"}</div>
@@ -347,7 +363,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button type="submit" class="btn primary">Save all reading ranges</button>
         </form>
       </details>`:""}
-      <details class="books-detail-toggle"><summary>Add a session manually</summary>
+      <details class="books-detail-toggle" id="books-manual-details"><summary>Add a session manually</summary>
         <form id="books-session-form" class="books-stack">
           <label>Session or chapter title<input type="text" name="label" maxlength="200" required placeholder="Chapter 1"></label>
           <label>From printed page <input type="number" name="from" min="1" max="100000"></label>
@@ -357,7 +373,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button class="btn secondary" type="submit">Add session</button>
         </form>
       </details>
-      <details class="books-detail-toggle"><summary>Personal notes</summary>
+      <details class="books-detail-toggle" id="books-notes-details"><summary>Personal notes</summary>
         <form id="books-progress-form" class="books-stack">
           <label>Book page reached <input type="number" name="page" min="0" max="100000" value="${book.currentPage||0}"></label>
           <label>Private note <textarea name="note" maxlength="2000" rows="3">${esc(book.note)}</textarea></label>
@@ -406,7 +422,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   function render(){
     const visible=document.getElementById("screen-books")?.hidden===false;
     const scroll=visible?window.scrollY:null;
-    const opened=Array.from(root.querySelectorAll?.("details")||[]).map((node,i)=>node.open?i:-1).filter(i=>i>=0);
+    const opened=new Set(Array.from(root.querySelectorAll?.("details[open][id]")||[]).map(node=>node.id));
     const list=books();
     if(!list.some(x=>x.id===selectedId))selectedId=list[0]?.id||null;
     root.innerHTML=`<section class="panel books-list">
@@ -420,7 +436,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       </div>
       <div class="books-pills">${list.map(b=>`<button class="books-pill ${b.id===selectedId?"chosen":""}"
         type="button" data-book-action="select" data-id="${esc(b.id)}">${esc(b.title)}<small>${esc(readingStatus(b))}</small></button>`).join("")||"<p>No books added yet.</p>"}</div>
-      <details class="books-detail-toggle" ${!list.length?"open":""}><summary>+ Add book</summary>
+      <details class="books-detail-toggle" id="books-add-details" ${!list.length?"open":""}><summary>+ Add book</summary>
         <form id="books-add-form" class="books-stack">
           <label>Title<input type="text" name="title" maxlength="180" required placeholder="Book title"></label>
           <label>Author<input type="text" name="author" maxlength="150"></label>
@@ -438,8 +454,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       </details>
     </section>
     ${selected()?renderBook(selected()):""}`;
-    if(opened.length)for(const [i,node] of Array.from(root.querySelectorAll?.("details")||[]).entries())
-      if(opened.includes(i))node.open=true;
+    const activeId=selected()?.id||null;
+    const sameBook=lastRenderedBookId===activeId;
+    for(const node of root.querySelectorAll("details[id]")){
+      if(opened.has(node.id)&&(sameBook||node.id==="books-add-details"&&list.length))node.open=true;
+    }
+    lastRenderedBookId=activeId;
     if(scroll!==null)window.scrollTo({top:scroll,behavior:"instant"});
   }
   function modify(fn){
