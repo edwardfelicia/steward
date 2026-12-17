@@ -348,3 +348,26 @@
  .worship-today-compact .worship-actions{flex:1 1 100%;justify-content:flex-start}
  .worship-today-compact .worship-actions .btn{flex:1 1 130px}
 }
+
+
+/* Release notes: version comes from the loaded HTML, not the online manifest. */
+.footer-version{min-height:36px;padding:4px 0;text-align:left;font-size:11px;font-weight:650;color:var(--muted)}
+.footer-version:hover,.footer-version:focus-visible{color:var(--accent);text-decoration:underline}
+.release-status-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center;margin-bottom:20px}
+.release-status-card h2,.release-history h2{font:500 23px/1.25 Georgia,serif;margin:0 0 8px}
+.release-status-card p{margin:4px 0;font-size:13px}
+.release-status-card .ds-hint{grid-column:1 / -1;color:var(--muted);font-size:12px}
+.release-actions{display:flex;gap:8px;flex-wrap:wrap}
+.release-actions .btn{min-height:44px}
+.release-history-list{display:grid;gap:10px}
+.release-entry{margin:0 0 12px;padding:18px 20px}
+.release-entry-header,.release-entry-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.release-entry-header time{font-size:12px;color:var(--muted)}
+.release-badge{display:inline-flex;padding:5px 10px;border-radius:8px;background:var(--soft);color:var(--accent-dark);font-size:12px;font-weight:800}
+.release-tag{font-size:11px;color:var(--muted)}
+.release-entry h3{font-size:17px;margin:12px 0 6px}
+.release-entry ul{margin:6px 0 8px;padding-inline-start:20px;font-size:13px;line-height:1.65}
+.release-source-links{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:12px 0 0}
+.release-source-links a{color:var(--accent);text-underline-offset:2px}
+#screen-updates{padding-bottom:20px}
+@media(max-width:600px){.release-status-card{grid-template-columns:minmax(0,1fr)}.release-actions .btn{flex:1 1 140px}.release-entry{padding:15px}}
