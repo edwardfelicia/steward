@@ -327,3 +327,24 @@
 .setup-about p{font-size:13px;line-height:1.65;color:var(--muted);margin:4px 0 12px}
 .setup-about summary:focus-visible,[data-setup-heading]:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 [data-setup-heading]{scroll-margin-top:16px}
+
+
+/* Unified page rails: all primary dashboard and worship surfaces share the app shell. */
+#app-main>.screen{width:100%;min-width:0}
+#screen-books{max-width:none;margin-inline:0}
+.today-stack{max-width:none;grid-template-columns:minmax(0,1fr)}
+.today-stack>.panel,.today-stack>.ds-presence,.today-stack>.today-side{width:100%;max-width:none;min-width:0}
+#screen-worship .worship-content{max-width:none;width:100%;min-width:0}
+#screen-more .more-options,#screen-help .help-center{max-width:none}
+.worship-today-link{margin:12px 0 13px}
+.worship-today-compact>div:first-child{flex:1 1 260px;min-width:0}
+.worship-today-compact .worship-actions{flex:0 1 auto;min-width:0;justify-content:flex-end;margin:0;gap:9px}
+.worship-today-compact .worship-actions .btn{margin:0;min-height:44px}
+.worship-today-compact p{margin-bottom:0}
+#screen-today:has(.first-steps) #worship-today-summary,
+#screen-today:has(.first-steps) #work-window-banner{display:none}
+@media(max-width:560px){
+ .worship-today-compact>div:first-child{flex-basis:100%}
+ .worship-today-compact .worship-actions{flex:1 1 100%;justify-content:flex-start}
+ .worship-today-compact .worship-actions .btn{flex:1 1 130px}
+}
