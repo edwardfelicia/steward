@@ -1,8 +1,8 @@
 // Steward's static shell is cached for fast, offline home-screen launches.
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
-// v35 includes the mobile Bible Light-mode fix in the offline shell.
+// v36 refreshes the compact Books interface and retains mobile Bible Light-mode support.
 // EPUB structure-based automatic plans refresh cached reader code and work offline.
-const CACHE_NAME = "steward-shell-v35";
+const CACHE_NAME = "steward-shell-v36";
 const PRELOAD = [
   "./",
   "./index.html",
