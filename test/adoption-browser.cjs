@@ -1,0 +1,104 @@
+// Browser-level acceptance using isolated local data, never a real user's account.
+"use strict";
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const {spawn}=require("node:child_process");
+const base="http://127.0.0.1:8765/";
+const server=spawn("python3",["-m","http.server","8765","--bind","127.0.0.1"],{stdio:"ignore"});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function ready(){for(let i=0;i<50;i++){try{if((await fetch(base)).ok)return;}catch{}await delay(100);}throw Error("Local app server did not start");}
+const visible=async(p,selector)=>p.locator(selector).waitFor({state:"visible"});
+const click=async(p,selector)=>p.locator(selector).click();
+const snapshot=p=>p.evaluate(()=>window.StewardBridge.snapshot());
+const checked=(p,name)=>p.locator('#onboard-step1 input[name="'+name+'"]').isChecked();
+async function fits(p,label){const sizes=await p.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.ok(sizes.scroll<=sizes.width+2,label+" horizontal overflow: "+JSON.stringify(sizes));}
+async function focusStep(p){assert.equal(await p.evaluate(()=>document.activeElement?.hasAttribute("data-setup-heading")),true,"Focus moves to new step heading");}
+async function openBible(p,selector){await click(p,selector);await visible(p,"#bible-dialog[open]");await visible(p,"#bible-text .bible-verse");}
+async function chapter(p,book,n){await p.locator("#bible-reader-book").selectOption(book);await p.waitForFunction(book=>document.getElementById("bible-reader-book").value===book&&document.querySelector("#bible-text .bible-verse"),book);await p.locator("#bible-reader-chapter").selectOption(String(n));await p.waitForFunction(ref=>document.getElementById("bible-reader-reference").textContent===ref,book+" "+n);}
+async function fresh(browser,viewport,date,touch=true){
+ const context=await browser.newContext({viewport,isMobile:touch,hasTouch:touch,timezoneId:"Asia/Manila",serviceWorkers:"block"});
+ await context.route("**/*",route=>route.request().url().startsWith(base)?route.continue():route.abort());
+ const page=await context.newPage();
+ await page.clock.setFixedTime(new Date(date));
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.addInitScript(()=>Object.defineProperty(navigator,"share",{configurable:true,value:undefined}));
+ await page.goto(base,{waitUntil:"domcontentloaded"});await visible(page,"#onboard-step1");
+ await page.waitForFunction(()=>Boolean(window.StewardBible&&window.StewardWorship&&window.StewardPersonalStudy));
+ return {context,page,errors};
+}
+async function finish(p){await click(p,'#onboard-step1 button[type="submit"]');await visible(p,"#onboard-step2");await focusStep(p);await click(p,'#onboard-step2 button[type="submit"]');await visible(p,'[data-action="setup-finish"]');await focusStep(p);await click(p,'[data-action="setup-finish"]');await p.waitForFunction(()=>window.StewardBridge.snapshot().profileReady);}
+async function bibleOnly(browser){
+ const {context,page:p,errors}=await fresh(browser,{width:360,height:800},"2026-12-17T04:00:00Z");
+ try{
+  await fits(p,"Narrow onboarding");
+  await click(p,".setup-about summary");assert.match(await p.locator(".setup-about").innerText(),/not a measure of your faith/);
+  await click(p,'#onboard-step1 .term-help summary >> nth=0');
+  assert.ok(await checked(p,"personal"),"Help disclosure must not toggle its feature");
+  await openBible(p,'#onboard-step1 [data-open-bible]');
+  const box=await p.locator("#bible-dialog").boundingBox();assert.ok(box&&box.x<=2&&box.y<=2&&box.width>=358&&box.height>=798,"Mobile Bible fills viewport");
+  await chapter(p,"Romans",8);
+  await click(p,'#bible-dialog [data-bible-action="close"]');
+  await p.evaluate(()=>window.StewardBible.open("Mark 3"));
+  await p.waitForFunction(()=>document.getElementById("bible-reader-reference").textContent==="Mark 3");
+  await click(p,'#bible-dialog [data-bible-action="close"]');
+  await p.reload({waitUntil:"domcontentloaded"});await visible(p,"#onboard-step1");
+  await p.waitForFunction(()=>Boolean(window.StewardBible));
+  await openBible(p,'#onboard-step1 [data-open-bible]');
+  assert.equal(await p.locator("#bible-reader-reference").textContent(),"Romans 8");
+  await click(p,'#bible-dialog [data-bible-action="close"]');
+  await click(p,".setup-season summary");await p.locator("[data-life-season]").selectOption("bible");
+  assert.ok(await checked(p,"personal"),"Preview does not apply the preset");
+  await click(p,"[data-apply-life-season]");
+  for(const n of ["personal","family","books","presence","planning"])assert.equal(await checked(p,n),false);
+  await finish(p);await visible(p,".first-steps");
+  const saved=await snapshot(p);assert.equal(saved.settings.responsibilitiesEnabled,false);assert.equal(saved.worship.options.familyEnabled,false);
+  await click(p,'[data-action="first-steps-start"]');await visible(p,"#bible-dialog[open]");
+  await visible(p,"#bible-text .bible-verse");assert.equal(await p.locator("#bible-reader-reference").textContent(),"Romans 8");
+  await click(p,'#bible-dialog [data-bible-action="close"]');
+  await click(p,'.main-nav [data-tab="more"]');await visible(p,"#screen-more");
+  await click(p,'#screen-more [data-tab="help"]');await visible(p,"#screen-help");
+  await click(p,'#screen-help [data-tab="more"]');await click(p,'#screen-more [data-tab="study"]');
+  await click(p,'[data-study="open"][data-view="catechism"]');await visible(p,"#personal-catechism-answer");
+  await click(p,'[data-study="question"][data-number="2"]');assert.equal((await snapshot(p)).discipleship.personalCatechism.current,2);
+  assert.equal((await snapshot(p)).discipleship.catechism.current,saved.discipleship.catechism.current);
+  await click(p,'#screen-study [data-tab="more"]');
+  await click(p,'#screen-more [data-share-steward]');await visible(p,"#share-steward-dialog[open]");
+  assert.equal(await p.locator("#share-steward-url").inputValue(),"https://edwardfelicia.github.io/steward/");
+  await click(p,"[data-close-steward-share]");
+  await click(p,'#screen-more [data-tab="settings"]');await click(p,'.setup-review-button');
+  await visible(p,"#setup-dialog[open] #onboard-step1");await click(p,'#setup-dialog [data-action="setup-cancel"]');
+  assert.equal((await snapshot(p)).discipleship.personalCatechism.current,2);
+  await fits(p,"Narrow settings");assert.deepEqual(errors,[],"No unhandled browser errors");
+  console.log("PASS: narrow signed-out onboarding, independent full-screen Bible, help, study, sharing and setup review.");
+ }finally{await context.close();}
+}
+async function parent(browser){
+ const {context,page:p,errors}=await fresh(browser,{width:780,height:850},"2026-12-17T04:00:00Z");
+ try{
+  await click(p,".setup-season summary");await p.locator("[data-life-season]").selectOption("parent");await click(p,"[data-apply-life-season]");
+  assert.ok(await checked(p,"presence"));assert.equal(await checked(p,"family"),false);
+  await p.locator('#onboard-step1 input[name="family"]').check();
+  await finish(p);await visible(p,".first-steps");assert.equal((await snapshot(p)).worship.options.familyEnabled,true);
+  await click(p,'[data-action="first-steps-dismiss"]');
+  await click(p,'[data-today-worship="family"]');
+  await visible(p,'[data-family-flow="start"]');await click(p,'[data-family-flow="start"]');
+  await visible(p,'.family-flow-stage');assert.match(await p.locator('[aria-current="step"]').textContent(),/Hymn/);
+  await click(p,'[data-family-flow="next"]');assert.match(await p.locator('[aria-current="step"]').textContent(),/Scripture/);
+  await click(p,'[data-family-flow="previous"]');assert.match(await p.locator('[aria-current="step"]').textContent(),/Hymn/);
+  await fits(p,"Foldable-sized family worship");assert.deepEqual(errors,[]);
+  console.log("PASS: foldable-sized parenting setup with deliberate leadership and family session navigation.");
+ }finally{await context.close();}
+}
+async function sunday(browser){
+ const {context,page:p,errors}=await fresh(browser,{width:1280,height:900},"2026-12-20T04:00:00Z",false);
+ try{
+  await finish(p);await visible(p,"#today-content");
+  assert.equal(await p.locator(".first-steps").count(),0);
+  assert.equal(await p.locator("[data-today-worship]").count(),0);
+  assert.equal(await p.locator('[data-action="choose-energy"]').count(),0);
+  assert.match(await p.locator("#today-content").innerText(),/Corporate worship/i);
+  await openBible(p,'.main-nav [data-open-bible]');
+  assert.deepEqual(errors,[]);console.log("PASS: Sunday remains set apart; voluntary Bible access works on desktop.");
+ }finally{await context.close();}
+}
+(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});
