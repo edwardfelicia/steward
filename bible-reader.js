@@ -815,7 +815,8 @@
   });
   dialog.addEventListener("change",handleReader);
   dialog.addEventListener("click",handleReader);
-  dialog.addEventListener("close",()=>{readerTicket++;});
+  // A native close event is queued. If the reader has already reopened, it belongs to the previous session.
+  dialog.addEventListener("close",()=>{if(!dialog.open)readerTicket++;});
   window.addEventListener("steward:worship-updated",()=>{
     renderSettings();
     if(dialog.open&&!notesSaving)render();
