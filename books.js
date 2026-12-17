@@ -46,6 +46,14 @@
         return u.index+" | "+u.words+" words | EPUB section "+u.spineIndex+
           " | "+u.label+" | "+type+(source&&source!==u.label?" | "+source:"");
       }).join("\n");
+      let firstExample={label:"First verified chapter",unitStart:1,unitEnd:Math.min(2,outline.units.length)};
+      try{
+        firstExample=window.StewardEpubOutline?.automaticPlan?.(outline)?.sessions?.[0]||firstExample;
+      }catch{
+        const eligible=outline.units.find(u=>structure.get(u.spineIndex)?.role!=="omit");
+        if(eligible)firstExample={...firstExample,unitStart:eligible.index,
+          unitEnd:eligible.index};
+      }
       return `Please design a complete, realistic reading plan using ONLY the uploaded EPUB's
 structural outline below. I will paste your JSON once into Steward. Steward will
 automatically assign reading days and open ONLY those exact book units; it handles
@@ -122,8 +130,8 @@ Use this exact structure, adapting values and number of sessions:
   "sessions": [
     {
       "id": "session-1", "order": 1,
-      "label": "First reading",
-      "unitStart": 1, "unitEnd": ${Math.min(2,outline.units.length)},
+      "label": ${JSON.stringify(firstExample.label)},
+      "unitStart": ${firstExample.unitStart}, "unitEnd": ${firstExample.unitEnd},
       "notes": ""
     }
   ]
