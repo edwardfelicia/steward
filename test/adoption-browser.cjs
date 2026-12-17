@@ -217,6 +217,31 @@ async function beginner(browser){
   console.log("PASS: optional beginner learning before setup, contextual Scripture return, spiritual starting suggestions and local lesson resume.");
  }finally{await context.close();}
 }
+async function privacyLayout(browser){
+ const {context,page:p,errors}=await fresh(browser,{width:1280,height:900},"2026-12-17T04:00:00Z",false);
+ try{
+  await click(p,'.app-footer [data-tab="privacy"]');await visible(p,"#screen-privacy");
+  const getCards=()=>p.locator(".privacy-grid>.privacy-card:visible").evaluateAll(cards=>cards.map(c=>{const r=c.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,margin:getComputedStyle(c).marginTop}}));
+  const near=(a,b)=>Math.abs(a-b)<2;
+  for(const width of [1280,780,360]){
+   await p.setViewportSize({width,height:900});
+   const cards=await getCards();assert.equal(cards.length,4);
+   assert.ok(cards.every(c=>c.margin==="0px"),"Privacy cards must not inherit stacked-panel margins");
+   if(width>740){
+    assert.ok(near(cards[0].y,cards[1].y)&&near(cards[2].y,cards[3].y),"Aligned row tops at "+width);
+    assert.ok(near(cards[0].h,cards[1].h)&&near(cards[2].h,cards[3].h),"Equal-height cards within each row at "+width);
+    assert.ok(near(cards[0].x,cards[2].x)&&near(cards[1].x,cards[3].x),"Aligned columns at "+width);
+    assert.ok(near(cards[0].w,cards[1].w)&&near(cards[2].w,cards[3].w),"Equal column widths at "+width);
+   }else{
+    assert.ok(cards.every(c=>near(c.x,cards[0].x)&&near(c.w,cards[0].w)),"One full-width column on narrow screens");
+    assert.ok(cards.every((c,i)=>i===0||c.y>=cards[i-1].y+cards[i-1].h),"No overlapping cards");
+   }
+   await fits(p,"Privacy layout "+width);
+  }
+  assert.deepEqual(errors,[]);
+  console.log("PASS: privacy cards aligned at desktop, foldable and narrow widths.");
+ }finally{await context.close();}
+}
 async function sunday(browser){
  const {context,page:p,errors}=await fresh(browser,{width:1280,height:900},"2026-12-20T04:00:00Z",false);
  try{
@@ -233,4 +258,4 @@ async function sunday(browser){
   assert.deepEqual(errors,[]);console.log("PASS: Sunday remains set apart; voluntary Bible access works on desktop.");
  }finally{await context.close();}
 }
-(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await beginner(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await beginner(browser);await privacyLayout(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});
