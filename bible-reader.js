@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v27";
+  const SHELL_CACHE = "steward-shell-v28";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let manifestPromise;
@@ -50,6 +50,9 @@
     try{localStorage.setItem(readingKey,independentPosition);}catch{}
   }
   let readerTicket = 0;
+  let readerActive=false,returnTab="today";
+  const contextLabel=document.getElementById("bible-reader-context");
+  const returnButton=document.getElementById("bible-return-button");
   let notePassageId=null,noteTimer=null,notesSaving=false;
   function flushReaderNotes(){
     if(noteTimer){clearTimeout(noteTimer);noteTimer=null;}
@@ -304,7 +307,7 @@
     if (!VALID.includes(code)) return;
     if (preference()!==code) bridge.updateWorship(w=>{w.options.translation=code;});
     renderSettings();
-    if (dialog.open) render();
+    if (readerActive) render();
   }
   function updateOptions(manifest) {
     if (!manifest) return;
@@ -439,22 +442,37 @@
   }
   function open(ref,options={}) {
     flushReaderNotes();
+    const source=bridge.activeTab?.();
+    if(source&&source!=="bible")returnTab=source;
     notePassageId=typeof options?.passageId==="string"?options.passageId:null;
     independentReading=options.independent===true;
     current=parseRef(independentReading?resumeIndependent():(ref||"Mark 1"));
     rememberIndependent();
     applyReaderTheme();configureReaderNotes();
-    if(!dialog.open){
-      if (typeof dialog.showModal === "function")dialog.showModal();
-      else dialog.setAttribute("open","");
+    if(contextLabel)contextLabel.textContent=independentReading?"INDEPENDENT READING":"SELECTED PASSAGE · YOUR INDEPENDENT PLACE IS SAVED";
+    if(returnButton){
+      returnButton.hidden=independentReading;
+      const labels={worship:"Worship",study:"Personal study",books:"Books",help:"Help",settings:"Settings",today:"Today"};
+      returnButton.textContent="← "+(labels[returnTab]||"Back");
     }
+    readerActive=true;
+    bridge.showBiblePage?.();
+    textHost.scrollTop=0;
     render();
   }
-  function close() {
-    flushReaderNotes();
+  function leavePage({discard=false}={}) {
+    if(!readerActive)return;
+    readerActive=false;
     ++readerTicket;
-    if(typeof dialog.close==="function")dialog.close();
-    else dialog.removeAttribute("open");
+    if(!discard)flushReaderNotes();
+    else if(noteTimer){clearTimeout(noteTimer);noteTimer=null;}
+    notePassageId=null;
+    independentReading=false;
+    showReaderNotes(false);
+  }
+  function close() {
+    leavePage();
+    bridge.returnFromBible?.(returnTab);
   }
   async function changeChapter(steps) {
     try{
@@ -511,7 +529,7 @@
     if(/\.(pdf|epub)$/i.test(name)){
       const yes=await savePersonalFile(code,file);
       if(yes){
-        renderSettings();if(dialog.open)render();
+        renderSettings();if(readerActive)render();
         const storedFile=await getPersonalFile(code);
         bridge.notice?.(storedFile?.navigation?.format==="crossway-esv-verses-v1"?
           "ESV ready! Open your next Scripture passage in Worship; Steward will navigate there automatically offline.":
@@ -532,7 +550,7 @@
       throw new Error("File identifies itself as "+detected+". Select that translation first.");
     if(!window.confirm("Confirm you have the right to import this "+code+" Bible text for personal local use."))return;
     await putImport({id:code,displayName:label(code),books,storedAt:new Date().toISOString()});
-    renderSettings();if(dialog.open)render();
+    renderSettings();if(readerActive)render();
     bridge.notice?.(code+" structured Bible saved on this device ("+books.length+" books).");
   }
   async function verifyOffline() {
@@ -602,7 +620,7 @@
     }finally{
       if(button)button.disabled=false;
       renderSettings();
-      if(dialog.open&&preference()==="WEB")render();
+      if(readerActive&&preference()==="WEB")render();
     }
   }
   async function removeWebOffline() {
@@ -788,7 +806,7 @@
     if(!file)return;
     try{await importFile(file);}
     catch(e){
-      if(dialog.open) statusHost.textContent=e.message;
+      if(readerActive) statusHost.textContent=e.message;
       bridge.notice?.("Bible import failed: "+e.message);
     }
   });
@@ -815,17 +833,16 @@
   });
   dialog.addEventListener("change",handleReader);
   dialog.addEventListener("click",handleReader);
-  // A native close event is queued. If the reader has already reopened, it belongs to the previous session.
-  dialog.addEventListener("close",()=>{if(!dialog.open)readerTicket++;});
+
   window.addEventListener("steward:worship-updated",()=>{
     renderSettings();
-    if(dialog.open&&!notesSaving)render();
+    if(readerActive&&!notesSaving)render();
   });
   window.addEventListener("steward:data-updated",()=>{
     renderSettings();
-    if(dialog.open)render();
+    if(readerActive)render();
   });
-  window.StewardBible=Object.freeze({open,openQuick:()=>open(null,{independent:true}),preferred:preference,renderSettings,ensureOffline,
+  window.StewardBible=Object.freeze({open,openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
     ensureWebOffline:installWebOffline});
   renderSettings();
 })();

@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 async function main(){
  const ids=['bible-dialog','bible-preferences-panel','bible-text','bible-reader-status',
  'bible-reader-book','bible-reader-chapter','bible-reader-translation',
- 'bible-reader-reference','bible-online-link','bible-import-input'];
+ 'bible-reader-reference','bible-online-link','bible-import-input','bible-return-button','bible-reader-context'];
  const nodes=Object.fromEntries(ids.map(id=>[id,{
   id,open:false,value:'',textContent:'',innerHTML:'',hidden:false,href:'',
   listeners:{},addEventListener(type,handler){this.listeners[type]=handler},
@@ -15,13 +15,14 @@ async function main(){
  const themeButton={textContent:"",setAttribute(){}};
  nodes["bible-dialog"].querySelector=()=>themeButton;
  const state={worship:{options:{translation:'BSB'}}};
- const events={};
+ const events={};let activeTab='worship';
  const win={
   location:{href:'https://example.test/steward/index.html'},
   indexedDB:null,caches:null,confirm:()=>true,
   addEventListener(type,handler){events[type]=handler},
   StewardBridge:{
    snapshot:()=>JSON.parse(JSON.stringify(state)),
+   activeTab:()=>activeTab,showBiblePage(){activeTab='bible';},returnFromBible(tab){activeTab=tab;},
    updateWorship(fn){fn(state.worship);events['steward:worship-updated']?.();return true},
    notice(){}
   }
@@ -42,13 +43,13 @@ async function main(){
  win.StewardBible.open('Mark 1:1-8');
  const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve))};
  await flush();
- assert.equal(nodes['bible-dialog'].open,true,'Reader should open');
+ assert.equal(activeTab,'bible','Reader should open its own destination');
  const beforeTheme=nodes['bible-text'].innerHTML;
  const themeClick=nodes['bible-dialog'].listeners.click;
  await themeClick({type:'click',target:{closest(){
    return {dataset:{bibleAction:'theme'}};
  }}});
- assert.equal(nodes['bible-dialog'].open,true,'Theme change must not close Bible');
+ assert.equal(activeTab,'bible','Theme change must not leave Bible');
  assert.equal(nodes['bible-dialog'].dataset.readerTheme,'dark');
  assert.equal(nodes['bible-text'].innerHTML,beforeTheme,'Theme does not reset the passage');
  assert.match(nodes['bible-text'].innerHTML,/beginning of the gospel/i,'BSB Scripture must render');
@@ -126,12 +127,14 @@ async function main(){
  await evt({type:'change',target:nodes['bible-reader-chapter']});
  await flush();
  assert.equal(storage.get('steward.bible.independentPosition.v1'),'Romans 8');
- nodes['bible-dialog'].close();
+ assert.equal(nodes['bible-return-button'].hidden,true,'No close/back button in independent Bible');
+ win.StewardBible.leavePage();activeTab='worship';
  win.StewardBible.open('Mark 3');
- // Native close is delivered asynchronously after a rapid reopen.
- nodes['bible-dialog'].listeners.close();
  await flush();
- assert.equal(nodes['bible-reader-reference'].textContent,'Mark 3','A stale close event must not cancel the new passage');
+ assert.equal(nodes['bible-reader-reference'].textContent,'Mark 3','Leaving and reopening must show the new passage');
+ assert.equal(nodes['bible-return-button'].hidden,false);
+ await themeClick({type:'click',target:{closest(){return {dataset:{bibleAction:'close'}};}}});
+ assert.equal(activeTab,'worship','Contextual return goes to the source page');
  win.StewardBible.open('Mark 1:1-8');
  await flush();
  win.StewardBible.openQuick();

@@ -439,8 +439,8 @@
       <p>${w.options.privateEnabled && next ? `Private: ${escapeText(next.ref)}` : ""}${w.options.privateEnabled&&w.options.familyEnabled?" · ":""}${w.options.familyEnabled && fam ? `Family: ${escapeText(fam.ref)}` : ""}</p>
     </div>
     <div class="worship-actions">
-      ${w.options.privateEnabled ? `<button type="button" class="btn secondary" data-worship-action="go-private">Private →</button>` : ""}
-      ${w.options.familyEnabled ? `<button type="button" class="btn secondary" data-worship-action="go-family">Family →</button>` : ""}
+      ${w.options.privateEnabled ? `<button type="button" class="btn secondary" data-worship-action="go-private">Personal worship →</button>` : ""}
+      ${w.options.familyEnabled ? `<button type="button" class="btn secondary" data-worship-action="go-family">Family worship →</button>` : ""}
     </div></div>`;
     if (shift) summary.querySelector("p").textContent = "Your place is saved. Return to worship when you have a suitable opportunity.";
   }
