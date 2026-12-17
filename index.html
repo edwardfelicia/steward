@@ -1453,6 +1453,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (i === -1) return null;
     return state.later.splice(i,1)[0];
   }
+  function blankDay(items=[]) {
+    const stamp=new Date().toISOString();
+    return {date:currentKey,energy:selectedEnergy,createdAt:stamp,updatedAt:stamp,
+      routines:{personal:false,family:false,presence:false,corporate:false},
+      items,focusId:items[0]?.id||"",reflection:"",closed:false};
+  }
+  function ensureDay(){return day()||(state.days[currentKey]=blankDay());}
   function startPlan({silent=false}={}) {
     if (day()) return;
     const sunday=isSunday(),items=[];
@@ -1460,12 +1467,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     // Later is an inbox and is NEVER silently promoted into Today's obligations.
     if(!sunday && state.settings.responsibilitiesEnabled)
       items.push(makeItem('My most important responsibility today','other','Do it at a time that works for you'));
-    state.days[currentKey]={
-      date:currentKey,energy:selectedEnergy,createdAt:new Date().toISOString(),
-      updatedAt:new Date().toISOString(),
-      routines:{personal:false,family:false,presence:false,corporate:false},
-      items,focusId:items[0]?.id||"",reflection:'',closed:false
-    };
+    state.days[currentKey]=blankDay(items);
     save();renderToday();renderLater();
     if(!silent)toast(sunday?"Your Lord's Day is set apart.":"You can tackle today's items in any order.");
   }
@@ -1620,7 +1622,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     let d=day();
     // Optional work planning must never block Scripture, books or Sunday.
     if(!d&&(sunday||!state.settings.responsibilitiesEnabled)){
-      startPlan({silent:true});return;
+      // A read-only visit should never create a cloud write or an empty daily record.
+      d=blankDay();
     }
     if(!d){
       content.innerHTML='<div class="today-stack">'+renderTodayBookQueue()+
@@ -1708,7 +1711,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const action = button.dataset.action;
     const value = button.dataset.value;
     const itemId = button.dataset.id;
-    const d = day();
+    let d = day();
     if (action === 'setup-back') {onboardStep=Math.max(1,onboardStep-1);redrawSetup();return;}
     if (action === 'setup-finish') {finishSetup();return;}
     if (action === 'setup-cancel') {editingSetup=false;onboardStep=1;el('setup-dialog')?.close();return;}
@@ -1730,8 +1733,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
     if (action === 'choose-energy' && ENERGY[value]) { selectedEnergy = value; renderToday(); return; }
     if (action === 'start-plan') { startPlan(); return; }
-    if (action === 'toggle-routine' && d) {
+    if (action === 'toggle-routine') {
       if (!['personal','family','presence','corporate'].includes(value)) return;
+      if(!d){if(value!=='corporate'||!isSunday())return;d=ensureDay();}
       d.routines[value] = !d.routines[value];
       if(value==="presence"){
         if(d.routines.presence)
@@ -1786,7 +1790,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       }
       el('pace-dialog').close(); adjustEnergy(value); return;
     }
-    if (action === 'close-day' && d) { d.closed = !d.closed; touch(); renderToday(); toast(d.closed ? 'Your day is gently closed.' : 'You can keep adjusting today.'); return; }
+    if (action === 'close-day') { d=ensureDay();d.closed = !d.closed; touch(); renderToday(); toast(d.closed ? 'Your day is gently closed.' : 'You can keep adjusting today.'); return; }
     if (action === 'promote') {
       const i = state.later.findIndex(x => x.id === itemId);
       if (i < 0 || !d) return;
@@ -1972,8 +1976,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     document.addEventListener('submit', handleSubmit);
     el('day-reflection');
     el('today-content').addEventListener('input', e => {
-      if (e.target.id === 'day-reflection' && day()) {
-        day().reflection = safeText(e.target.value,2000);
+      if (e.target.id === 'day-reflection') {
+        const text=safeText(e.target.value,2000);
+        if(!day()&&!text)return;
+        ensureDay().reflection=text;
         clearTimeout(saveNoteTimeout); saveNoteTimeout = setTimeout(touch, 250);
       }
     });
@@ -2043,8 +2049,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     },
     refreshToday: () => renderToday(),
     markPresenceRoutine: (done) => {
-      const d=day();
-      if(d){d.routines.presence=Boolean(done);touch();renderToday();}
+      const d=day()||(done?ensureDay():null);
+      if(d&&d.routines.presence!==Boolean(done)){d.routines.presence=Boolean(done);touch();renderToday();}
       return true;
     },
     updateWorship: (mutator) => {
