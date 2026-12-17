@@ -38,6 +38,7 @@ jobs:
           node test/personal-study.cjs
           node test/release.cjs
           node test/faith-guides.cjs
+          node test/privacy.cjs
           node test/cloud-guard.cjs
       - name: Verify optional WEB pack
         run: |
