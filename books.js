@@ -385,26 +385,30 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           (book.plan.outlineId?"EPUB reading plan · already configured":"EPUB reading plan · automatic setup"):
           "AI reading plan · optional import"}</summary>
         <p class="books-hint">${book.type==="epub"?
-          "Steward uses the EPUB's chapter headings and table of contents to propose balanced readings locally. Review and confirm the sessions; no AI, page numbers or manual mapping. The AI prompt is optional for unusual books or a custom plan.":
-          "Copy a tailored prompt for Claude, then paste its JSON or upload a .json, .txt or .md file."}
-          Book paragraphs and private notes are not sent anywhere automatically.</p>
+          (book.plan.outlineId?"Your reading plan is ready. Review a new proposal only when you want different sessions; existing progress is untouched until you confirm.":
+          "Create a plan from this EPUB's actual chapters and table of contents on your device. No AI or page numbers needed."):
+          "Create an optional custom reading plan. Nothing is sent to AI automatically."}</p>
         ${book.type==="epub"?
-          '<button type="button" class="btn primary" data-book-action="auto-plan">Create automatic plan from EPUB</button>':""}
-        <button type="button" class="btn secondary" data-book-action="prompt">${book.type==="epub"?"Optional: custom AI prompt":"Prepare and copy prompt for Claude"}</button>
+          `<button type="button" class="btn ${book.plan.outlineId?"secondary":"primary"}" data-book-action="auto-plan">${book.plan.outlineId?"Review a new automatic plan":"Create automatic plan from EPUB"}</button>`:""}
+        <details class="books-custom-ai" id="books-custom-ai-details" ${preparedPrompt?.bookId===book.id||preview?.bookId===book.id?"open":""}>
+          <summary>${book.type==="epub"?"Custom AI reading plan (optional)":"Custom reading plan (optional)"}</summary>
+          <p class="books-hint">The custom prompt adapts to this book's verified EPUB headings, order and approximate word counts. It contains no book passages or personal notes. Only you decide whether to paste it into Claude.</p>
+          <button type="button" class="btn secondary" data-book-action="prompt">${book.type==="epub"?"Copy my EPUB-specific AI prompt":"Prepare and copy prompt for Claude"}</button>
         ${preparedPrompt?.bookId===book.id?`<div class="books-prompt-ready">
           <p class="books-hint"><strong>Optional:</strong> Copy this prompt into Claude if you want a custom reading plan. It includes headings and word counts, not book passages.</p>
           <textarea id="books-generated-prompt" rows="5" readonly aria-label="Prompt for Claude">${esc(preparedPrompt.text)}</textarea>
           <button class="btn secondary" type="button" data-book-action="copy-prepared">Copy for Claude</button>
         </div>`:""}
-        <p class="books-hint">For a custom AI plan, paste its JSON below, preview, then confirm. Automatic EPUB plans require no JSON.</p>
-        <label for="books-import-text">Paste the AI result</label>
+        <p class="books-hint">Paste a custom plan's JSON or numbered sessions below, preview, then confirm. Automatic EPUB plans need no JSON.</p>
+        <label class="books-import-label" for="books-import-text">Paste a custom plan</label>
         <textarea id="books-import-text" rows="5" placeholder="Paste JSON or numbered sessions here…"></textarea>
-        <div class="worship-actions">
+        <div class="books-import-actions">
           <button type="button" class="btn secondary" data-book-action="preview">Preview plan</button>
           <label class="btn secondary books-file-button">Upload .json, .txt or .md
             <input type="file" id="books-plan-file" accept=".json,.txt,.md,text/plain,application/json" hidden></label>
         </div>
         <div id="books-import-preview" aria-live="polite">${preview?.bookId===book.id?previewHtml(preview):""}</div>
+        </details>
       </details>
       ${window.StewardBookFiles?.renderControls?.(book)||""}
     </section>`;
@@ -428,8 +432,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
       <div class="books-quick-epub">
-        <div><strong>Upload EPUB → review automatic plan → read from Today</strong>
-          <p>Steward groups the EPUB's real chapters into sessions on your device. No AI prompt or page mapping required.</p></div>
+        <div><strong>${list.length?"Add another EPUB":"Upload EPUB → review the plan → read"}</strong>
+          <p>Steward uses real EPUB chapters on your device. No AI or page mapping needed.</p></div>
         <label class="btn primary books-file-button">Upload EPUB
           <input id="books-quick-epub-upload" type="file" accept=".epub,application/epub+zip" hidden>
         </label>
