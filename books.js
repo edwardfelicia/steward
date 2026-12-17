@@ -37,8 +37,23 @@
     const days=(schedule?.daysOf(book)||[1,2,3,4,5]).map(day=>
       ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]).join(", ");
     if(book.type==="epub"&&outline?.units?.length){
-      const outlineRows=outline.units.map(u=>
-        u.index+" | "+u.words+" words | EPUB section "+u.spineIndex+" | "+u.label).join("\n");
+      const structure=new Map((outline.sections||[]).map(s=>[s.spineIndex,s]));
+      const outlineRows=outline.units.map(u=>{
+        const section=structure.get(u.spineIndex)||{};
+        const type=section.role==="omit"?"confirmed non-reading":
+          section.role==="part"?"part heading":"reading / uncertain";
+        const source=section.heading||section.tocTitle||"";
+        return u.index+" | "+u.words+" words | EPUB section "+u.spineIndex+
+          " | "+u.label+" | "+type+(source&&source!==u.label?" | "+source:"");
+      }).join("\n");
+      let firstExample={label:"First verified chapter",unitStart:1,unitEnd:Math.min(2,outline.units.length)};
+      try{
+        firstExample=window.StewardEpubOutline?.automaticPlan?.(outline)?.sessions?.[0]||firstExample;
+      }catch{
+        const eligible=outline.units.find(u=>structure.get(u.spineIndex)?.role!=="omit");
+        if(eligible)firstExample={...firstExample,unitStart:eligible.index,
+          unitEnd:eligible.index};
+      }
       return `Please design a complete, realistic reading plan using ONLY the uploaded EPUB's
 structural outline below. I will paste your JSON once into Steward. Steward will
 automatically assign reading days and open ONLY those exact book units; it handles
@@ -51,20 +66,45 @@ Approximately ${outline.wordCount} readable words in ${outline.units.length} num
 My planned start date: ${book.startDate||currentDay()}
 My weekly reading days: ${days}
 
-The outline was produced from the EPUB on my device. It contains CHAPTER HEADINGS,
-unit numbers and approximate word counts only, NOT copyrighted book passages.
-Each number is a REAL, verified reading unit; units may be part of a long chapter.
-Choose thoughtful, manageable daily assignments (usually ~800–2500 words, but
-adjust for meaning and chapter boundaries). Combine consecutive units into sessions
-as you think best. Cover the substantive book in its original order, including
-useful introductions, while omitting only clearly non-reading matter such as
-a cover, table of contents, or copyright page. Avoid many tiny assignments.
-Do not invent book content, chapter titles, pages, unit numbers, or excerpts.
-Do not use printed pages; EPUB does not have reliable print pagination.
-Do NOT invent extra details. I do not want to manually map anything afterward.
+The outline was produced on my device from the EPUB. It contains only structural
+headings, verified unit indices, approximate word counts and publisher section
+metadata, NOT copyrighted body text. Every unit number is real. Different units
+can belong to ONE chapter, and discussion questions may be separate units.
+
+YOUR PLANNING RULES (in priority order):
+1. Preserve the original order and all substantive reading, including introductions,
+   prefaces, chapter conclusions, part headings and group discussion questions.
+   If a chapter's questions are separate units, KEEP them with their chapter.
+2. Omit only clearly identified non-reading sections such as a cover, title page,
+   copyright, contents, dedication, author biography or advertised book list.
+   An unlabeled "EPUB section N" is NOT evidence that it is non-reading.
+   INCLUDE ambiguous units rather than guessing or dropping them.
+3. Build balanced daily sessions by COMBINING consecutive short chapters.
+   Target about 1,500–2,100 readable words per day, normally 800–2,500.
+   Avoid a separate reading day for a 500–1,000-word chapter when it fits
+   meaningfully with the next chapter. Aim for roughly total substantive words
+   divided by 1,750 sessions, not one session per chapter.
+4. Use chapter boundaries where possible; never break a chapter/question pair
+   unless the whole chapter is too long to read in one reasonable day.
+   A part heading belongs WITH the first chapter in that part, not alone.
+   When necessary, use only adjacent verified unit indices for a chapter split.
+5. Each session MUST be one continuous inclusive unit range. No overlap,
+   duplication, reversal, invented page numbers, or silent omission inside ranges.
+   Labels must use supplied heading names; if combining chapters, use first
+   and last confirmed headings. Do not infer what the chapter teaches.
+6. Notes must be factual and short. Give approximate session word count,
+   and identify any intentionally omitted units and why. Never fabricate a
+   chapter summary, passage, printed page number or content detail.
+7. Before answering, check that all non-omitted units are covered exactly once,
+   the session word counts are reasonably balanced and no tiny avoidable
+   session was created. Steward handles the reading schedule automatically.
+
+The following table may include "confirmed non-reading" roles inferred from
+EPUB filename and navigation metadata. If metadata is missing, be conservative.
+I want a usable JSON plan, not advice for manually mapping anything afterward.
 
 VERIFIED EPUB OUTLINE:
-Index | Approximate words | EPUB section | Heading
+Index | Approximate words | EPUB section | Heading | Source type | Publisher heading when available
 ${outlineRows}
 
 IMPORTANT STRICT JSON REQUIREMENTS:
@@ -72,10 +112,13 @@ IMPORTANT STRICT JSON REQUIREMENTS:
 - Exactly copy the outline ID: "${outline.id}".
 - Create ordered sessions, each having unitStart and unitEnd as inclusive
   INTEGER unit indices from the list above. No overlaps or reversed ranges.
-- Keep assigned unit ranges in ascending order. Cover as many substantive units
-  as appropriate; if you skip introductory/legal units, mention why in notes.
+- Keep assigned unit ranges strictly ascending and cover every substantive unit.
+  Omit clearly identified front/back matter only; record omissions in notes.
 - At most 250 sessions. Give each a unique id like "session-1" and a clear,
-  short human-readable label. Do not include chapter text.
+  short human-readable label built only from supplied headings.
+- Each session order must be its 1-based index, with contiguous ranges except
+  between sections you explicitly omit as non-reading matter.
+- Do not add due dates or reading weekdays to the JSON: Steward schedules them.
 - Never guess EPUB section or print page numbers: Steward uses unit indices.
 
 Use this exact structure, adapting values and number of sessions:
@@ -87,8 +130,8 @@ Use this exact structure, adapting values and number of sessions:
   "sessions": [
     {
       "id": "session-1", "order": 1,
-      "label": "First reading",
-      "unitStart": 1, "unitEnd": ${Math.min(2,outline.units.length)},
+      "label": ${JSON.stringify(firstExample.label)},
+      "unitStart": ${firstExample.unitStart}, "unitEnd": ${firstExample.unitEnd},
       "notes": ""
     }
   ]
@@ -194,7 +237,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(payload.bookTitle && String(payload.bookTitle).trim().toLowerCase()!==book.title.toLowerCase())
       warnings.push("AI result names a different book. Confirm before applying.");
     if(unitCoverage?.omitted)
-      warnings.push(unitCoverage.omitted+" EPUB reading units were not assigned. Review whether Claude intentionally skipped front matter.");
+      warnings.push(unitCoverage.omitted+" EPUB units were not assigned. Check that they are only clearly identified non-reading matter.");
     if(!unitMappings&&!sessions.some(x=>x.pageStart||x.pageEnd))
       warnings.push("No page ranges supplied. You'll track by reading session instead.");
     return {bookId:book.id,title:String(payload.planTitle||"Imported reading plan").trim().slice(0,120),
@@ -321,19 +364,23 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="books-detail-toggle" id="books-ai-import" ${preparedPrompt?.bookId===book.id?"open":""}>
-        <summary>${book.plan.outlineId?"AI reading plan · already configured":"AI reading plan · set up once"}</summary>
+      <details class="books-detail-toggle" id="books-ai-import" ${preparedPrompt?.bookId===book.id||preview?.bookId===book.id?"open":""}>
+        <summary>${book.type==="epub"?
+          (book.plan.outlineId?"EPUB reading plan · already configured":"EPUB reading plan · automatic setup"):
+          "AI reading plan · optional import"}</summary>
         <p class="books-hint">${book.type==="epub"?
-          "Your uploaded EPUB is analyzed privately on this device. Its numbered reading units and chapter headings form a Claude-ready prompt. Claude chooses the daily portions; you paste the JSON once and Steward automatically maps everything. No paging or section setup.":
+          "Steward uses the EPUB's chapter headings and table of contents to propose balanced readings locally. Review and confirm the sessions; no AI, page numbers or manual mapping. The AI prompt is optional for unusual books or a custom plan.":
           "Copy a tailored prompt for Claude, then paste its JSON or upload a .json, .txt or .md file."}
-          No book paragraphs or private notes are sent automatically.</p>
-        <button type="button" class="btn secondary" data-book-action="prompt">Prepare and copy prompt for Claude</button>
+          Book paragraphs and private notes are not sent anywhere automatically.</p>
+        ${book.type==="epub"?
+          '<button type="button" class="btn primary" data-book-action="auto-plan">Create automatic plan from EPUB</button>':""}
+        <button type="button" class="btn secondary" data-book-action="prompt">${book.type==="epub"?"Optional: custom AI prompt":"Prepare and copy prompt for Claude"}</button>
         ${preparedPrompt?.bookId===book.id?`<div class="books-prompt-ready">
-          <p class="books-hint"><strong>Step 1:</strong> Copy this prompt into Claude. It describes the EPUB chapter structure and approximate word counts, not the full copyrighted book text.</p>
+          <p class="books-hint"><strong>Optional:</strong> Copy this prompt into Claude if you want a custom reading plan. It includes headings and word counts, not book passages.</p>
           <textarea id="books-generated-prompt" rows="5" readonly aria-label="Prompt for Claude">${esc(preparedPrompt.text)}</textarea>
           <button class="btn secondary" type="button" data-book-action="copy-prepared">Copy for Claude</button>
         </div>`:""}
-        <p class="books-hint"><strong>Step 2:</strong> Paste Claude's JSON below once, preview it, then confirm. Your scheduled readings appear on Today automatically.</p>
+        <p class="books-hint">For a custom AI plan, paste its JSON below, preview, then confirm. Automatic EPUB plans require no JSON.</p>
         <label for="books-import-text">Paste the AI result</label>
         <textarea id="books-import-text" rows="5" placeholder="Paste JSON or numbered sessions here…"></textarea>
         <div class="worship-actions">
@@ -365,8 +412,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
       <div class="books-quick-epub">
-        <div><strong>Upload EPUB → plan with Claude → read from Today</strong>
-          <p>Just upload the book. Steward extracts its chapter structure and prepares your one-time AI prompt.</p></div>
+        <div><strong>Upload EPUB → review automatic plan → read from Today</strong>
+          <p>Steward groups the EPUB's real chapters into sessions on your device. No AI prompt or page mapping required.</p></div>
         <label class="btn primary books-file-button">Upload EPUB
           <input id="books-quick-epub-upload" type="file" accept=".epub,application/epub+zip" hidden>
         </label>
@@ -425,6 +472,20 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(selectedId===id)selectedId=null;
     preparedPrompt=null;render();
   }
+  async function showAutomaticEpubPlan(id){
+    const book=books().find(b=>b.id===id);
+    if(!book||book.type!=="epub")throw Error("Choose an uploaded EPUB first.");
+    const outline=await window.StewardBookFiles?.getOutline?.(id);
+    if(!outline?.units?.length)throw Error("The EPUB file is missing from this device.");
+    if(!window.StewardEpubOutline?.automaticPlan)
+      throw Error("Automatic planning needs a newer Steward version. Reopen it online.");
+    const payload=window.StewardEpubOutline.automaticPlan(outline);
+    preview=parseImport(JSON.stringify(payload),book,outline);
+    preparedPrompt=null;selectedId=id;render();
+    const details=document.getElementById("books-ai-import");
+    if(details)details.open=true;
+    return preview;
+  }
   async function showEpubPrompt(id){
     const book=books().find(b=>b.id===id);
     if(!book)throw Error("Book not found in your library.");
@@ -458,7 +519,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       }
       return;
     }
-    if(kind==="prompt"){
+    if(kind==="auto-plan"){
+      try{
+        const proposed=await showAutomaticEpubPlan(book.id);
+        notice("Automatic plan ready: "+proposed.sessions.length+" sessions mapped to real EPUB units. Review and confirm.");
+      }catch(e){notice("Automatic plan unavailable: "+e.message+" The optional AI prompt may help.");}
+    }else if(kind==="prompt"){
       try{
         await showEpubPrompt(book.id);
         const text=preparedPrompt?.text||aiPrompt(book);
@@ -736,7 +802,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
-    createFromEpub,cancelNewEpub,showEpubPrompt,
+    createFromEpub,cancelNewEpub,showAutomaticEpubPlan,showEpubPrompt,
     saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();
 })();
