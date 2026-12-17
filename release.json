@@ -11,7 +11,9 @@
         "Require separate trusted-device consent to keep encrypted pairing material locally; never upload readable keys or private plans.",
         "Pairing remains disabled until reviewed Firestore rules are published and pairingEnabled is deliberately activated; no automatic migration."
       ],
-      "prs": []
+      "prs": [
+        33
+      ]
     },
     {
       "version": 34,
