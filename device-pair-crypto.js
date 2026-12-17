@@ -48,7 +48,8 @@ async function unseal(ctx,uid,id,hostPublic,guestPublic,envelope){
 }
 function link(base,id,hostPublic){
  assert(validId(id)&&validPublic(hostPublic));
- const url=new URL(base);assert(url.protocol==="https:"||url.hostname==="localhost");
+ const url=new URL(base);
+ assert(url.protocol==="https:"||(url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname)));
  url.hash="steward-pair="+id+"."+hostPublic;return url.toString();
 }
 function parse(hash){
