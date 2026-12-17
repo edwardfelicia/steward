@@ -45,7 +45,39 @@ async function bibleOnly(browser){
   await click(p,".setup-about summary");assert.match(await p.locator(".setup-about").innerText(),/not a measure of your faith/);
   await click(p,'#onboard-step1 .term-help summary >> nth=0');
   assert.ok(await checked(p,"personal"),"Help disclosure must not toggle its feature");
+  // Existing mobile browsers may retain an old standalone Night preference.
+  // Light mode must still open a light Bible, and readers can opt into Night.
+  await p.evaluate(()=>{
+    localStorage.setItem("steward.bible.readerTheme","dark");
+    const setting=document.getElementById("setting-theme");
+    setting.value="light";setting.dispatchEvent(new Event("change",{bubbles:true}));
+  });
   await openBible(p,'#onboard-step1 [data-open-bible]');
+  const readerLooks=()=>p.locator("#bible-dialog").evaluate(node=>({
+    theme:node.dataset.readerTheme,bg:getComputedStyle(node).backgroundColor,
+    scheme:getComputedStyle(node).colorScheme
+  }));
+  assert.deepEqual(await readerLooks(),{theme:"light",bg:"rgb(252, 252, 248)",scheme:"light"},
+    "Mobile Bible follows Light even when obsolete reader preference was dark");
+  await click(p,'[data-bible-action="reading-options"]');
+  assert.equal(await p.locator("#bible-theme-mode").inputValue(),"follow");
+  await p.locator("#bible-theme-mode").selectOption("dark");
+  assert.equal((await readerLooks()).theme,"dark","Bible Night remains an explicit personal option");
+  await p.locator("#bible-theme-mode").selectOption("follow");
+  assert.equal((await readerLooks()).theme,"light","Match Steward restores light reader");
+  await click(p,'[data-bible-action="reading-options"]');
+  await p.evaluate(()=>{
+    const setting=document.getElementById("setting-theme");
+    setting.value="dark";setting.dispatchEvent(new Event("change",{bubbles:true}));
+  });
+  assert.equal((await readerLooks()).theme,"dark","Changing Steward to Dark updates open Bible");
+  await p.evaluate(()=>{
+    const setting=document.getElementById("setting-theme");
+    setting.value="light";setting.dispatchEvent(new Event("change",{bubbles:true}));
+  });
+  assert.equal((await readerLooks()).theme,"light","Changing Steward back to Light updates open Bible");
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.bible.readerTheme.v2")),null,
+    "App appearance changes clear explicit reader overrides");
   const box=await p.locator("#bible-dialog").boundingBox();assert.ok(box&&box.width>=335&&box.height>=500,"Mobile Bible uses available page space");assert.equal(await p.locator("#bible-return-button").isVisible(),false);await fits(p,"Dedicated mobile Bible");
   await chapter(p,"Romans",8);
   await p.evaluate(()=>{window.readerSyncEvents=0;window.addEventListener("steward:local-change",()=>window.readerSyncEvents++);});
