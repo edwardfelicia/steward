@@ -11,7 +11,9 @@
         "Group future changes into a single numbered release with verification and a changelog.",
         "Keep light, dark and match-device appearance on the current device without triggering cloud sync."
       ],
-      "prs": []
+      "prs": [
+        25
+      ]
     },
     {
       "version": 28,
