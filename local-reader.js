@@ -255,21 +255,51 @@
     if(!opf||!zip.entries.has(opf))throw Error("EPUB has no readable OPF manifest.");
     const xml=await decodeEntry(zip,opf);
     const packageDoc=new DOMParser().parseFromString(xml,"application/xml");
-    const items=new Map();
+    const items=new Map(),navigations=[];
     for(const item of packageDoc.querySelectorAll("manifest item")){
       const id=item.getAttribute("id"),href=item.getAttribute("href");
       const type=item.getAttribute("media-type")||"";
-      if(id&&href&&(/xhtml|html/.test(type)||/\.x?html?$/i.test(href)))
-        items.set(id,normalized(opf,href));
+      if(!href)continue;
+      const path=normalized(opf,href);
+      if(item.getAttribute("properties")?.split(/\s+/).includes("nav")&&zip.entries.has(path))
+        navigations.unshift({path,kind:"nav"});
+      if(type==="application/x-dtbncx+xml"&&zip.entries.has(path))
+        navigations.push({path,kind:"ncx"});
+      if(id&&(/xhtml|html/.test(type)||/\.x?html?$/i.test(href)))
+        items.set(id,path);
     }
     let sections=[...packageDoc.querySelectorAll("spine itemref")].map(x=>items.get(x.getAttribute("idref"))).filter(x=>zip.entries.has(x));
     if(!sections.length)sections=[...items.values()].filter(x=>zip.entries.has(x));
     if(!sections.length)throw Error("No readable EPUB chapters were found.");
+    // Read publisher-supplied EPUB 3 navigation (or EPUB 2 NCX) as metadata.
+    // No full book paragraphs or contents are sent to any external service.
+    const sectionPaths=new Set(sections),tocTitles=Object.create(null);
+    for(const navigation of navigations.slice(0,3)){
+      try{
+        const markup=await decodeEntry(zip,navigation.path);
+        const navDoc=new DOMParser().parseFromString(markup,
+          navigation.kind==="ncx"?"application/xml":"text/html");
+        const links=navigation.kind==="ncx"?
+          Array.from(navDoc.querySelectorAll("navPoint")).map(n=>({
+            href:n.querySelector("content")?.getAttribute("src")||"",
+            title:n.querySelector("navLabel")?.textContent||""
+          })):
+          Array.from(navDoc.querySelectorAll("nav a[href]")).map(a=>({
+            href:a.getAttribute("href")||"",title:a.textContent||""
+          }));
+        for(const link of links.slice(0,2500)){
+          if(!link.href)continue;
+          const path=normalized(navigation.path,link.href);
+          const title=String(link.title).trim().replace(/\s+/g," ").slice(0,90);
+          if(sectionPaths.has(path)&&title&&!tocTitles[path])tocTitles[path]=title;
+        }
+      }catch{} // A broken TOC never prevents reading from the valid spine.
+    }
     const meta=packageDoc.querySelector("metadata")||
       packageDoc.getElementsByTagNameNS?.("*","metadata")?.[0];
     const fields=meta?Array.from(meta.children):[];
     const byName=name=>String(fields.find(n=>n.localName===name)?.textContent||"").trim();
-    return {zip,sections:sections.slice(0,1500),
+    return {zip,sections:sections.slice(0,1500),tocTitles,
       title:byName("title"),author:byName("creator")};
   }
   function safeChapter(markup){
@@ -333,7 +363,7 @@
     }
     return window.StewardEpubOutline.build(chapters,{
       title:contents.title||String(file.name||"").replace(/\.epub$/i,""),
-      author:contents.author,fileSize:file.size});
+      author:contents.author,fileSize:file.size,tocTitles:contents.tocTitles});
   }
   // Crossway's ESV Classic Reference EPUB uses canonical book and verse IDs.
   // All detection and text extraction happens on the importing device, not Firebase.
