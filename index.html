@@ -502,11 +502,20 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     <div class="bible-dialog-bar">
       <div><span id="bible-reader-context" class="worship-eyebrow">INDEPENDENT READING</span><h1 id="bible-dialog-title">Bible</h1></div>
       <div class="bible-dialog-actions">
+         <button type="button" class="bible-theme-btn" data-bible-action="reading-options" aria-expanded="false" aria-controls="bible-reading-options" aria-label="Reading appearance">Aa</button>
+         <button type="button" class="bible-theme-btn" data-bible-action="focus" aria-pressed="false">Focus</button>
          <button type="button" class="bible-theme-btn" data-bible-action="theme" aria-label="Switch Bible reader theme">☾ Night</button>
          <button type="button" class="bible-theme-btn" id="bible-note-toggle" data-bible-action="notes" aria-controls="bible-note-pane" aria-expanded="false" hidden>Notes</button>
          <button type="button" id="bible-return-button" class="btn secondary bible-return-button" data-bible-action="close" hidden>← Back</button>
        </div>
     </div>
+    <div id="bible-reading-options" class="bible-reading-options" hidden>
+      <label>Text size <select id="bible-font-size"><option value="16">Small</option><option value="19">Standard</option><option value="22">Large</option><option value="26">Extra large</option></select></label>
+      <label>Line spacing <select id="bible-line-spacing"><option value="1.5">Compact</option><option value="1.8">Comfortable</option><option value="2.1">Spacious</option></select></label>
+      <button type="button" class="btn secondary" data-bible-action="bookmarks">Saved verses</button>
+      <small>Appearance and saved verse references stay on this device.</small>
+    </div>
+    <section id="bible-bookmarks" class="bible-bookmarks" aria-label="Saved verse references" hidden></section>
     <div class="bible-reader-tools">
       <div class="bible-translation-slot"><label for="bible-reader-translation">Translation</label>
         <select id="bible-reader-translation" aria-label="Bible translation">
@@ -520,7 +529,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <div><label for="bible-reader-chapter">Chapter</label><select id="bible-reader-chapter" aria-label="Bible chapter"></select></div>
     </div>
     <p id="bible-reader-status" class="bible-reader-progress" role="status" aria-live="polite">Opening Scripture…</p>
-    <p class="bible-reference-row" id="bible-reader-reference"></p>
+    <div class="bible-reference-bar"><p class="bible-reference-row" id="bible-reader-reference"></p><button type="button" class="text-action" id="bible-save-place" data-bible-action="bookmark" hidden>Save current verse</button></div>
     <div class="bible-reader-workspace" id="bible-reader-workspace">
        <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
        <aside id="bible-note-pane" class="bible-note-pane" hidden>
@@ -589,6 +598,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <h2>What is Steward?</h2><p>A personal space to read the Bible, pray, grow in understanding, care for your household and manage responsibilities faithfully. It supports your walk with Christ; it is not a measure of your faith or a substitute for your local church.</p>
             <div class="help-actions"><button type="button" class="btn primary" data-open-bible="true">Open Bible</button><button type="button" class="btn secondary" data-action="review-setup">Review my setup</button></div>
             <p class="setup-footnote">Revisiting setup does not reset your reading history, notes or saved records. You choose whether to change your preferences.</p>
+            <div class="help-discovery"><h3>Choose what you need today</h3>
+              <button type="button" class="more-option" data-open-bible="true"><span aria-hidden="true">✝</span><span><strong>Read Scripture</strong><small>Open any chapter and return to your own reading place.</small></span><b aria-hidden="true">›</b></button>
+              <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Learn and remember</strong><small>Personal catechism, Scripture memory and book discussions.</small></span><b aria-hidden="true">›</b></button>
+              <button type="button" class="more-option" data-action="review-setup"><span aria-hidden="true">⚙</span><span><strong>Choose optional worship and planning tools</strong><small>Change your setup without losing your records.</small></span><b aria-hidden="true">›</b></button>
+            </div>
           </section>
           <section class="panel help-topics" aria-label="How to use Steward">
             <h2>How do I use it?</h2>
@@ -596,10 +610,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Begin personal Scripture and prayer</summary><p>Enable Read Scripture and pray in your setup. Open Today or Worship, choose Private Worship, and read the suggested passage. Mark it read only when you choose. Reflect or pray if you wish. Unfinished passages stay available without penalties.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Lead family worship</summary><p>Enable Family Worship when you want to lead your household. Prepare a session or begin directly, then sing a hymn, read Scripture, discuss, learn a catechism question and pray. A public share link includes approved session content, never your private leader notes or prayer requests.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Use prayer lists and reading plans</summary><p>Private Worship offers a personal prayer list and Scripture plan. Family Worship has a separate family-safe prayer list. In More → Settings, open More preferences to change the reading plan or optional study sections. Plans and prayer lists are aids, not obligations.</p></details>
-            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Read offline and sync across devices</summary><p>The included Berean Standard Bible (BSB) is available offline after the app downloads it. Other Bible translations may need a lawful personal copy or internet access. Google sign-in can sync your saved plan, but your imported Bible and book files and independent Bible chapter position stay on each device. Reopen the app online to receive updates.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Read offline and sync across devices</summary><p>The included Berean Standard Bible (BSB) is available offline after the app downloads it. Other Bible translations may need a lawful personal copy or internet access. Google sign-in can sync your saved plan, but your imported Bible and book files and independent Bible chapter position stay on each device. Verse position, saved verse references and reading appearance are also device-local. Reopen the app online to receive updates.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Change what you see</summary><p>Open More → Settings → Review my setup to turn optional features on or off. Choose a Bible translation or app appearance in Settings. You can turn off planning without losing your worship history.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Study the catechism on my own</summary><p>Open More → Personal study. Your personal question and study notes are independent of Family Worship. Study only when you want to; you do not need to lead a household.</p></details>
-            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>How can I give feedback?</summary><p>If a screen is confusing, tell the person who shared Steward with you what you tried to do, where you got stuck and what you expected. Device type and browser are helpful. Do not include private prayer requests, personal notes, account details or screenshots of private records. Feedback is voluntary; the app does not submit it automatically.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>How can I give feedback?</summary><p>If a screen is confusing, tell the person who shared Steward with you what you tried to do, where you got stuck and what you expected. Device type and browser are helpful. Do not include private prayer requests, personal notes, account details or screenshots of private records. Feedback is voluntary; the app does not submit it automatically.</p><p>Use this blank template to describe the issue in your own words.</p><button type="button" class="btn secondary" data-action="feedback-template">Copy feedback template</button><textarea id="feedback-template" rows="7" readonly hidden aria-label="Feedback template"></textarea></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What about Sundays?</summary><p>Steward sets the Lord's Day apart for gathered corporate worship and rest. It does not prompt ordinary task planning or weekday worship routines. You can still voluntarily open the Bible and saved resources.</p></details>
           </section>
           <section class="panel help-topics" aria-label="Christian terms explained">
@@ -679,9 +693,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <div class="notice-card"><span aria-hidden="true">☁</span><div><strong id="cloud-heading">Local mode</strong><p id="cloud-status" role="status">Checking cloud availability…</p></div></div>
               <div class="data-actions">
                 <button type="button" id="cloud-sign-in" class="btn primary" hidden>Continue with Google</button>
+                <button type="button" id="cloud-retry" class="btn secondary" hidden>Retry sync</button>
                 <button type="button" id="cloud-sign-out" class="btn secondary" hidden>Sign out</button>
               </div>
-              <p class="field-hint">Use the same Google account on your phone, tablet and desktop. Cloud data stays private to that account.</p>
+              <p class="field-hint">Use the same Google account on your phone, tablet and desktop. Cloud data stays private to that account. Avoid editing the same records on two offline devices at once; automatic conflict merging is not yet supported.</p>
+              <p id="cloud-recovery-info" class="field-hint" hidden></p><button type="button" class="btn secondary" id="cloud-recovery-export" hidden>Download previous cloud snapshot</button>
             </section>
             <section class="panel" id="install-panel" aria-label="Home screen installation" hidden>
               <div class="section-top"><div><h2>One-tap access</h2><p>Open Steward from your home screen, without an address bar.</p></div></div>
@@ -692,6 +708,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <div class="section-top"><div><h2>Your data, your control</h2><p>Use Export to keep a personal backup, even when cloud sync is enabled.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">⌁</span><div><strong>Local backup</strong><p>Plans continue saving in this browser. When signed in, changes can sync to your other devices. Clearing browser data can remove any unsynced changes.</p></div></div>
               <div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export backup</button><button type="button" class="btn secondary" data-action="import">Import backup</button></div>
+              <p id="backup-scope" class="field-hint">Backups include saved plans, notes, prayers and book progress, not imported Bible or book files, device appearance or standalone Bible bookmarks.</p>
               <input type="file" id="import-file" hidden accept="application/json,.json" />
               <button type="button" class="link-danger" data-action="reset">Erase all local data</button>
             </section>
@@ -1605,11 +1622,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       return;
     }
     const book=renderTodayBookQueue(),presence=window.StewardDiscipleship?.presenceToday?.()||'';
+    const study=state.discipleship.modules.confession&&state.worship.options.privateEnabled?
+      '<section class="panel today-study-link"><div><h2>Optional study</h2><p>Continue the confession in Worship or explore independent personal study.</p></div><button type="button" class="btn secondary" data-tab="study">Personal study →</button></section>':"";
     const empty=!state.settings.personalRhythm&&!state.settings.familyRhythm&&
       !state.settings.booksEnabled&&!state.settings.presenceRhythm&&!state.settings.responsibilitiesEnabled;
     content.innerHTML='<div class="today-stack">'+
-      (sunday?renderRoutines(d):book+presence+
-        (empty?'<section class="panel today-start-bible"><h2>Open Scripture anytime.</h2>'+
+      (sunday?renderRoutines(d):book+presence+study+
+        (empty?'<section class="panel today-start-bible"><span class="section-overline">YOUR BIBLE</span><h2>Continue reading Scripture</h2><p>Your independent reading place is saved on this device.</p>'+
           '<button type="button" class="btn primary" data-open-bible="true">Open Bible →</button></section>':'')+
         renderPriorities(d))+
       renderSide(d)+'</div>';
@@ -1777,6 +1796,15 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (action === 'remove-later') {
       state.later = state.later.filter(x => x.id !== itemId);
       save(); renderLater(); toast('Removed from Later.'); return;
+    }
+    if (action === 'feedback-template') {
+      const field=el('feedback-template');
+      const version=el('app-version')?.dataset.releaseVersion||'unknown';
+      const template='Steward feedback (v'+version+')\nDevice / browser (optional):\nWhat I tried:\nWhat happened:\nWhat I expected:\nSteps to reproduce (use dummy data):';
+      field.value=template;
+      if(navigator.clipboard?.writeText)navigator.clipboard.writeText(template).then(()=>toast('Blank feedback template copied. Nothing has been sent.'),()=>{field.hidden=false;field.focus();field.select();});
+      else{field.hidden=false;field.focus();field.select();}
+      return;
     }
     if (action === 'export') { exportBackup(); return; }
     if (action === 'import') { el('import-file').click(); return; }
