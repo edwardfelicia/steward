@@ -280,6 +280,16 @@ async function privacyLayout(browser){
    return {identical:restored===secret,extractable:remembered?.extractable,codeMatch:h.code===g.code,transfer:transferred===secret,forgotten:await v.recallPairingMaterial(scope)===null};
   },pairSecret);
   assert.deepEqual(paired,{identical:true,extractable:false,codeMatch:true,transfer:true,forgotten:true});
+  // A QR link must navigate a signed-out new phone directly to the pairing
+  // guidance without exposing the recovery key or requiring the More menu.
+  const invite=await p.evaluate(async()=>{
+   const code=window.StewardPairCrypto,host=await code.ephemeral();
+   return code.link(location.origin+location.pathname,code.sessionId(),host.publicKey);
+  });
+  assert.doesNotMatch(invite,/steward1-/,"QR contains no recovery key");
+  await p.goto(invite,{waitUntil:"domcontentloaded"});
+  await visible(p,"#screen-privacy");await visible(p,"#pair-panel");
+  assert.match(await p.locator("#pair-status").textContent(),/same Google account/i);
   assert.deepEqual(errors,[]);
   console.log("PASS: responsive privacy cards and real Chromium remembered-device key storage.");
  }finally{await context.close();}
