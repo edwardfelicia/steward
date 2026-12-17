@@ -27,27 +27,27 @@ function backend(){
  };
  return {docs,store,get writes(){return writes},set,notify};
 }
-function client(db,{storage=new Map(),local=state("local placeholder")}={}){
+function client(db,{storage=new Map(),deviceKeys=new Map(),local=state("local placeholder"),storageFailure=false}={}){
  const nodes=new Map(),events={};
- const elem=id=>({id,hidden:false,disabled:false,textContent:"",value:"",dataset:{},events:{},addEventListener(n,cb){this.events[n]=cb},setAttribute(){},click(){},remove(){}});
+ const elem=id=>({id,hidden:false,disabled:false,textContent:"",value:"",checked:false,dataset:{},events:{},addEventListener(n,cb){this.events[n]=cb},setAttribute(){},click(){},remove(){}});
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,elem(id));return nodes.get(id)},createElement:elem,body:{append(){}}};
  const $=id=>document.getElementById(id),account={uid,email:"test@example.invalid"};
  const auth={currentUser:account};let authCallback;
  const authApi={getAuth:()=>auth,GoogleAuthProvider:function(){},signInWithPopup(){},signOut:async()=>{auth.currentUser=null;await authCallback(null)},onAuthStateChanged(_auth,cb){authCallback=cb;queueMicrotask(()=>cb(account))}};
- const window={StewardVault:vault,StewardBridge:{snapshot:()=>clone(local),applyRemote(data){local=clone(data);return true},notice(){},resetLocal(){local=state("reset")}},STEWARD_FIREBASE_CONFIG:{apiKey:"test",authDomain:"test",projectId:"test",appId:"test"},testFirebase:[{initializeApp:()=>({})},authApi,db.store],confirm:()=>true,addEventListener:(n,cb)=>events[n]=cb};
+ const window={StewardVault:{...vault,async rememberDeviceKey(scope,key){if(storageFailure)throw Error("storage failed");deviceKeys.set(scope,key)},async recallDeviceKey(scope){return deviceKeys.get(scope)||null},async forgetDeviceKey(scope){deviceKeys.delete(scope)}},StewardBridge:{snapshot:()=>clone(local),isSetupReady:()=>true,applyRemote(data){local=clone(data);return true},notice(){},resetLocal(){local=state("reset")}},STEWARD_FIREBASE_CONFIG:{apiKey:"test",authDomain:"test",projectId:"test",appId:"test"},testFirebase:[{initializeApp:()=>({})},authApi,db.store],confirm:()=>true,addEventListener:(n,cb)=>events[n]=cb};
  const context=vm.createContext({window,document,navigator:{onLine:true},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)},crypto:webcrypto,Blob,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},Date,Math,console:{warn(){},log(){}},setTimeout,clearTimeout});
  vm.runInContext(replace,context);
- return {$,storage,get local(){return clone(local)},edit(notes){local=state(notes);events["steward:local-change"]();},async click(id){await $(id).events.click();},async unlock(secret){$("vault-key").value=secret;await $("vault-open").events.click();},async signOut(){await $("cloud-sign-out").events.click()},status:()=>$("cloud-heading").textContent};
+ return {$,storage,deviceKeys,get local(){return clone(local)},edit(notes){local=state(notes);events["steward:local-change"]();},async click(id){await $(id).events.click();},async unlock(secret,remember=false){$("vault-unlock-remember").checked=remember;$("vault-key").value=secret;await $("vault-open").events.click();},async signOut(){await $("cloud-sign-out").events.click()},status:()=>$("cloud-heading").textContent};
 }
 (async()=>{
  const db=backend(),a=client(db);
  await until(()=>a.status()==="Up to date"&&!a.$("vault-start").hidden&&!a.$("vault-start").disabled,"ordinary sync and setup");
  assert.equal(a.local.notes.a,"first dummy note");
  await a.click("vault-start");const key=a.$("vault-generated").value;assert.match(key,/^steward1-/);
- a.$("vault-confirm").value="wrong";await a.click("vault-enable");assert.equal(db.writes,0);
- a.$("vault-confirm").value=key;await a.click("vault-enable");
+ await a.click("vault-enable");assert.equal(db.writes,0,"Explicit saved-key confirmation required");
+ a.$("vault-saved").checked=true;a.$("vault-remember").checked=true;await a.click("vault-enable");
  await until(()=>db.docs.get(path)?.cipherVersion===1&&a.status()==="Up to date","migration confirmed");
- assert.equal(a.$("vault-generated").value,"");assert.equal(a.$("vault-confirm").value,"");
+ assert.equal(a.$("vault-generated").value,"");assert.equal(a.$("vault-saved").checked,false);assert.equal(a.deviceKeys.size,1);
  assert.equal(db.docs.get(path).state,undefined);assert.ok(!JSON.stringify(db.docs.get(path)).includes("first dummy note"));
  assert.ok(![...a.storage.values()].some(v=>v.includes(key)),"key is never in local storage");
  const imported=await vault.importKey(key);
@@ -70,6 +70,9 @@ function client(db,{storage=new Map(),local=state("local placeholder")}={}){
  await b.signOut();
  await until(()=>["Sign in to sync","Signed out"].includes(b.status())&&b.$("vault-unlock").hidden,"sign out clears key");
  assert.equal(b.local.notes.a,"reset");assert.equal(b.$("vault-key").value,"");
+ const remembered=client(db,{storage:new Map(a.storage),deviceKeys:a.deviceKeys,local:a.local});
+ await until(()=>remembered.status()==="Up to date","trusted device auto-unlock");assert.ok(remembered.$("vault-unlock").hidden);assert.equal(remembered.local.notes.a,"other device update");
+ await remembered.click("vault-forget");await until(()=>!remembered.$("vault-unlock").hidden,"forget trusted browser");assert.equal(a.deviceKeys.size,0);
  const c=client(db,{storage:new Map(a.storage),local:a.local});
  await until(()=>!c.$("vault-unlock").hidden,"reopen locked");
  c.edit("offline-like locked edit");await turn();assert.equal(db.writes,before+1);
@@ -80,5 +83,24 @@ function client(db,{storage=new Map(),local=state("local placeholder")}={}){
  db.set(path,{state:state("unexpected downgrade"),revision:"r-bad"});
  await until(()=>!c.$("vault-unlock").hidden,"downgrade rejected");
  assert.equal(c.local.notes.a,"offline-like locked edit");
- console.log("PASS: real coordinator migration, encrypted edits, second-device unlock, wrong key, disabled setup, sign-out, locked pending edits and downgrade pause.");
+ // Activated setup must not create a readable document before the owner chooses.
+ const freshDB=backend();freshDB.docs.delete(path);
+ const fresh=client(freshDB,{local:state("new local plan")});
+ await until(()=>!fresh.$("vault-regular").hidden,"new account sync choice");
+ assert.equal(freshDB.writes,0);fresh.edit("still local");await turn();assert.equal(freshDB.writes,0);
+ await fresh.click("vault-start");const freshSecret=fresh.$("vault-generated").value;
+ fresh.$("vault-saved").checked=true;fresh.$("vault-remember").checked=false;await fresh.click("vault-enable");
+ await until(()=>fresh.status()==="Up to date"&&freshDB.docs.get(path)?.cipherVersion===1,"private first upload");
+ assert.equal(freshDB.writes,1);assert.equal(freshDB.docs.get(path).state,undefined);
+ assert.equal((await vault.open(await vault.importKey(freshSecret),uid,freshDB.docs.get(path))).notes.a,"still local");
+ const regularDB=backend();regularDB.docs.delete(path);
+ const regular=client(regularDB);await until(()=>!regular.$("vault-regular").hidden,"regular sync choice");
+ await regular.click("vault-regular");await until(()=>regular.status()==="Up to date"&&regularDB.writes===1,"explicit regular sync");
+ assert.ok(regularDB.docs.get(path).state);
+ const disabledDB=backend();disabledDB.docs.delete(path);disabledDB.docs.set("stewardOps/config",{version:1,encryptionEnabled:false});
+ const disabled=client(disabledDB);await until(()=>disabled.status()==="Up to date"&&disabledDB.writes===1,"legacy sync with setup disabled");
+ const failure=client(freshDB,{storageFailure:true});await until(()=>!failure.$("vault-unlock").hidden,"storage fallback");
+ await failure.unlock(freshSecret,true);await until(()=>failure.status()==="Up to date","session-only fallback");
+ assert.match(failure.$("vault-status").textContent,/could not remember your key/);
+ console.log("PASS: one-time setup, private first upload, explicit regular sync, auto-unlock, forget device, storage failure, wrong key and encrypted two-device sync.");
 })().catch(e=>{console.error(e);process.exitCode=1});
