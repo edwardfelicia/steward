@@ -55,9 +55,7 @@ service cloud.firestore {
         return d.v == 1 &&
           d.createdAt is timestamp && d.expiresAt is timestamp &&
           d.expiresAt > request.time &&
-          d.expiresAt <= d.createdAt + duration.value(3, 'm') &&
-          validPub(d.hostPub) &&
-          sessionId.matches('^[A-Za-z0-9_-]{32}$');
+          validPub(d.hostPub);
       }
       function offered(d) {
         return d.keys().hasOnly(['v','stage','createdAt','expiresAt','hostPub']) &&
