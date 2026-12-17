@@ -1,6 +1,20 @@
 {
-  "version": 30,
+  "version": 31,
   "history": [
+    {
+      "version": 31,
+      "date": "2026-12-17",
+      "title": "Christian foundations and discipleship",
+      "changes": [
+        "Offer distinct optional starting points for exploring Christianity, new believers and those new to Reformed Baptist beliefs.",
+        "Add 21 original Scripture-centered lessons in three optional learning journeys, including five introductory selections for exploring Christianity.",
+        "Read contextual Scripture, reflection questions, suggested prayers and original historical catechism and confession paragraphs without changing worship or independent reading progress.",
+        "Make guides available before setup and through Personal study, with device-local lesson position and no spiritual scores or account labels."
+      ],
+      "prs": [
+        27
+      ]
+    },
     {
       "version": 30,
       "date": "2026-12-17",
