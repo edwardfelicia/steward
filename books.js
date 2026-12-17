@@ -356,13 +356,17 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="books-detail-toggle" id="books-ai-import" ${preparedPrompt?.bookId===book.id?"open":""}>
-        <summary>${book.plan.outlineId?"AI reading plan · already configured":"AI reading plan · set up once"}</summary>
+      <details class="books-detail-toggle" id="books-ai-import" ${preparedPrompt?.bookId===book.id||preview?.bookId===book.id?"open":""}>
+        <summary>${book.type==="epub"?
+          (book.plan.outlineId?"EPUB reading plan · already configured":"EPUB reading plan · automatic setup"):
+          "AI reading plan · optional import"}</summary>
         <p class="books-hint">${book.type==="epub"?
-          "Your uploaded EPUB is analyzed privately on this device. Its numbered reading units and chapter headings form a Claude-ready prompt. Claude chooses the daily portions; you paste the JSON once and Steward automatically maps everything. No paging or section setup.":
+          "Steward uses the EPUB's chapter headings and table of contents to propose balanced readings locally. Review and confirm the sessions; no AI, page numbers or manual mapping. The AI prompt is optional for unusual books or a custom plan.":
           "Copy a tailored prompt for Claude, then paste its JSON or upload a .json, .txt or .md file."}
-          No book paragraphs or private notes are sent automatically.</p>
-        <button type="button" class="btn secondary" data-book-action="prompt">Prepare and copy prompt for Claude</button>
+          Book paragraphs and private notes are not sent anywhere automatically.</p>
+        ${book.type==="epub"?
+          '<button type="button" class="btn primary" data-book-action="auto-plan">Create automatic plan from EPUB</button>':""}
+        <button type="button" class="btn secondary" data-book-action="prompt">${book.type==="epub"?"Optional: custom AI prompt":"Prepare and copy prompt for Claude"}</button>
         ${preparedPrompt?.bookId===book.id?`<div class="books-prompt-ready">
           <p class="books-hint"><strong>Step 1:</strong> Copy this prompt into Claude. It describes the EPUB chapter structure and approximate word counts, not the full copyrighted book text.</p>
           <textarea id="books-generated-prompt" rows="5" readonly aria-label="Prompt for Claude">${esc(preparedPrompt.text)}</textarea>
@@ -400,8 +404,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
       <div class="books-quick-epub">
-        <div><strong>Upload EPUB → plan with Claude → read from Today</strong>
-          <p>Just upload the book. Steward extracts its chapter structure and prepares your one-time AI prompt.</p></div>
+        <div><strong>Upload EPUB → review automatic plan → read from Today</strong>
+          <p>Steward groups the EPUB's real chapters into sessions on your device. No AI prompt or page mapping required.</p></div>
         <label class="btn primary books-file-button">Upload EPUB
           <input id="books-quick-epub-upload" type="file" accept=".epub,application/epub+zip" hidden>
         </label>
@@ -460,6 +464,20 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(selectedId===id)selectedId=null;
     preparedPrompt=null;render();
   }
+  async function showAutomaticEpubPlan(id){
+    const book=books().find(b=>b.id===id);
+    if(!book||book.type!=="epub")throw Error("Choose an uploaded EPUB first.");
+    const outline=await window.StewardBookFiles?.getOutline?.(id);
+    if(!outline?.units?.length)throw Error("The EPUB file is missing from this device.");
+    if(!window.StewardEpubOutline?.automaticPlan)
+      throw Error("Automatic planning needs a newer Steward version. Reopen it online.");
+    const payload=window.StewardEpubOutline.automaticPlan(outline);
+    preview=parseImport(JSON.stringify(payload),book,outline);
+    preparedPrompt=null;selectedId=id;render();
+    const details=document.getElementById("books-ai-import");
+    if(details)details.open=true;
+    return preview;
+  }
   async function showEpubPrompt(id){
     const book=books().find(b=>b.id===id);
     if(!book)throw Error("Book not found in your library.");
@@ -493,7 +511,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       }
       return;
     }
-    if(kind==="prompt"){
+    if(kind==="auto-plan"){
+      try{
+        const proposed=await showAutomaticEpubPlan(book.id);
+        notice("Automatic plan ready: "+proposed.sessions.length+" sessions mapped to real EPUB units. Review and confirm.");
+      }catch(e){notice("Automatic plan unavailable: "+e.message+" The optional AI prompt may help.");}
+    }else if(kind==="prompt"){
       try{
         await showEpubPrompt(book.id);
         const text=preparedPrompt?.text||aiPrompt(book);
@@ -771,7 +794,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
-    createFromEpub,cancelNewEpub,showEpubPrompt,
+    createFromEpub,cancelNewEpub,showAutomaticEpubPlan,showEpubPrompt,
     saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();
 })();
