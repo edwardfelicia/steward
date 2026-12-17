@@ -55,3 +55,19 @@ jobs:
           assert len(data["Revelation"]["chapters"][21])>=20
           print("WEB Updated: 66 books and 1,189 chapters verified.")
           PY
+
+
+  adoption-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser test runner
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Test first-time user journeys in Chromium
+        run: node test/adoption-browser.cjs
