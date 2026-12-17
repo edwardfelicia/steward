@@ -15,7 +15,8 @@ const validPublic=pub=>typeof pub==="string"&&/^[A-Za-z0-9_-]{87}$/.test(pub)&&(
 const transcript=(uid,id,hostPublic,guestPublic)=>JSON.stringify(["steward-pair",1,uid,id,hostPublic,guestPublic]);
 async function ephemeral(){
  assert(crypto?.subtle&&crypto.getRandomValues);
- const pair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+ // The public key is exportable for QR encoding; the ephemeral private key is not.
+ const pair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},false,["deriveBits"]);
  const publicKey=to64(new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey)));
  assert(validPublic(publicKey));
  return {privateKey:pair.privateKey,publicKey};
