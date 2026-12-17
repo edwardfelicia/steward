@@ -1,6 +1,6 @@
 # Steward v35 — secure QR device pairing (staged; not activated)
 
-**Status:** draft PR #33, stacked on the still-unmerged v34 PR #30. The published v33 rules do not support pairing. **Do not merge to main or enable pairing for real accounts before independent security review and isolated acceptance.**
+**Status:** PR #33 requires independent security review and real two-device acceptance. v34 is deployed; its rules do not support QR pairing. Keep pairingEnabled absent/false until reviewed v35 code and rules are deployed and tested. Never activate global pairing before independent review and isolated acceptance.
 
 ## Why
 A person should be able to connect a new phone using a trusted, already-unlocked Steward device, without typing a long recovery key on the new device. They should **still save the recovery key once** for disaster recovery. This does not replace the recovery backup if every trusted device is lost.
@@ -47,4 +47,4 @@ A person should be able to connect a new phone using a trusted, already-unlocked
 - Full two-real-browser pairing journey, including sign-in, camera capture and operator approval, **has not yet been independently observed or passed**.
 
 ## Dependency
-Staged implementation targets `batch-v34-simple-private-sync`, which is not yet merged. Review both PRs before deployment.
+v34 PR #30 is merged and deployed. Integrate PR #34's mobile Bible Light-mode fix into the final v35 release, re-run CI on the reconciled branch, fix deployment artifacts and review the security of the QR key-transfer flow before activation.
