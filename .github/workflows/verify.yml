@@ -39,6 +39,7 @@ jobs:
           node test/release.cjs
           node test/faith-guides.cjs
           node test/privacy.cjs
+          node test/privacy-deletion.cjs
           node test/cloud-guard.cjs
       - name: Verify optional WEB pack
         run: |
