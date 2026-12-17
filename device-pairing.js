@@ -59,23 +59,24 @@ function scheduleExpiry(uid,token,expiresAt){
 }
 async function offer(){
  if(!account||!enabled||!account.isUnlocked()||role||request)return;
- const uid=account.uid,token=epoch,flow=++flowSerial;
+ const connection=account,uid=connection.uid,token=epoch,flow=++flowSerial;
  try{
-  const secret=await V.recallPairingMaterial(account.scope);
+  const secret=await V.recallPairingMaterial(connection.scope);
   if(!current(uid,token)||flow!==flowSerial)return;
   if(!secret){visible("pair-escrow-flow",true);message("To enable QR pairing on this trusted browser, confirm your saved recovery key once. It will be encrypted in local browser storage for future pairing.");return;}
   const pair=await P.ephemeral(),id=P.sessionId();
-  const ref=account.api.doc(account.db,"users",uid,"pairings",id);
-  const expiresAt=account.api.Timestamp.fromMillis(Date.now()+120000);
-  await account.api.setDoc(ref,{v:1,stage:"offered",createdAt:account.api.serverTimestamp(),expiresAt,hostPub:pair.publicKey});
-  if(!current(uid,token)||flow!==flowSerial){void account?.api?.deleteDoc?.(ref).catch(()=>{});return;}
+  if(!current(uid,token)||flow!==flowSerial)return;
+  const ref=connection.api.doc(connection.db,"users",uid,"pairings",id);
+  const expiresAt=connection.api.Timestamp.fromMillis(Date.now()+120000);
+  await connection.api.setDoc(ref,{v:1,stage:"offered",createdAt:connection.api.serverTimestamp(),expiresAt,hostPub:pair.publicKey});
+  if(!current(uid,token)||flow!==flowSerial){void connection.api.deleteDoc(ref).catch(()=>{});return;}
   role="host";host={...pair,id,ref,expiresAt,link:P.link(window.location.origin+window.location.pathname,id,pair.publicKey),guestPublic:null,context:null};
   visible("pair-escrow-flow",false);visible("pair-host-flow",true);visible("pair-host-approve",false);
   if($("pair-qr")){$("pair-qr").replaceChildren();new window.QRCode($("pair-qr"),{text:host.link,width:230,height:230,correctLevel:window.QRCode.CorrectLevel.M});}
   if($("pair-link"))$("pair-link").value=host.link;
   if($("pair-host-code"))$("pair-host-code").textContent="Waiting for the new device…";
   message("Scan this QR with the NEW device's camera. Sign in there using the same Google account.");
-  unsubscribe=account.api.onSnapshot(ref,async snap=>{
+  unsubscribe=connection.api.onSnapshot(ref,async snap=>{
    if(!current(uid,token)||flow!==flowSerial||role!=="host"||host?.ref!==ref||!snap.exists()||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
    const d=snap.data();
    if(d.stage==="requested"&&P.validPublic(d.guestPub)&&host?.guestPublic!==d.guestPub){
@@ -93,7 +94,7 @@ async function offer(){
     message("The new device confirmed an encrypted unlock. Pairing completed. You can close this invitation.");
     visible("pair-host-approve",false);
     cleanupListener();
-    void account.api.deleteDoc(ref).catch(()=>{});
+    void connection.api.deleteDoc(ref).catch(()=>{});
    }
   },()=>message("Pairing connection failed. Your recovery key remains on this browser."));
   scheduleExpiry(uid,token,expiresAt);
@@ -102,31 +103,31 @@ async function offer(){
 }
 async function authorizePairing(){
  if(!account||!account.isUnlocked()||role)return;
- const uid=account.uid,token=epoch,field=$("pair-escrow-input");
+ const connection=account,uid=connection.uid,token=epoch,field=$("pair-escrow-input");
  const secret=field?.value||"";if(field)field.value="";
  try{
-  const valid=await account.verifySecret(secret);
+  const valid=await connection.verifySecret(secret);
   if(!valid||!current(uid,token))throw Error("Verification failed.");
-  await V.rememberPairingMaterial(account.scope,secret);
-  if(!current(uid,token))return;
+  await V.rememberPairingMaterial(connection.scope,secret);
+  if(!current(uid,token)){await V.forgetPairingMaterial(connection.scope).catch(()=>{});return;}
   visible("pair-escrow-flow",false);message("Pairing enabled on this trusted browser. Your key was encrypted locally.");
   await offer();
  }catch{if(current(uid,token))message("Could not verify and enable pairing. Check the saved key; nothing was uploaded.");}
 }
 async function approve(){
  if(!account||role!=="host"||!host?.context||!$("pair-match")?.checked||!account.isUnlocked())return;
- const uid=account.uid,token=epoch,flow=flowSerial;
+ const connection=account,uid=connection.uid,token=epoch,flow=flowSerial;
  const {id,ref,publicKey,guestPublic,context:ctx}=host;
  if(!checkExpiry(host.expiresAt)){message("Pairing expired. Start again.");return;}
  $("pair-approve").disabled=true;
  try{
-  const secret=await V.recallPairingMaterial(account.scope);
+  const secret=await V.recallPairingMaterial(connection.scope);
   if(!secret||!current(uid,token)||flow!==flowSerial||host?.ref!==ref)throw Error("Pairing material unavailable.");
   const wrapped=await P.seal(ctx,uid,id,publicKey,guestPublic,secret);
-  await account.api.runTransaction(account.db,async tx=>{
+  await connection.api.runTransaction(connection.db,async tx=>{
    const snap=await tx.get(ref),d=snap.data();
    if(!current(uid,token)||flow!==flowSerial||host?.ref!==ref||!snap.exists()||d.stage!=="requested"||d.guestPub!==guestPublic||!checkExpiry(d.expiresAt))throw Error("Pairing request changed.");
-   tx.update(ref,{stage:"approved",approvedAt:account.api.serverTimestamp(),...wrapped});
+   tx.update(ref,{stage:"approved",approvedAt:connection.api.serverTimestamp(),...wrapped});
   });
   if(current(uid,token)&&flow===flowSerial&&host?.ref===ref){visible("pair-host-approve",false);message("Encrypted transfer sent. The new device is verifying its cloud plan.");}
  }catch{if(current(uid,token)){message("Approval was not completed. No recovery key was shared.");$("pair-approve").disabled=false;}}
@@ -135,24 +136,25 @@ async function beginJoin(uid,token){
  if(!account||!request||role||joining||!enabled)return;
  joining=true;const flow=++flowSerial;
  try{
-  const ref=account.api.doc(account.db,"users",uid,"pairings",request.id);
-  const existing=await account.api.getDocFromServer(ref);
+  const connection=account;
+  const ref=connection.api.doc(connection.db,"users",uid,"pairings",request.id);
+  const existing=await connection.api.getDocFromServer(ref);
   if(!current(uid,token)||flow!==flowSerial)return;
   const d=existing.data();
   if(!existing.exists()||d.stage!=="offered"||d.hostPub!==request.hostPublic||!checkExpiry(d.expiresAt))throw Error("Invalid or expired invitation.");
   const pair=await P.ephemeral(),ctx=await P.context(pair.privateKey,request.hostPublic,uid,request.id,request.hostPublic,pair.publicKey);
   if(!current(uid,token)||flow!==flowSerial)return;
-  await account.api.runTransaction(account.db,async tx=>{
+  await connection.api.runTransaction(connection.db,async tx=>{
    const snap=await tx.get(ref),state=snap.data();
    if(!snap.exists()||state.stage!=="offered"||state.hostPub!==request.hostPublic||!checkExpiry(state.expiresAt))throw Error("Invitation already claimed.");
-   tx.update(ref,{stage:"requested",guestPub:pair.publicKey,requestAt:account.api.serverTimestamp()});
+   tx.update(ref,{stage:"requested",guestPub:pair.publicKey,requestAt:connection.api.serverTimestamp()});
   });
   if(!current(uid,token)||flow!==flowSerial)return;
   role="guest";guest={pair,ctx,ref,expiresAt:d.expiresAt};
   visible("pair-join-flow",true);
   if($("pair-join-code"))$("pair-join-code").textContent=ctx.code;
   message("Compare this 8-digit code with the trusted device. Wait for its owner to approve.");
-  unsubscribe=account.api.onSnapshot(ref,async snap=>{
+  unsubscribe=connection.api.onSnapshot(ref,async snap=>{
    if(!current(uid,token)||flow!==flowSerial||role!=="guest"||guest?.ref!==ref||completing||!snap.exists()||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
    const state=snap.data();
    if(state.stage!=="approved")return;
@@ -161,13 +163,13 @@ async function beginJoin(uid,token){
    try{
     const secret=await P.unseal(ctx,uid,request.id,request.hostPublic,pair.publicKey,{nonce:state.nonce,sealed:state.sealed});
     if(!current(uid,token)||flow!==flowSerial)return;
-    const okay=await account.receiveSecret(secret,$("pair-join-remember")?.checked===true);
+    const okay=await connection.receiveSecret(secret,$("pair-join-remember")?.checked===true);
     if(!okay)throw Error("Cloud key verification failed.");
     if(!current(uid,token)||flow!==flowSerial)return;
-    await account.api.runTransaction(account.db,async tx=>{
+    await connection.api.runTransaction(connection.db,async tx=>{
      const latest=await tx.get(ref);
      if(!current(uid,token)||flow!==flowSerial||guest?.ref!==ref||!latest.exists()||latest.data()?.stage!=="approved"||latest.data()?.guestPub!==pair.publicKey)throw Error("Pairing expired.");
-     tx.update(ref,{stage:"used",usedAt:account.api.serverTimestamp()});
+     tx.update(ref,{stage:"used",usedAt:connection.api.serverTimestamp()});
     });
     if(!current(uid,token)||flow!==flowSerial)return;
     message("Device paired! Encrypted sync is unlocked. Keep your recovery key backup for emergencies.");
