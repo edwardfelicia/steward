@@ -116,12 +116,13 @@ const rewritten=context.window.StewardBooks.parseImport(JSON.stringify(native),
  {...book,type:"epub",title:realOutline.title},realOutline);
 assert.equal(rewritten.sessions.length,7);
 assert(rewritten.sessions.every(s=>s.unitStart>0&&s.pageStart===null));
-assert.match(root.innerHTML,/Create automatic plan from EPUB/);
 const advancedBook={...book,type:"epub",title:realOutline.title,
  plan:{title:"",sessions:[]},completed:{},history:[],mediaSize:1024,sessionProgress:{}};
 context.window.StewardBridge=bridge;
 bridge.snapshot=()=>({books:[advancedBook]});
 context.window.StewardBookFiles={getOutline:async()=>realOutline,renderControls:()=>""};
+context.window.StewardBooks.render();
+assert.match(root.innerHTML,/Create automatic plan from EPUB/);
 context.window.StewardBooks.showAutomaticEpubPlan(advancedBook.id).then(proposal=>{
  assert.equal(proposal.sessions.length,7);
  assert.match(root.innerHTML,/7 proposed sessions/);
