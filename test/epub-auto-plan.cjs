@@ -30,7 +30,7 @@ const metadata=service.build([
  {...mk(2,""),path:"OEBPS/part-001.xhtml",heading:"Part I"},
  {...mk(3,"The real chapter"),path:"OEBPS/part-001-chapter-001.xhtml"}
 ],{title:"Metadata",fileSize:1000,tocTitles:{"OEBPS/copyright.xhtml":"Copyright"}});
-assert.deepEqual(metadata.sections.map(s=>s.role),["omit","part","reading"],
+assert.deepEqual(JSON.parse(JSON.stringify(metadata.sections.map(s=>s.role))),["omit","part","reading"],
  "Skip explicit publisher front matter without treating part/chapter filenames as non-reading");
 
 const sessions=[
