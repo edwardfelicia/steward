@@ -73,7 +73,7 @@ deletion.addEventListener("click",async()=>{
  if(!connection||!caps?.deletionEnabled||deleteBusy||!navigator.onLine)return;
  if(window.prompt("Permanently delete your Steward sign-in and synced plan? Export a backup first. This does not delete your Google account or local files. Type DELETE to confirm.")!=="DELETE")return;
  const token=epoch;deleteBusy=true;deleteMessage="Confirm your Google identity to continue.";render();
- try{const outcome=await connection.deleteAccount();if(token!==epoch)return;deleteMessage=outcome==="plan-deleted"?"Cloud plan removed and protected from recreation. Sign-in removal did not finish. Retry account deletion.":outcome==="deleted"?"Steward account removed. Clear site data on your other devices if needed.":"Deletion was not confirmed. Reopen online and check account status before retrying.";}
+ try{const outcome=await connection.deleteAccount();if(token!==epoch)return;deleteMessage=outcome==="plan-deleted"?"Cloud plan removed and protected from recreation. Sign-in removal did not finish. Retry account deletion.":outcome==="deleted"?"Steward account removed. Clear site data on your other devices if needed.":outcome==="cancelled"?"Deletion cancelled or unavailable. No deletion was attempted.":"Deletion was not confirmed. Reopen online and check account status before retrying.";}
  catch{if(token===epoch)deleteMessage="Deletion was not confirmed. Reopen online and check account status before retrying.";}
  finally{if(token===epoch){deleteBusy=false;render();}}
 });
