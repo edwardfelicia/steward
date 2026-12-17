@@ -287,20 +287,15 @@ async function privacyLayout(browser){
    return code.link(location.origin+location.pathname,code.sessionId(),host.publicKey);
   });
   assert.doesNotMatch(invite,/steward1-/,"QR contains no recovery key");
-  await p.goto(invite,{waitUntil:"domcontentloaded"});
-  await p.waitForTimeout(200);
-  const route=await p.evaluate(()=>({
-   hash:location.hash.slice(0,18),
-   validHash:Boolean(window.StewardPairCrypto?.parse(location.hash)),
-   pairingLoaded:Boolean(window.StewardPairing),
-   privacyHidden:document.getElementById("screen-privacy").hidden,
-   pairingHidden:document.getElementById("pair-panel").hidden,
-   visibleScreens:[...document.querySelectorAll(".screen")].filter(x=>!x.hidden).map(x=>x.id),
-   body:document.body.className
-  }));
-  console.log("QR startup route diagnostic:",JSON.stringify(route));
-  await visible(p,"#screen-privacy");await visible(p,"#pair-panel");
-  assert.match(await p.locator("#pair-status").textContent(),/same Google account/i);
+  // A fresh browser page simulates a newly paired phone. Navigation to a
+  // hash on the existing test page is same-document, not a new device launch.
+  const newDevice=await context.newPage(),pairErrors=[];
+  newDevice.on("pageerror",e=>pairErrors.push(e.message));
+  await newDevice.goto(invite,{waitUntil:"domcontentloaded"});
+  await visible(newDevice,"#screen-privacy");await visible(newDevice,"#pair-panel");
+  assert.match(await newDevice.locator("#pair-status").textContent(),/same Google account/i);
+  assert.deepEqual(pairErrors,[],"QR landing page must not throw");
+  await newDevice.close();
   assert.deepEqual(errors,[]);
   console.log("PASS: responsive privacy cards and real Chromium remembered-device key storage.");
  }finally{await context.close();}
