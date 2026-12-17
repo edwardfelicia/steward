@@ -1,9 +1,12 @@
 // Steward's static shell is cached for fast, offline home-screen launches.
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
-const CACHE_NAME = "steward-shell-v28";
+const CACHE_NAME = "steward-shell-v29";
 const PRELOAD = [
   "./",
   "./index.html",
+  "./release.json",
+  "./release-info.js",
+  "./install.js",
   "./manifest.webmanifest",
   "./cloud-sync.js",
   "./shift-utils.js",
@@ -75,6 +78,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   const scope = new URL(self.registration.scope);
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+
+  // A latest-version check must never be answered by an offline cache.
+  if (url.pathname === new URL("./release.json", scope).pathname && url.searchParams.has("latest")) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);

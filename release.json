@@ -1,0 +1,254 @@
+{
+  "version": 29,
+  "history": [
+    {
+      "version": 29,
+      "date": "2026-12-17",
+      "title": "Version tracking and release history",
+      "changes": [
+        "Show the version of the app page currently loaded on this device.",
+        "Add What's new, release history and an explicit check for newer releases.",
+        "Group future changes into a single numbered release with verification and a changelog.",
+        "Keep light, dark and match-device appearance on the current device without triggering cloud sync."
+      ],
+      "prs": [
+        25
+      ]
+    },
+    {
+      "version": 28,
+      "date": "2026-12-17",
+      "title": "Dedicated Bible page and aligned layouts",
+      "changes": [
+        "Bible is a main navigation destination instead of a popup.",
+        "Keep independent reading separate from worship passages, and preserve contextual return.",
+        "Remove the duplicate Today worship card and align page widths."
+      ],
+      "prs": [
+        24
+      ]
+    },
+    {
+      "version": 27,
+      "date": "2026-12-17",
+      "title": "Adoption and browser verification",
+      "changes": [
+        "Explain Steward's purpose during setup and improve keyboard focus between steps.",
+        "Correct discovery of personal catechism and add voluntary feedback guidance.",
+        "Add real Chromium checks for narrow, foldable-sized and desktop journeys; fix a rapid reader reopen race."
+      ],
+      "prs": [
+        23
+      ]
+    },
+    {
+      "version": 26,
+      "date": "2026-12-17",
+      "title": "Personal discipleship",
+      "changes": [
+        "Independent Baptist Catechism study, Scripture memory and optional private notes.",
+        "Resume 1689 Confession study at its saved paragraph; filter prayer requests with context-aware editing.",
+        "Preview and share book discussion invitations, not synchronized reading groups."
+      ],
+      "prs": [
+        22
+      ]
+    },
+    {
+      "version": 25,
+      "date": "2026-12-17",
+      "title": "Life-season suggestions",
+      "changes": [
+        "Optional suggested setups for different life seasons and Bible-only use.",
+        "Family leadership and confession study remain deliberate opt-ins; no demographic label is saved."
+      ],
+      "prs": [
+        21
+      ]
+    },
+    {
+      "version": 24,
+      "date": "2026-12-17",
+      "title": "Share Steward",
+      "changes": [
+        "Native share sheet and copy-link fallback; only the public app URL is shared."
+      ],
+      "prs": [
+        20
+      ]
+    },
+    {
+      "version": 23,
+      "date": "2026-12-17",
+      "title": "Welcoming onboarding",
+      "changes": [
+        "Beginner-friendly three-step setup, optional explanations of Christian terms, guided first steps and permanent Help & Getting Started."
+      ],
+      "prs": [
+        19
+      ]
+    },
+    {
+      "version": 22,
+      "date": "2026-12-17",
+      "title": "Independent mobile Bible",
+      "changes": [
+        "Full-screen mobile reader (later replaced by the dedicated page in v28).",
+        "Remember the last independently read chapter on this device instead of inheriting Private or Family Worship."
+      ],
+      "prs": [
+        18
+      ]
+    },
+    {
+      "version": 21,
+      "date": "2026-12-16",
+      "title": "Family worship accessibility and QA",
+      "changes": [
+        "Clearer family worship steps, keyboard focus restoration and touch-friendly navigation.",
+        "Add Phase T regression coverage and a device acceptance checklist."
+      ],
+      "prs": [
+        16,
+        17
+      ]
+    },
+    {
+      "version": 20,
+      "date": "2026-12-16",
+      "title": "Today shortcuts",
+      "changes": [
+        "Offer direct worship continuation without requiring optional planning; retain Sunday protection."
+      ],
+      "prs": [
+        15
+      ]
+    },
+    {
+      "version": 19,
+      "date": "2026-12-16",
+      "title": "Bible controls",
+      "changes": [
+        "Improve narrow-screen Bible navigation, translation availability notices and offline cache consistency."
+      ],
+      "prs": [
+        14
+      ]
+    },
+    {
+      "version": 18,
+      "date": "2026-12-16",
+      "title": "Simpler setup and household care",
+      "changes": [
+        "Opt-in modules, calmer Today dashboard and rotating household presence ideas.",
+        "Improve mobile touch targets and visible keyboard focus."
+      ],
+      "prs": [
+        12,
+        13
+      ]
+    },
+    {
+      "version": 17,
+      "date": "2026-12-15",
+      "title": "Hymns and ESV import guidance",
+      "changes": [
+        "Include eight public-domain hymns and improve lawful personal ESV EPUB import instructions."
+      ],
+      "prs": [
+        11
+      ]
+    },
+    {
+      "version": 16,
+      "date": "2026-12-15",
+      "title": "Public family worship",
+      "changes": [
+        "Improve guest hymn links, Scripture display and sequential steps."
+      ],
+      "prs": [
+        10
+      ]
+    },
+    {
+      "version": 15,
+      "date": "2026-12-15",
+      "title": "Private worship repair",
+      "changes": [
+        "Keep Private Worship visible after the study-notes redesign."
+      ],
+      "prs": [
+        9
+      ]
+    },
+    {
+      "version": 14,
+      "date": "2026-12-15",
+      "title": "Guided worship",
+      "changes": [
+        "Persistent practice, guided family preparation and privacy-safe public session sharing."
+      ],
+      "prs": [
+        8
+      ]
+    },
+    {
+      "version": 13,
+      "date": "2026-12-15",
+      "title": "Core discipleship",
+      "changes": [
+        "Shared prayer requests with separate practice, hymns, Baptist Catechism, 1689 Confession and family presence."
+      ],
+      "prs": [
+        7
+      ]
+    },
+    {
+      "version": 12,
+      "date": "2026-12-15",
+      "title": "Personal ESV reader",
+      "changes": [
+        "Map authorized Crossway ESV EPUB copies to Bible passages and guard duplicate reader opening."
+      ],
+      "prs": [
+        5,
+        6
+      ]
+    },
+    {
+      "version": 11,
+      "date": "2026-12-15",
+      "title": "EPUB reading sessions",
+      "changes": [
+        "Build reading sessions from imported EPUB structure and validated reading-plan data."
+      ],
+      "prs": [
+        4
+      ]
+    },
+    {
+      "version": 10,
+      "date": "2026-12-15",
+      "title": "Scheduled book reading",
+      "changes": [
+        "Today book sessions, focused EPUB/PDF reading and reader appearance controls."
+      ],
+      "prs": [
+        3
+      ]
+    },
+    {
+      "version": 9,
+      "date": "2026-12-15",
+      "title": "Bible and book library",
+      "changes": [
+        "Full Bible reader, optional offline WEB pack and book library improvements.",
+        "Preserve Settings scroll position after saving."
+      ],
+      "prs": [
+        1,
+        2
+      ]
+    }
+  ]
+}
