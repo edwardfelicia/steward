@@ -67,7 +67,39 @@ async function bibleOnly(browser){
   await click(p,'#screen-more [data-tab="settings"]');await click(p,'.setup-review-button');
   await visible(p,"#setup-dialog[open] #onboard-step1");await click(p,'#setup-dialog [data-action="setup-cancel"]');
   assert.equal((await snapshot(p)).discipleship.personalCatechism.current,2);
-  await fits(p,"Narrow settings");assert.deepEqual(errors,[],"No unhandled browser errors");
+  // Display settings are not account mutations, even when the account is signed in.
+  await p.evaluate(()=>{window.themeSyncEvents=0;window.addEventListener("steward:local-change",()=>window.themeSyncEvents++);});
+  const beforeAppearance=await snapshot(p);
+  await click(p,"#header-theme-toggle");
+  const toggled=await p.evaluate(()=>document.documentElement.dataset.theme);
+  assert.ok(["light","dark"].includes(toggled));
+  assert.equal(await p.locator("#setting-theme").inputValue(),toggled);
+  await p.locator("#setting-theme").selectOption("dark");
+  assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),"dark");
+  assert.equal(await p.evaluate(()=>window.themeSyncEvents),0,"Appearance changes must not request cloud sync");
+  assert.deepEqual(await snapshot(p),beforeAppearance,"Appearance changes must not mutate the account plan");
+  await click(p,'#settings-form button[type="submit"]');
+  assert.equal(await p.evaluate(()=>window.themeSyncEvents),0,"Saving appearance alone must not sync");
+  await p.evaluate(()=>{const remote=window.StewardBridge.snapshot();remote.settings.theme="light";window.StewardBridge.applyRemote(remote);});
+  assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),"dark","Cloud readback cannot override this device's theme");
+  await p.reload({waitUntil:"domcontentloaded"});
+  await p.waitForFunction(()=>Boolean(window.StewardRelease));
+  assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),"dark","Device appearance survives reload");
+  await click(p,'.main-nav [data-tab="more"]');
+  await click(p,'#screen-more [data-tab="updates"]');
+  await visible(p,"#screen-updates");
+  const currentVersion=await p.locator("#app-version").getAttribute("data-release-version");
+  await p.waitForFunction(()=>document.getElementById("release-check-status").textContent.includes("up to date"));
+  assert.match(await p.locator("#release-loaded").textContent(),new RegExp("v"+currentVersion));
+  assert.match(await p.locator("#release-history-list").innerText(),/Dedicated Bible page/);
+  assert.equal(await p.locator("#release-reload").isVisible(),false);
+  assert.equal(await p.locator('.main-nav [data-tab="more"]').getAttribute("aria-current"),"page");
+  await p.route("**/release.json?latest=*",route=>route.abort());
+  await click(p,"#release-check");
+  await p.waitForFunction(()=>document.getElementById("release-check-status").textContent.includes("could not be verified"));
+  assert.ok(await p.locator(".release-entry").count()>0,"Release history stays readable if the online check fails");
+  await p.unroute("**/release.json?latest=*");
+  await fits(p,"Narrow release notes");assert.deepEqual(errors,[],"No unhandled browser errors");
   console.log("PASS: narrow signed-out onboarding, independent full-screen Bible, help, study, sharing and setup review.");
  }finally{await context.close();}
 }
