@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v29";
+  const SHELL_CACHE = "steward-shell-v30";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let manifestPromise;
@@ -101,6 +101,15 @@
     const button=dialog.querySelector('[data-bible-action="focus"]');
     if(button){button.setAttribute("aria-pressed",String(focusReading));button.textContent=focusReading?"Exit focus":"Focus";}
     if(focusReading){if(optionsPanel)optionsPanel.hidden=true;if(bookmarkPanel)bookmarkPanel.hidden=true;dialog.querySelector('[data-bible-action="reading-options"]')?.setAttribute("aria-expanded","false");}
+  }
+  function markSavedVerses(){
+    if(!independentReading||renderedChapter!==chapterRef())return;
+    for(const row of Array.from(textHost.querySelectorAll?.(".bible-verse")||[])){
+      const verse=Number(row.id.replace("bible-verse-",""));
+      const saved=bookmarks.some(b=>b.book===current.book&&b.chapter===current.chapter&&b.verse===verse);
+      row.classList.toggle("saved-verse",saved);
+      if(saved)row.setAttribute("title","Saved verse");else row.removeAttribute("title");
+    }
   }
   function renderBookmarks(){
     if(!bookmarkPanel)return;
@@ -410,6 +419,7 @@
       plannedOnly?"Your scheduled ESV verses opened automatically from your offline EPUB.":
       "Reading your locally imported copy; the file stays on this device.";
     renderedChapter=chapterRef();
+    markSavedVerses();
     if(savePlaceButton)savePlaceButton.hidden=!independentReading;
     if(independentReading){
       restoreVerse(pendingVerse||savedVerse());pendingVerse=0;
@@ -549,8 +559,10 @@
     bridge.returnFromBible?.(returnTab);
   }
   async function changeChapter(steps) {
+    const ticket=readerTicket;
     try{
       const m=await loadManifest();
+      if(!readerActive||ticket!==readerTicket)return;
       const i=m.books.findIndex(b=>b.name===current.book);
       if(i<0)return;
       const wanted=current.chapter+steps;
@@ -874,6 +886,7 @@
       return; // Keep the same book, verse, scroll position and modal open.
     }
     if(a==="reading-options"){
+      if(focusReading)setFocusMode(false);
       if(optionsPanel){optionsPanel.hidden=!optionsPanel.hidden;target.closest("[data-bible-action]")?.setAttribute("aria-expanded",String(!optionsPanel.hidden));}
       return;
     }
@@ -885,12 +898,12 @@
       if(bookmarks.some(x=>x.book===current.book&&x.chapter===current.chapter&&x.verse===verse)){bridge.notice?.("Verse already saved.");return;}
       if(bookmarks.length>=100){bridge.notice?.("Saved verse limit reached. Remove a reference first.");return;}
       bookmarks.unshift({book:current.book,chapter:current.chapter,verse});writeLocal(bookmarksKey,bookmarks);
-      renderBookmarks();bridge.notice?.("Saved "+chapterRef()+":"+verse+" on this device.");return;
+      renderBookmarks();markSavedVerses();bridge.notice?.("Saved "+chapterRef()+":"+verse+" on this device.");return;
     }
     if(a==="open-bookmark"||a==="remove-bookmark"){
       const i=Number(target.closest("[data-bible-action]")?.dataset.index);
       if(!Number.isInteger(i)||!bookmarks[i])return;
-      if(a==="remove-bookmark"){bookmarks.splice(i,1);writeLocal(bookmarksKey,bookmarks);renderBookmarks();return;}
+      if(a==="remove-bookmark"){bookmarks.splice(i,1);writeLocal(bookmarksKey,bookmarks);renderBookmarks();markSavedVerses();return;}
       const b=bookmarks[i];open(b.book+" "+b.chapter,{independent:true,verse:b.verse});return;
     }
     if(a==="close"){close();return;}
