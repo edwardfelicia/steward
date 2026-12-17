@@ -47,12 +47,13 @@ function confession(){
    <div class="ds-choice">${Object.entries(statuses).map(([key,label])=>`<button type="button"
       class="btn secondary" aria-pressed="${key===status}" data-confession="status"
       data-status="${key}">${esc(label)}</button>`).join("")}</div>
+   <button type="button" class="btn primary" data-confession="resume">Continue at paragraph §${bookmark} →</button>
    <details class="ds-detail" id="ds-confession-text">
      <summary>Read historical paragraphs (${item.sections.length})</summary>
-     ${item.sections.map(sec=>`<section class="ds-confession-paragraph">
+     ${item.sections.map(sec=>`<section class="ds-confession-paragraph" id="confession-paragraph-${number}-${sec.section}" tabindex="-1" ${sec.section===bookmark?'data-bookmarked="true"':""}>
        <div class="ds-confession-paragraph-heading"><strong>§${sec.section}</strong>
          <button type="button" class="btn text" data-confession="bookmark"
-           data-section="${sec.section}">${sec.section===bookmark?"✓ My place":"Bookmark here"}</button></div>
+           data-section="${sec.section}" aria-pressed="${sec.section===bookmark}">${sec.section===bookmark?"✓ My place":"Bookmark here"}</button></div>
        <p class="ds-reading">${esc(sec.text)}</p>
      </section>`).join("")}
    </details>
@@ -74,6 +75,15 @@ function confession(){
 root.addEventListener("click",event=>{
  const button=event.target.closest("[data-confession]");if(!button)return;
  const action=button.dataset.confession,d=data(),number=d.confession.current;
+ if(action==="resume"){
+   const item=catalog?.items[number-1];if(!item)return;
+   const bookmark=Math.max(1,Math.min(item.sections.length,Number(d.confession.states[number]?.section)||1));
+   const details=document.getElementById("ds-confession-text");
+   if(details)details.open=true;
+   const target=document.getElementById("confession-paragraph-"+number+"-"+bookmark);
+   target?.focus?.({preventScroll:true});target?.scrollIntoView?.({block:"start",behavior:"instant"});
+   return;
+ }
  if(action==="retry"){error="";attempted=false;load();return;}
  if(action==="status"){
    const key=button.dataset.status;if(!Object.hasOwn(statuses,key))return;

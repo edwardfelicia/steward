@@ -62,11 +62,26 @@ for(const name of ["discipleship-prayer.js","discipleship-hymns.js","discipleshi
  await new Promise(resolve=>setTimeout(resolve,20));
  const api=win.StewardDiscipleship;
  assert.ok(api.prayer&&api.hymn&&api.catechism&&api.confession&&api.presenceToday);
+ const invokeAction=(name,props)=>{
+   for(const cb of listeners.click||[])cb({target:{closest(selector){
+     return selector==="[data-"+name+"]"?{dataset:props}:null;
+   }}});
+ };
  const family=api.prayer("family");
  const privateHtml=api.prayer("private");
  assert.match(family,/Safe for family/);
  assert.doesNotMatch(family,/Not for family/,"Privacy wall must hold");
  assert.match(privateHtml,/Not for family/);
+ invokeAction("prayer",{prayer:"edit",id:"pr-private123",context:"private"});
+ assert.match(api.prayer("private"),/value="Not for family"/);
+ assert.doesNotMatch(api.prayer("family"),/Not for family/,"Private edit must not appear in the family form");
+ invokeAction("prayer",{prayer:"cancel",context:"private"});
+ for(const cb of listeners.change||[])cb({target:{closest(selector){return selector==="[data-prayer-filter]"?{dataset:{prayerFilter:"private"},value:"church"}:null;}}});
+ assert.match(api.prayer("private"),/Showing 1 of 2 active requests/);
+ assert.match(api.prayer("private"),/Not for family/);
+ assert.doesNotMatch(api.prayer("private"),/Safe for family/);
+ assert.match(api.prayer("family"),/Safe for family/,"Family filter remains independent");
+
  const runAction=(name,props)=>{
    for(const cb of listeners.click||[])cb({target:{closest(selector){
      return selector==="[data-"+name+"]"?{dataset:props}:null;
@@ -86,6 +101,8 @@ for(const name of ["discipleship-prayer.js","discipleship-hymns.js","discipleshi
  assert.match(api.catechism(),/114/);
  assert.match(api.confession(),/Of the Last Judgment/);
  assert.match(api.confession(),/CHAPTER 32 OF 32/);
+ assert.match(api.confession(),/Continue at paragraph §2/);
+ assert.match(api.confession(),/id="confession-paragraph-32-2"/);
  assert.match(api.presenceToday(),/UNHURRIED TIME/);
  assert.ok(!api.presenceToday().includes("score"),"No spiritual productivity score");
  assert.ok(panel.innerHTML.includes("Optional study sections"));

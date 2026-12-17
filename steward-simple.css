@@ -294,3 +294,28 @@
 .setup-study-option .setup-check-inline{min-height:44px;margin:0;font-weight:650;cursor:pointer}
 .setup-study-option input{flex:none}
 @media(max-width:420px){.setup-season .btn{width:100%}}
+
+
+/* Phase W: optional study tools live under More, never as daily obligations. */
+#personal-study-root{display:grid;gap:12px;margin-bottom:16px}
+#personal-study-root>.btn.text{justify-self:start;min-height:44px}
+.study-card h2{font-size:clamp(21px,4vw,28px);overflow-wrap:anywhere}
+.study-card h3{overflow-wrap:anywhere}
+.study-card p{line-height:1.6}
+.study-menu{display:grid;gap:9px;margin-top:14px}
+.study-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.study-actions .btn,.study-card .ds-form .btn,.study-card input,.study-card select{min-height:44px}
+.study-card .ds-form{margin:12px 0}
+.study-card .study-reading{font-family:Georgia,serif;font-size:18px;line-height:1.7;white-space:pre-wrap}
+.study-card .term-help{margin-top:12px}
+.study-card button:focus-visible,.study-card input:focus-visible,.study-card select:focus-visible,.study-card textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.study-number-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.study-number-grid input{width:100%;min-width:0}
+.study-memory-list{display:grid;gap:8px;margin-top:16px}
+.study-invite-preview{border-top:1px solid var(--line);padding-top:12px}
+.study-invite-preview textarea{width:100%;min-height:150px}
+.ds-confession-paragraph[data-bookmarked="true"]{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+.ds-confession-paragraph:focus{outline:2px solid var(--accent);outline-offset:2px}
+.ds-confession-paragraph{scroll-margin:15px}
+.ds-prayers [data-prayer-filter]{width:100%;min-height:44px}
+@media(max-width:420px){.study-actions .btn{flex:1 1 132px}.study-number-grid{grid-template-columns:1fr}.study-card .ds-form .btn{width:100%}}
