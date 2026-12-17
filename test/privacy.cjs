@@ -7,7 +7,7 @@ const document={getElementById(id){if(!nodes.has(id))nodes.set(id,el(id));return
 const navigator={onLine:true},localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
 let ready=true,deleteCalls=0,promptValue="",now=Date.now();
 const FakeDate=class extends Date {static now(){return now;}};
-const window={StewardBridge:{snapshot:()=>({profileReady:ready,prayers:["SECRET"]})},prompt:()=>promptValue,addEventListener(t,f){listeners[t]=f}};
+const window={StewardBridge:{isSetupReady:()=>ready,snapshot(){throw Error("Reporting must not read private records")}},prompt:()=>promptValue,addEventListener(t,f){listeners[t]=f}};
 vm.runInNewContext(read("privacy.js"),{window,document,navigator,localStorage,Date:FakeDate,Number,Map,Object,Boolean,String});
 const api=window.StewardPrivacy,consent=nodes.get("privacy-consent"),admin=nodes.get("privacy-admin");
 const connection=(uid,allowed=false,enabled=true)=>({uid,loadConfig:async()=>({version:1,metricsEnabled:enabled,deletionEnabled:enabled}),isDeleted:async()=>false,isAdmin:async()=>allowed,send:async(...args)=>sent.push(args),loadTotals:async()=>[{day:Math.floor(now/86400000),release:32,first_open:3}],deleteAccount:async()=>{deleteCalls++;return "plan-deleted"}});
