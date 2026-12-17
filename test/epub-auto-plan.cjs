@@ -106,7 +106,7 @@ const native=service.automaticPlan(realOutline);
 assert.equal(native.schemaVersion,3);
 assert.equal(native.outlineId,realOutline.id);
 assert.equal(native.sessions.length,7,"12 short chapters should form ~7 balanced readings, not 13 tiny ones");
-assert.deepEqual(native.sessions.map(s=>[s.unitStart,s.unitEnd]),
+assert.deepEqual(JSON.parse(JSON.stringify(native.sessions.map(s=>[s.unitStart,s.unitEnd]))),
  [[5,9],[10,13],[14,18],[19,23],[24,27],[28,32],[33,35]]);
 assert(native.sessions.every((s,i)=>s.id==="session-"+(i+1)&&s.order===i+1));
 assert(native.sessions.every(s=>s.notes.includes("Approximately ")));
