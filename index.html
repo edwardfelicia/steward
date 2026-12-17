@@ -1125,31 +1125,34 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const d=onboardDraft;
     const checked=k=>d[k]?'checked':'';
     const heading='<div class="setup-top"><span class="section-overline">WELCOME · '+onboardStep+' OF 3</span>'+
-      '<h2>'+(['Choose what matters to you','Choose your preferences','You are ready'][onboardStep-1])+'</h2>'+
-      '<p>Start simply. You can change everything later in Settings.</p></div>';
+      '<h2>'+(['Grow in your walk with God','Make Steward yours','You are ready to begin'][onboardStep-1])+'</h2>'+
+      '<p>'+(['A quiet space to read the Bible, pray, and care for what God has entrusted to you. Choose only what you want to use.','These are optional preferences, not commitments. You can change them later.','Start with one small step. Nothing here is a score or a requirement.'][onboardStep-1])+'</p></div>'+
+      '<div class="setup-progress" aria-hidden="true">'+[1,2,3].map(n=>'<span class="'+(n<=onboardStep?'filled':'')+'"></span>').join('')+'</div>';
     let content='';
     if(onboardStep===1){
       const options=[
-        ['personal','Read Scripture and pray','Private Bible reading and prayer'],
-        ['books','Read books','Continue planned books and notes'],
-        ['family','Prepare and lead family worship','Hymns, Scripture, catechism and prayer'],
-        ['presence','Make unhurried time for family','Gentle ideas, chosen for your household'],
-        ['planning','Plan personal responsibilities','Optional work and household priorities']
+        ['personal','Read Scripture and pray','Build a personal routine with Bible reading, reflection and prayer.'],
+        ['books','Read books','Keep track of books you want to read and notes you want to remember.'],
+        ['family','Prepare and lead family worship','Read the Bible, sing, discuss and pray together at home.'],
+        ['presence','Make unhurried time for family','Simple ideas for giving your household your attention.'],
+        ['planning','Plan personal responsibilities','Choose a few useful tasks for work, home or daily life.']
       ];
-      content='<form id="onboard-step1" class="setup-form"><div class="setup-choices">'+
+      content='<form id="onboard-step1" class="setup-form"><p class="setup-intro"><strong>The Bible Reader is always available.</strong> Choose extra features only if they would help you. Leave all boxes unchecked for Bible-only use.</p><div class="setup-choices">'+
         options.map(([id,title,caption])=>'<label class="setup-choice"><input type="checkbox" name="'+id+'" '+
           checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>').join('')+
-        '</div><p class="setup-footnote">Anyone can follow a shared family worship link without creating an account.</p>'+
-        '<button type="submit" class="btn primary">Continue →</button></form>';
+        '</div><div class="setup-actions"><button type="submit" class="btn primary">Continue →</button>'+
+        (!editingSetup?'<button type="button" class="btn secondary" data-open-bible="true">Try the Bible now</button>':'')+'</div>'+
+        '<p class="setup-footnote">No sign-in is required to get started. You can read the Bible without choosing a worship routine. Anyone can also open a shared family worship link without an account.</p></form>';
     }else if(onboardStep===2){
       content='<form id="onboard-step2" class="setup-form">'+
         '<label>Your name (optional)<input name="name" maxlength="50" value="'+escapeHtml(d.name)+'" placeholder="Your name"></label>'+
         '<label>Preferred Bible translation<select name="translation">'+
           [['BSB','Berean Standard Bible · offline'],['WEB','World English Bible Updated · offline pack'],
-           ['ESV','ESV · import your own EPUB'],['NKJV','NKJV · online / import'],
-           ['LSB','LSB · online / import'],['NASB','NASB 1995 · online / import']].map(([id,label])=>
+           ['ESV','English Standard Version (ESV) · online / personal EPUB'],['NKJV','New King James Version (NKJV) · online / import'],
+           ['LSB','Legacy Standard Bible (LSB) · online / import'],['NASB','New American Standard Bible (1995) · online / import'],
+           ['NASB2020','New American Standard Bible (2020) · online / import'],['CSB','Christian Standard Bible (CSB) · online / import']].map(([id,label])=>
             '<option value="'+id+'" '+(d.translation===id?'selected':'')+'>'+label+'</option>').join('')+
-        '</select></label>'+
+        '</select></label><p class="setup-footnote">Not sure which Bible edition to choose? The Berean Standard Bible (BSB) is included and can be read offline after the app loads. Other editions may need an internet connection or your own lawful copy.</p>'+
         ((d.presence||d.family)?'<div class="setup-family-group"><h3>Your household (optional)</h3>'+
           '<label>How many people are in your household, including you?'+
             '<input type="number" name="householdSize" min="1" max="15" value="'+d.householdSize+'"></label>'+
@@ -1159,11 +1162,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         '<div class="setup-actions"><button type="button" class="btn secondary" data-action="setup-back">← Back</button>'+
         '<button type="submit" class="btn primary">Review my setup →</button></div></form>';
     }else{
-      const selected=[d.personal?'Bible & prayer':null,d.books?'Books':null,d.family?'Family leader':null,
-        d.presence?'Family presence':null,d.planning?'Optional responsibilities':null].filter(Boolean);
+      const selected=['Independent Bible Reader',d.personal?'Personal Scripture & prayer':null,d.books?'Books':null,d.family?'Family worship':null,
+        d.presence?'Time with family':null,d.planning?'Optional responsibilities':null].filter(Boolean);
       content='<div class="setup-finish"><p><strong>Your Steward:</strong> '+
         escapeHtml(selected.join(', ')||'Quick Bible reading only')+'</p>'+
-        '<p>You can read without completing a work checklist. Energy is asked only if you choose to plan extra priorities.</p>'+
+        '<p>You can read without completing a work checklist. You do not need to use every feature, and there are no streaks or scores. Find Help &amp; Getting Started under More whenever you need it.</p>'+
         '<div class="setup-actions"><button type="button" class="btn secondary" data-action="setup-back">← Back</button>'+
         '<button type="button" class="btn primary" data-action="setup-finish">Open Steward →</button></div></div>';
     }
@@ -1605,7 +1608,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const fd = new FormData(form);
       onboardDraft.name=safeText(fd.get('name'),50).trim();
       const trans=String(fd.get('translation')||'BSB');
-      onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB'].includes(trans)?trans:'BSB';
+      onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB','NASB2020','CSB'].includes(trans)?trans:'BSB';
       const sizeValue=fd.get('householdSize');
       if(sizeValue!==null){
         const total=Number(sizeValue);
