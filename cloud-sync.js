@@ -46,6 +46,38 @@
   let pendingTimer = null;
   let baseRevision=null,conflict=null;
   let deleting=false,deletedAccount=false;
+  const vault=window.StewardVault;
+  let vaultKey=null,vaultMode="checking",vaultCap=false,vaultBusy=false,generated="",restartVault=null,loadVaultConfig=null,authSerial=0,deferredSnapshot=false;
+  const vaultMarker=uid=>"steward.cloud.encrypted."+uid;
+  const wasEncrypted=uid=>{try{return localStorage.getItem(vaultMarker(uid))==="1";}catch{return false;}};
+  function rememberEncrypted(uid){try{localStorage.setItem(vaultMarker(uid),"1");}catch{}}
+  function clearGenerated(){generated="";if($("vault-generated"))$("vault-generated").value="";if($("vault-confirm"))$("vault-confirm").value="";if($("vault-setup"))$("vault-setup").hidden=true;}
+  function renderVault(message){
+    const el=$("vault-status");if(!el)return;
+    el.textContent=message||(deletedAccount?"Cloud plan deleted.":!user?"Sign in to check encrypted sync availability.":vaultMode==="locked"?"Encrypted cloud plan locked. Enter your saved recovery key to resume sync.":vaultMode==="unlocked"?"Encrypted cloud sync is unlocked for this session. Your recovery key is not saved by Steward.":vaultMode==="checking"?"Checking your cloud plan…":vaultCap?"Ordinary cloud sync. You can encrypt your synced plan once all changes are saved.":"Ordinary cloud sync. Encryption setup is not activated yet.");
+    if($("vault-start")){$("vault-start").hidden=!user||vaultMode!=="plain"||!vaultCap||!vault?.available?.()||Boolean(generated);$("vault-start").disabled=vaultBusy||uploading||pending||!initialized||Boolean(conflict)||deleting||deletedAccount;}
+    if($("vault-unlock"))$("vault-unlock").hidden=!user||vaultMode!=="locked"||deletedAccount;
+    if($("vault-enable"))$("vault-enable").disabled=vaultBusy||uploading||pending||!initialized||Boolean(conflict)||deleting||deletedAccount;
+    if($("vault-open"))$("vault-open").disabled=vaultBusy||!navigator.onLine;
+  }
+  function vaultError(code){const e=Error("Encrypted sync needs attention.");e.code=code;return e;}
+  function encryptedDoc(snap){return snap.exists()&&Boolean(vault?.isEncrypted?.(snap.data())||Object.prototype.hasOwnProperty.call(snap.data()||{},"cipherVersion"));}
+  function pauseVault(message){
+    initialized=false;vaultKey=null;vaultMode="locked";clearGenerated();showConflict(null);clearTimeout(pendingTimer);
+    status("Encrypted sync locked",message||"Open Privacy & data and enter your recovery key. Local edits remain on this device.","Sync paused");
+    renderVault(message);
+  }
+  async function readRemote(snap,key,uid){
+    if(encryptedDoc(snap)){
+      rememberEncrypted(uid);
+      if(!key||!vault)throw vaultError("vault-locked");
+      try{return await vault.open(key,uid,snap.data());}catch{throw vaultError("vault-invalid");}
+    }
+    if(wasEncrypted(uid)||key)throw vaultError("vault-downgrade");
+    return snap.exists()?snap.data()?.state:null;
+  }
+  const current=(uid,serial)=>user?.uid===uid&&authSerial===serial&&!deleting&&!deletedAccount;
+
   const revisionKey=uid=>'steward.cloud.revision.'+uid;
   function cloudRevision(snap){
     if(!snap.exists())return "missing";
@@ -61,8 +93,7 @@
     if(value&&typeof value==="object")return "{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+canonical(value[k])).join(",")+"}";
     return JSON.stringify(value);
   }
-  function writeDecision(snap,expected,payload){
-    const remote=snap.exists()?snap.data()?.state:null;
+  function writeDecision(snap,expected,payload,remote=snap.exists()?snap.data()?.state:null){
     const revision=cloudRevision(snap);
     if(remote&&canonical(remote)===canonical(payload))return {kind:"same",revision};
     if(expected!==null&&revision===expected)return {kind:"write",revision};
@@ -103,6 +134,7 @@
     statusDetail.textContent = detail;
     indicator.textContent = badge || title;
     if(retryButton){retryButton.hidden=!user||!pending||Boolean(conflict);retryButton.disabled=!navigator.onLine||uploading;}
+    renderVault();
     if (user) {
       headerAccountLabel.textContent = badge === 'Cloud synced' ? 'Synced'
         : badge === 'Syncing…' || badge === 'Connecting' ? 'Syncing…'
@@ -160,6 +192,7 @@
     changeSerial++;
     try { localStorage.setItem(pendingKey(user.uid), '1'); } catch {}
     if(deleting)return;
+    if(vaultMode==="locked"){status("Encrypted sync locked","Your edits are saved on this device. Enter your recovery key in Privacy & data to sync.","Sync paused");return;}
     if(conflict){showConflict(conflict);return;}
     status('Saved on this device', navigator.onLine ? 'Sending your changes to the cloud…' : 'Offline. Your plan will sync when you reconnect.', navigator.onLine ? 'Syncing…' : 'Saved offline');
     clearTimeout(pendingTimer);
@@ -169,20 +202,23 @@
   async function flush() {
     if (!user || !initialized || uploading || !pending || !navigator.onLine || conflict || deleting || deletedAccount) return;
     const currentUserId=user.uid,version=changeSerial,payload=bridge.snapshot(),ref=firestoreDoc;
-    const expected=baseRevision;
+    const expected=baseRevision,session=authSerial,key=vaultKey,mode=vaultMode;
     const nextRevision="r-"+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
     uploading=true;
     status("Sending changes","Checking the current cloud copy before saving.","Syncing…");
     try {
+      const envelope=mode==="unlocked"?await vault.seal(key,currentUserId,nextRevision,payload):null;
       const result=await runTransaction(firestore,async tx=>{
+        if(!current(currentUserId,session))throw Error("Account changed.");
         const remote=await tx.get(ref);
-        const decision=writeDecision(remote,expected,payload);
-        if(decision.kind==="conflict")return decision;
-        if(decision.kind==="same")return decision;
-        tx.set(ref,{state:payload,revision:nextRevision,updatedAt:serverTimestamp()});
+        const decoded=await readRemote(remote,key,currentUserId);
+        if(!current(currentUserId,session))throw Error("Account changed.");
+        const decision=writeDecision(remote,expected,payload,decoded);
+        if(decision.kind==="conflict"||decision.kind==="same")return decision;
+        tx.set(ref,envelope?{...envelope,updatedAt:serverTimestamp()}:{state:payload,revision:nextRevision,updatedAt:serverTimestamp()});
         return {kind:"write",revision:"rev:"+nextRevision};
       });
-      if(!user||user.uid!==currentUserId)return;
+      if(!current(currentUserId,session))return;
       if(result.kind==="conflict"){showConflict(result);return;}
       rememberRevision(result.revision);
       if(version===changeSerial){
@@ -191,13 +227,22 @@
         status("Up to date","Your changes have reached the cloud.","Cloud synced");
       }
     }catch(e){
-      if(user&&user.uid===currentUserId){status("Saved on this device",describeError(e),"Not synced");window.StewardPrivacy?.technical?.("failure");}
-      console.warn("Steward sync:",e);
+      if(current(currentUserId,session)){
+        if(String(e?.code||"").startsWith("vault-"))pauseVault(e.code==="vault-downgrade"?"Encrypted cloud format changed unexpectedly. Your local data is untouched.":"Encrypted cloud plan needs your recovery key. Local edits are preserved.");
+        else{status("Saved on this device",mode==="unlocked"?"Encrypted sync could not finish. Your local plan is unchanged; reconnect or export a backup.":describeError(e),"Not synced");window.StewardPrivacy?.technical?.("failure");}
+      }
+      if(!String(e?.code||"").startsWith("vault-"))console.warn("Steward sync failed.");
     }finally{
-      uploading=false;
-      if(retryButton)retryButton.disabled=!navigator.onLine;
-      if(user&&user.uid===currentUserId&&pending&&navigator.onLine&&!conflict&&version!==changeSerial){
-        clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);
+      if(authSerial===session){
+        uploading=false;
+        if(retryButton)retryButton.disabled=!navigator.onLine;
+        renderVault();
+        const recheck=deferredSnapshot;deferredSnapshot=false;
+        if(current(currentUserId,session)&&initialized&&!conflict&&recheck&&restartVault){
+          initialized=false;restartVault();
+        }else if(current(currentUserId,session)&&initialized&&pending&&navigator.onLine&&!conflict&&version!==changeSerial){
+          clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);
+        }
       }
     }
   }
@@ -207,12 +252,13 @@
   useRemote?.addEventListener("click",async()=>{
     if(!user||!conflict?.remote||conflict.remote.version!==1)return;
     if(!window.confirm("Replace this device's unsynced records with the reviewed cloud copy? Your current device copy will be downloaded first."))return;
-    const choice=conflict,uid=user.uid,serial=changeSerial;
+    const choice=conflict,uid=user.uid,serial=changeSerial,session=authSerial,key=vaultKey;
     useRemote.disabled=true;keepLocal.disabled=true;
     try{
       const latest=await getDocFromServer(firestoreDoc);
       if(user?.uid!==uid||conflict!==choice)return;
-      const revision=cloudRevision(latest),remote=latest.exists()?latest.data()?.state:null;
+      const revision=cloudRevision(latest),remote=await readRemote(latest,key,uid);
+      if(!current(uid,session)||conflict!==choice)return;
       if(revision!==choice.revision||serial!==changeSerial){showConflict({kind:"conflict",revision,remote});return;}
       if(!remote||remote.version!==1){showConflict({kind:"conflict",revision,remote});return;}
       exportState(bridge.snapshot(),"steward-device-before-cloud-"+Date.now()+".json");
@@ -221,7 +267,7 @@
       rememberRevision(revision);showConflict(null);
       status("Cloud copy loaded","Your previous device copy was offered as a backup.","Cloud synced");
     }catch(e){
-      if(user?.uid===uid&&conflict===choice)status("Sync paused","Could not verify the latest cloud copy. Reconnect and review again.","Sync paused");
+      if(current(uid,session)&&conflict===choice){if(String(e?.code||"").startsWith("vault-"))pauseVault();else status("Sync paused","Could not verify the latest cloud copy. Reconnect and review again.","Sync paused");}
     }finally{
       if(user?.uid===uid&&conflict){useRemote.disabled=!conflict.remote||conflict.remote.version!==1;keepLocal.disabled=conflict.revision===null;}
     }
@@ -279,7 +325,7 @@
   });
 
   signOutButton.addEventListener('click', async () => {
-    if (!firebaseAuth || !firebaseSignOut || !user || deleting) return;
+    if (!firebaseAuth || !firebaseSignOut || !user || deleting || uploading || vaultBusy) return;
     if (pending) {
       window.alert('Some changes have not reached the cloud. Reconnect and wait for “Cloud synced” before signing out.');
       return;
@@ -329,12 +375,13 @@
       serverTimestamp = storeApi.serverTimestamp;
 
       const opsRef=storeApi.doc(firestore,"stewardOps","config");
+      loadVaultConfig=async()=>{const s=await getDocFromServer(opsRef);return s.exists()&&s.data()?.version===1&&s.data()?.encryptionEnabled===true;};
       const deletedRef=uid=>storeApi.doc(firestore,"stewardDeletedAccounts",uid);
       const adminRef=uid=>storeApi.doc(firestore,"stewardAdmins",uid);
       const assertCurrent=uid=>{if(user?.uid!==uid||firebaseAuth.currentUser?.uid!==uid)throw Error("Account changed.");};
       async function deleteOwnAccount(uid){
         assertCurrent(uid);
-        if(deleting||uploading||!navigator.onLine)return "unconfirmed";
+        if(deleting||uploading||vaultBusy||!navigator.onLine)return "unconfirmed";
         const account=user,ref=storeApi.doc(firestore,"users",uid,"private","steward"),marker=deletedRef(uid);
         deleting=true;
         let committed=false,frozen=false;
@@ -358,7 +405,7 @@
             await batch.commit();
           }
           committed=true;assertCurrent(uid);
-          deletedAccount=true;pending=false;
+          deletedAccount=true;pending=false;vaultKey=null;clearGenerated();
           try{localStorage.removeItem(pendingKey(uid));localStorage.removeItem(revisionKey(uid));}catch{}
           window.StewardPrivacy?.markDeleted?.();
           status("Cloud plan deleted","Finish removing the Steward sign-in in Privacy & data.","Sync paused");
@@ -380,7 +427,7 @@
               try{const check=await getDocFromServer(marker);committed=check.exists();}catch{}
             }
             if(committed){
-              deletedAccount=true;initialized=false;pending=false;
+              deletedAccount=true;initialized=false;pending=false;vaultKey=null;clearGenerated();
               try{localStorage.removeItem(pendingKey(uid));}catch{}
               window.StewardPrivacy?.markDeleted?.();
               status("Cloud plan deleted","Account sign-in removal is incomplete. Retry in Privacy & data.","Sync paused");
@@ -422,6 +469,9 @@
         setSignInBusy(false);
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
+        authSerial++;uploading=false;deferredSnapshot=false;
+        vaultKey=null;vaultMode="checking";vaultCap=false;vaultBusy=false;restartVault=null;clearGenerated();
+        if($("vault-key"))$("vault-key").value="";
         user = nextUser;
         pending = false;baseRevision=null;deletedAccount=false;showConflict(null);
         clearTimeout(pendingTimer);
@@ -445,7 +495,9 @@
         }catch{pending=false;baseRevision=null;}
         try { localStorage.setItem(OWNER_KEY, nextUser.uid); } catch {}
 
+        const session=authSerial;
         void window.StewardPrivacy?.connect?.(privacyConnection(nextUser.uid));
+        void loadVaultConfig().then(enabled=>{if(current(nextUser.uid,session)){vaultCap=enabled;renderVault();}}).catch(()=>{});
         // Older rules deny this new marker path; preserve normal sync until activation.
         if(navigator.onLine){
           try{
@@ -460,64 +512,73 @@
           }catch{}
           if(user?.uid!==nextUser.uid)return;
         }
-        let firstSnapshot = true;
-        unsubscribe = storeApi.onSnapshot(firestoreDoc, { includeMetadataChanges: true }, (snap) => {
-          if (!user || user.uid !== nextUser.uid || deleting || deletedAccount) return;
-          if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
-            if(firstSnapshot&&!conflict)status(navigator.onLine?'Connecting to the cloud':'Offline',
-              'Waiting for the server; your local records stay available.',navigator.onLine?'Connecting':'Saved offline');
-            return;
-          }
-          if (firstSnapshot) {
-            firstSnapshot = false;
-            initialized = true;
-            const local = bridge.snapshot();
-            if (!snap.exists()) {
-              if(baseRevision===null)rememberRevision("missing");
-              recordPending();
-              flush();
-            } else if (pending) {
-              // The transaction compares the last confirmed revision before replacing anything.
-              status('Checking offline changes', 'Comparing this device with the current cloud copy…', 'Syncing…');
-              flush();
-            } else {
-              const remote = snap.data()?.state;
-              if (!remote || remote.version !== 1) {
-                initialized=false;
-                status('Cloud format problem', 'The saved data could not be loaded. Your local data is untouched.', 'Sync paused');
-                return;
-              }
-              // Don't silently discard earlier guest-mode entries.
-              if (!owner && hasUsefulLocalContent(local)) {
-                const backupKey = 'steward.precloud.' + Date.now();
-                try { localStorage.setItem(backupKey, JSON.stringify(local)); } catch {}
-                bridge.notice('Your cloud plan was loaded. Your earlier local plan was saved as a browser backup.');
-              }
-              if(!bridge.applyRemote(remote)){initialized=false;return;}
-              rememberRevision(cloudRevision(snap));
-              status('Up to date', 'Your plan is available across devices signed in with this Google account.', 'Cloud synced');
+        let listenerGeneration=0;
+        function subscribe(){
+          if(unsubscribe)unsubscribe();
+          const generation=++listenerGeneration;
+          let firstSnapshot=true,queue=Promise.resolve();
+          const active=()=>current(nextUser.uid,session)&&generation===listenerGeneration;
+          async function consume(snap){
+            if(!active())return;
+            if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
+              if(firstSnapshot&&!conflict&&vaultMode!=="locked")status(navigator.onLine?"Connecting to the cloud":"Offline","Waiting for the server; your local records stay available.",navigator.onLine?"Connecting":"Saved offline");
+              return;
             }
-            return;
-          }
-          if (snap.metadata.hasPendingWrites || uploading || pending || conflict) return;
-          if (snap.exists()) {
-            const remote = snap.data()?.state;
-            if (remote && remote.version === 1 && JSON.stringify(remote) !== JSON.stringify(bridge.snapshot())) {
-              if(!bridge.applyRemote(remote))return;
-              rememberRevision(cloudRevision(snap));
-              status('Updated from another device', 'Your latest plan is here.', 'Cloud synced');
-            } else if(remote&&remote.version===1){
-              rememberRevision(cloudRevision(snap));
-              status('Up to date', 'Your plan is available across your signed-in devices.', 'Cloud synced');
-            }else{
-              initialized=false;
-              status('Cloud format problem','Your local records are unchanged.','Sync paused');
+            if(uploading){deferredSnapshot=true;return;}
+            const encrypted=encryptedDoc(snap);
+            if(encrypted&&!vaultKey){
+              rememberEncrypted(nextUser.uid);firstSnapshot=true;pauseVault();return;
             }
+            if(!encrypted&&(vaultKey||wasEncrypted(nextUser.uid))){
+              firstSnapshot=true;pauseVault("Encrypted cloud format changed unexpectedly. Your local data is untouched.");return;
+            }
+            if(!firstSnapshot&&(pending||conflict))return;
+            const key=vaultKey,serial=changeSerial,priorRevision=baseRevision;
+            let remote;
+            try{remote=await readRemote(snap,key,nextUser.uid);}
+            catch{if(active()){firstSnapshot=true;pauseVault("Could not unlock the encrypted cloud plan. Check your recovery key; local data is unchanged.");}return;}
+            if(!active()||key!==vaultKey)return;
+            if(uploading){deferredSnapshot=true;return;}
+            if(!firstSnapshot&&(pending||conflict||serial!==changeSerial||priorRevision!==baseRevision))return;
+            vaultMode=encrypted?"unlocked":"plain";
+            if(firstSnapshot){
+              firstSnapshot=false;initialized=true;
+              const local=bridge.snapshot();
+              if(!snap.exists()){
+                if(baseRevision===null)rememberRevision("missing");
+                recordPending();flush();
+              }else if(!remote||remote.version!==1){
+                initialized=false;status("Cloud format problem","The saved data could not be loaded. Your local data is untouched.","Sync paused");
+              }else if(pending){
+                status("Checking offline changes","Comparing this device with the current cloud copy…","Syncing…");flush();
+              }else{
+                if(!owner&&hasUsefulLocalContent(local)){
+                  try{localStorage.setItem("steward.precloud."+Date.now(),JSON.stringify(local));}
+                  catch{initialized=false;status("Sync paused","Could not save an earlier local backup. Export it before continuing.","Sync paused");return;}
+                  bridge.notice("Your earlier local plan was saved as a readable browser backup.");
+                }
+                if(!bridge.applyRemote(remote)){initialized=false;return;}
+                rememberRevision(cloudRevision(snap));
+                status("Up to date",encrypted?"Encrypted cloud plan unlocked on this device.":"Your plan is available across your signed-in devices.","Cloud synced");
+              }
+              return;
+            }
+            if(remote?.version===1){
+              if(canonical(remote)!==canonical(bridge.snapshot())&&!bridge.applyRemote(remote))return;
+              rememberRevision(cloudRevision(snap));
+              status("Up to date",encrypted?"Encrypted cloud plan is up to date.":"Your latest plan is here.","Cloud synced");
+            }else{initialized=false;status("Cloud format problem","Your local records are unchanged.","Sync paused");}
           }
-        }, (error) => {
-          console.warn('Steward Firestore:', error);
-          status('Cloud sync paused', describeError(error), 'Local only');
-        });
+          unsubscribe=storeApi.onSnapshot(firestoreDoc,{includeMetadataChanges:true},snap=>{
+            if(!active())return;
+            if(uploading&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){deferredSnapshot=true;return;}
+            queue=queue.then(()=>consume(snap)).catch(()=>{if(active()){initialized=false;status("Cloud sync paused","Could not safely load the cloud plan. Local records are unchanged.","Sync paused");}});
+          },()=>{
+            if(active()){initialized=false;status("Cloud sync paused","Cloud connection could not be verified.","Sync paused");}
+          });
+        }
+        restartVault=subscribe;
+        subscribe();
       }, (error) => {
         console.warn('Steward authentication:', error);
         status('Sign-in unavailable', describeError(error), 'Local only');
@@ -529,6 +590,68 @@
       setSignInBusy(true);
     }
   }
+
+  $("vault-start")?.addEventListener("click",()=>{
+    if(!vaultCap||!vault?.available?.()||vaultMode!=="plain"||!initialized||pending||uploading||conflict||!user||deleting||deletedAccount)return;
+    generated=vault.generate();$("vault-generated").value=generated;$("vault-confirm").value="";$("vault-setup").hidden=false;renderVault("Save the generated key before confirming. Nothing has been encrypted yet.");
+  });
+  $("vault-copy")?.addEventListener("click",async()=>{
+    if(!generated)return;
+    try{await navigator.clipboard.writeText(generated);renderVault("Recovery key copied. Save it in a password manager and clear your clipboard afterward.");}
+    catch{renderVault("Copy unavailable. Select and copy the recovery key manually.");}
+  });
+  $("vault-cancel")?.addEventListener("click",()=>{if(vaultBusy)return;clearGenerated();renderVault();});
+  $("vault-enable")?.addEventListener("click",async()=>{
+    if(!user||!generated||vaultMode!=="plain"||!vaultCap||vaultBusy||uploading||!initialized||pending||conflict||deleting||deletedAccount||!navigator.onLine)return;
+    if($("vault-confirm").value.trim()!==generated){renderVault("Paste the exact saved recovery key to confirm.");return;}
+    if(!window.confirm("Encrypt your current cloud plan? Save your key and a secure backup first. Older versions cannot sync afterward. Steward cannot reset your recovery key."))return;
+    const uid=user.uid,session=authSerial,expected=baseRevision,ref=firestoreDoc,serial=changeSerial,secret=generated;
+    const revision="r-"+globalThis.crypto.randomUUID(),payload=bridge.snapshot();
+    vaultBusy=true;uploading=true;renderVault("Checking and encrypting your confirmed cloud copy…");
+    try{
+      if(!await loadVaultConfig()||!current(uid,session))throw Error("Encryption unavailable.");
+      const key=await vault.importKey(secret);
+      const envelope=await vault.seal(key,uid,revision,payload);
+      const result=await runTransaction(firestore,async tx=>{
+        if(!current(uid,session))throw Error("Account changed.");
+        const snap=await tx.get(ref);
+        if(!current(uid,session)||!snap.exists()||encryptedDoc(snap)||cloudRevision(snap)!==expected||canonical(snap.data()?.state)!==canonical(payload))return false;
+        tx.set(ref,{...envelope,updatedAt:serverTimestamp()});return true;
+      });
+      if(!current(uid,session))return;
+      if(!result){initialized=false;clearGenerated();status("Sync paused","Cloud plan changed before encryption. Reopen Steward online and review your copies. No migration was committed by this attempt.","Sync paused");return;}
+      rememberEncrypted(uid);vaultKey=key;vaultMode="unlocked";rememberRevision("rev:"+revision);
+      // Invalidate queued pre-migration snapshots. A fresh server snapshot
+      // confirms the encrypted envelope before the next edit can be sent.
+      initialized=false;clearGenerated();status("Encrypted sync enabled","Confirming your encrypted cloud plan. Keep your recovery key safe.","Syncing…");
+      deferredSnapshot=true;
+    }catch{
+      if(current(uid,session)){initialized=false;vaultMode="checking";clearGenerated();status("Encryption not confirmed","Keep your saved recovery key and backup. Reopen Steward online to check whether migration completed before making changes.","Sync paused");}
+    }finally{
+      if(authSerial===session){
+        uploading=false;
+        if(current(uid,session)){
+          vaultBusy=false;renderVault();
+          if(deferredSnapshot&&vaultMode==="unlocked"){deferredSnapshot=false;restartVault?.();}
+          else{deferredSnapshot=false;if(initialized&&pending)flush();}
+        }
+      }
+    }
+  });
+  $("vault-open")?.addEventListener("click",async()=>{
+    if(!user||vaultMode!=="locked"||vaultBusy||deleting||deletedAccount||!navigator.onLine||!vault?.available?.())return;
+    const uid=user.uid,session=authSerial,ref=firestoreDoc,input=$("vault-key"),secret=input.value;input.value="";
+    vaultBusy=true;renderVault("Checking your recovery key…");
+    try{
+      const key=await vault.importKey(secret),snap=await getDocFromServer(ref);
+      if(!current(uid,session))return;
+      if(!encryptedDoc(snap))throw Error("Encrypted plan unavailable.");
+      await readRemote(snap,key,uid);
+      if(!current(uid,session))return;
+      vaultKey=key;initialized=false;vaultMode="unlocked";restartVault?.();
+    }catch{if(current(uid,session))pauseVault("Could not unlock. Check your recovery key and connection. No cloud data was changed.");}
+    finally{if(current(uid,session)){vaultBusy=false;renderVault(vaultMode==="locked"?"Could not unlock. Check your recovery key and connection. No cloud data was changed.":undefined);}}
+  });
 
   start();
 })();

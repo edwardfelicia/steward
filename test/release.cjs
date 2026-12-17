@@ -19,7 +19,7 @@ assert.ok(html.includes('data-tab="updates"'));
 assert.ok(html.includes('src="./release-info.js"'));
 assert.equal(sw.match(/const CACHE_NAME = "steward-shell-v(\d+)"/)?.[1],String(version));
 assert.equal(read("bible-reader.js").match(/const SHELL_CACHE = "steward-shell-v(\d+)"/)?.[1],String(version));
-for(const name of ["release.json","release-info.js","personal-study.js"]){
+for(const name of ["release.json","release-info.js","personal-study.js","cloud-vault.js"]){
  assert.ok(sw.includes('"./'+name+'"'),name+" must be available offline");
  assert.ok(read(".github/workflows/deploy-pages.yml").split("\n").some(l=>l.trim().startsWith("cp index.html ")&&l.includes(name)),name+" must be deployed");
 }

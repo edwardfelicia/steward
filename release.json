@@ -1,6 +1,20 @@
 {
-  "version": 32,
+  "version": 33,
   "history": [
+    {
+      "version": 33,
+      "date": "2026-12-17",
+      "title": "Private cloud sync and privacy layout",
+      "changes": [
+        "Prepare optional device-side AES-GCM encryption for the synced plan using a recovery key. Existing plans stay unchanged until their owner deliberately enables encryption after Firebase activation.",
+        "Keep encrypted sync locked until the correct recovery key is supplied; protect migrated plans against old-client plaintext replacement with updated rules.",
+        "Align Privacy & data cards and simplify the distinction between local, ordinary cloud and encrypted cloud records.",
+        "Encryption setup requires separately reviewed Firebase rules and an enabled configuration flag. Device storage, earlier copies and exports are not encrypted by this feature."
+      ],
+      "prs": [
+        29
+      ]
+    },
     {
       "version": 32,
       "date": "2026-12-17",

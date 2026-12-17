@@ -15,11 +15,33 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/stewardAdmins/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/stewardAdmins/$(request.auth.uid)).data.enabled == true;
     }
+    // Encrypted documents contain only ciphertext and synchronization metadata.
+    // The activation gate controls migration, never downgrades or encrypted edits.
+    function encrypted(d) { return d.keys().hasAny(['cipherVersion']); }
+    function validEncrypted(d) {
+      return d.keys().hasAll(['cipherVersion','nonce','ciphertext','revision','updatedAt']) &&
+        d.keys().hasOnly(['cipherVersion','nonce','ciphertext','revision','updatedAt']) &&
+        d.cipherVersion == 1 && d.nonce is string && d.nonce.size() == 16 &&
+        d.nonce.matches('^[A-Za-z0-9_-]{16}$') &&
+        d.ciphertext is string && d.ciphertext.size() >= 22 && d.ciphertext.size() <= 950000 &&
+        d.ciphertext.matches('^[A-Za-z0-9_-]+$') &&
+        d.revision is string && d.revision.matches('^r-[A-Za-z0-9-]{1,100}$') &&
+        d.updatedAt == request.time;
+    }
+    function deletionMarkerAfter(uid) {
+      return enabled('deletionEnabled') && existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(uid));
+    }
     // Keep existing owner-only plan access. Never grant an analytics admin access
     // to other users' private plans. A deletion marker blocks stale-client writes.
     match /users/{userId}/private/{documentId} {
-      allow read, delete: if owner(userId) && documentId == "steward";
-      allow create, update: if owner(userId) && documentId == "steward" && notDeleted(userId);
+      allow read: if owner(userId) && documentId == "steward";
+      allow delete: if owner(userId) && documentId == "steward" &&
+        (deletionMarkerAfter(userId) || !exists(/databases/$(database)/documents/users/$(userId)/private/steward) || !encrypted(resource.data));
+      allow create: if owner(userId) && documentId == "steward" && notDeleted(userId) &&
+        (!encrypted(request.resource.data) || (enabled('encryptionEnabled') && validEncrypted(request.resource.data)));
+      allow update: if owner(userId) && documentId == "steward" && notDeleted(userId) &&
+        (encrypted(resource.data) ? validEncrypted(request.resource.data) :
+          (!encrypted(request.resource.data) || (enabled('encryptionEnabled') && validEncrypted(request.resource.data))));
     }
     // Only project administrators using trusted Firebase IAM tools create
     // activation or administrator documents. Browser clients cannot grant roles.
