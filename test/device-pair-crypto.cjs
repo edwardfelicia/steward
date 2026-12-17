@@ -12,6 +12,8 @@ const pair=require("../device-pair-crypto.js");
  assert(pair.validPublic(host.publicKey));
  assert(pair.validPublic(guest.publicKey));
  const link=pair.link("https://example.org/steward/",id,host.publicKey);
+ assert.throws(()=>pair.link("http://untrusted.example/steward/",id,host.publicKey));
+ assert.match(pair.link("http://127.0.0.1:8765/steward/",id,host.publicKey),/^http:\/\/127\.0\.0\.1/);
  const parsed=pair.parse(new URL(link).hash);
  assert.deepEqual(parsed,{id,hostPublic:host.publicKey});
  assert.equal(pair.parse("#steward-pair=bad"),null);
