@@ -58,6 +58,7 @@
   const savePlaceButton=document.getElementById("bible-save-place");
   const sizeSelect=document.getElementById("bible-font-size");
   const spacingSelect=document.getElementById("bible-line-spacing");
+  const jumpRow=document.getElementById("bible-jump-row"),jumpInput=document.getElementById("bible-jump-reference");
   const readLocal=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
   const writeLocal=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
   const chapterRef=()=>current.book+" "+current.chapter;
@@ -529,6 +530,9 @@
     if(independentReading&&options.verse)writeLocal(placeKey,{ref:chapterRef(),verse:pendingVerse});
     if(optionsPanel)optionsPanel.hidden=true;
     if(bookmarkPanel)bookmarkPanel.hidden=true;
+    if(jumpRow)jumpRow.hidden=!independentReading;
+    if(jumpInput)jumpInput.value="";
+    dialog.querySelector('[data-bible-action="reading-options"]')?.setAttribute("aria-expanded","false");
     setFocusMode(false);
     applyReaderTheme();applyReadingStyle();configureReaderNotes();
     if(contextLabel)contextLabel.textContent=independentReading?"INDEPENDENT READING":"SELECTED PASSAGE · YOUR INDEPENDENT PLACE IS SAVED";
@@ -891,6 +895,27 @@
       return;
     }
     if(a==="focus"){rememberVerse();setFocusMode(!focusReading);if(independentReading)restoreVerse(savedVerse());return;}
+    if(a==="jump"){
+      if(!independentReading||!jumpInput)return;
+      const match=jumpInput.value.trim().match(/^(.+?)\s+(\d+)(?:\s*:\s*(\d+))?$/);
+      if(!match){bridge.notice?.("Enter a book and chapter, for example John 3:16.");return;}
+      const ticket=readerTicket;
+      try{
+        const manifest=await loadManifest();
+        if(!readerActive||!independentReading||ticket!==readerTicket)return;
+        const book=manifest.books.find(b=>b.name.toLowerCase()===match[1].trim().toLowerCase());
+        const chapter=Number(match[2]),verse=match[3]?Number(match[3]):1;
+        if(!book||!Number.isInteger(chapter)||chapter<1||chapter>book.chapters||!Number.isInteger(verse)||verse<1||verse>190){
+          bridge.notice?.("Check the book, chapter and verse. Use the full book name.");return;
+        }
+        // Validate the reference against the offline public-domain chapter.
+        const chapterText=await loadBsbBook(book.name,manifest);
+        if(!readerActive||!independentReading||ticket!==readerTicket)return;
+        if(!chapterText?.chapters?.[chapter-1]?.[verse-1]){bridge.notice?.("This verse could not be found. Check the reference.");return;}
+        open(book.name+" "+chapter,{independent:true,verse});
+      }catch{bridge.notice?.("Reference navigation needs the local Bible index. Try again online.");}
+      return;
+    }
     if(a==="bookmarks"){if(bookmarkPanel){renderBookmarks();bookmarkPanel.hidden=!bookmarkPanel.hidden;}return;}
     if(a==="bookmark"){
       if(!independentReading||renderedChapter!==chapterRef())return;
