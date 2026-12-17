@@ -43,6 +43,7 @@ jobs:
           node test/cloud-guard.cjs
           node test/cloud-vault.cjs
           node test/encrypted-sync.cjs
+          node test/device-pair-crypto.cjs
       - name: Verify optional WEB pack
         run: |
           python3 - <<'PY'
@@ -95,4 +96,4 @@ jobs:
       - name: Install isolated emulator test dependencies
         run: npm install --no-save --no-package-lock firebase@11.10.0 @firebase/rules-unit-testing@4.0.1 firebase-tools@14.17.0
       - name: Test permissions against the Firestore emulator (demo project only)
-        run: npx firebase emulators:exec --only firestore --project demo-steward --config firebase.emulator.json "node test/privacy-rules.cjs"
+        run: npx firebase emulators:exec --only firestore --project demo-steward --config firebase.emulator.json "node test/privacy-rules.cjs && node test/device-pair-rules.cjs"
