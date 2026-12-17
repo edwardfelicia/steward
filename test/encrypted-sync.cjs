@@ -65,10 +65,11 @@ function client(db,{storage=new Map(),local=state("local placeholder")}={}){
  // Existing encrypted account sync works after turning off new migrations.
  db.docs.set("stewardOps/config",{version:1,encryptionEnabled:false});
  b.edit("other device update");
- await until(()=>db.writes===before+1&&a.local.notes.a==="other device update","two device encrypted update");
+ await until(()=>db.writes===before+1&&a.local.notes.a==="other device update"&&b.status()==="Up to date","two device encrypted update");
  assert.equal(db.docs.get(path).state,undefined);
  await b.signOut();
- await until(()=>b.status()==="Sign in to sync","sign out clears key");
+ await until(()=>["Sign in to sync","Signed out"].includes(b.status())&&b.$("vault-unlock").hidden,"sign out clears key");
+ assert.equal(b.local.notes.a,"reset");assert.equal(b.$("vault-key").value,"");
  const c=client(db,{storage:new Map(a.storage),local:a.local});
  await until(()=>!c.$("vault-unlock").hidden,"reopen locked");
  c.edit("offline-like locked edit");await turn();assert.equal(db.writes,before+1);
