@@ -340,6 +340,7 @@ async function privacyLayout(browser){
 async function booksMobile(browser){
   const {context,page:p,errors}=await fresh(browser,{width:360,height:800},"2026-12-18T04:00:00Z");
   try{
+    await p.locator('#onboard-step1 input[name="books"]').check();
     await finish(p);
     const plan=await p.evaluate(()=>{
       const sessions=[
