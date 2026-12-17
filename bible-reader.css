@@ -209,3 +209,31 @@
  #screen-bible .bible-reader-footer .bible-paging{width:auto;flex:1 1 150px}
  #screen-bible .bible-reader-footer button,#screen-bible .bible-reader-footer a{padding-inline:8px;font-size:11px;white-space:normal}
 }
+
+
+/* v30 reading workspace: comfortable type, visible controls and a reversible focus mode. */
+#screen-bible .bible-reader-page .bible-verse-list{font-size:var(--reader-font-size,19px);line-height:var(--reader-line-spacing,1.8)}
+#screen-bible .bible-reader-page .bible-verse{font-size:inherit;line-height:inherit}
+.bible-reading-options{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.bible-reading-options label{display:grid;gap:4px;flex:1 1 120px;color:var(--muted);font-size:11px;font-weight:700}
+.bible-reading-options select{min-height:44px;width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink)}
+.bible-reading-options small{flex-basis:100%;font-size:11px;color:var(--muted)}
+.bible-bookmarks{max-height:160px;overflow:auto;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.bible-bookmark-row,.bible-reference-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bible-bookmark-row .btn{min-height:40px;padding:6px 10px}
+.bible-reference-bar .text-action{min-height:34px;white-space:normal;text-align:right;font-size:11px}
+#screen-bible .reading-focus .bible-reader-tools,#screen-bible .reading-focus .bible-reader-progress,
+#screen-bible .reading-focus .bible-reading-options,#screen-bible .reading-focus .bible-bookmarks,
+#screen-bible .reading-focus .bible-reference-bar,#screen-bible .reading-focus #bible-online-link{display:none}
+#screen-bible .reading-focus .bible-dialog-bar{padding-bottom:8px}
+#screen-bible .reading-focus .bible-reading-header{margin-bottom:14px}
+#screen-bible .bible-dialog-actions .bible-theme-btn{min-height:40px}
+@media(max-width:600px){
+ #screen-bible .bible-dialog-bar{align-items:flex-start}
+ #screen-bible .bible-dialog-actions{gap:5px;max-width:60%}
+ #screen-bible .bible-dialog-actions .bible-theme-btn{padding:6px 8px}
+ .bible-reading-options{gap:6px;padding:6px 0}
+ .bible-reading-options select{font-size:12px}
+ .bible-reference-bar{flex-shrink:0}
+ .bible-bookmarks{max-height:110px}
+}
