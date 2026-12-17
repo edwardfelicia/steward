@@ -8,7 +8,8 @@
       "changes": [
         "Show the version of the app page currently loaded on this device.",
         "Add What's new, release history and an explicit check for newer releases.",
-        "Group future changes into a single numbered release with verification and a changelog."
+        "Group future changes into a single numbered release with verification and a changelog.",
+        "Keep light, dark and match-device appearance on the current device without triggering cloud sync."
       ],
       "prs": []
     },
