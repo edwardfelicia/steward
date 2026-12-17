@@ -504,8 +504,43 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <div class="more-options">
           <button type="button" class="more-option" data-tab="later"><span aria-hidden="true">▤</span>
             <span><strong>Saved for Later</strong><small>Ideas and responsibilities you've chosen to keep.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" data-tab="help"><span aria-hidden="true">?</span>
+            <span><strong>Help &amp; Getting Started</strong><small>Learn what Steward does and what its terms mean.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="settings"><span aria-hidden="true">⚙</span>
             <span><strong>Settings</strong><small>Reading, worship, household and account preferences.</small></span><b aria-hidden="true">›</b></button>
+        </div>
+      </section>
+      <section id="screen-help" class="screen" aria-labelledby="help-title" hidden>
+        <div class="page-heading"><div><span class="eyebrow dark">A LITTLE GUIDANCE</span><h1 id="help-title">Help &amp; Getting Started</h1><p>Learn at your own pace. You never need to use every part of Steward.</p></div></div>
+        <div class="help-center">
+          <section class="panel help-start">
+            <h2>What is Steward?</h2><p>A personal space to read the Bible, pray, grow in understanding, care for your household and manage responsibilities faithfully. It supports your walk with Christ; it is not a measure of your faith or a substitute for your local church.</p>
+            <div class="help-actions"><button type="button" class="btn primary" data-open-bible="true">Open Bible</button><button type="button" class="btn secondary" data-action="review-setup">Review my setup</button></div>
+            <p class="setup-footnote">Revisiting setup does not reset your reading history, notes or saved records. You choose whether to change your preferences.</p>
+          </section>
+          <section class="panel help-topics" aria-label="How to use Steward">
+            <h2>How do I use it?</h2>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Read the Bible independently</summary><p>Choose Bible in the main navigation, pick a book and chapter, and read. The independent reader remembers your last chapter on this device, separately from Private and Family Worship. You do not need a reading plan.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Begin personal Scripture and prayer</summary><p>Enable Read Scripture and pray in your setup. Open Today or Worship, choose Private Worship, and read the suggested passage. Mark it read only when you choose. Reflect or pray if you wish. Unfinished passages stay available without penalties.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Lead family worship</summary><p>Enable Family Worship when you want to lead your household. Prepare a session or begin directly, then sing a hymn, read Scripture, discuss, learn a catechism question and pray. A public share link includes approved session content, never your private leader notes or prayer requests.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Use prayer lists and reading plans</summary><p>Private Worship offers a personal prayer list and Scripture plan. Family Worship has a separate family-safe prayer list. In More → Settings, open More preferences to change the reading plan or optional study sections. Plans and prayer lists are aids, not obligations.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Read offline and sync across devices</summary><p>The included Berean Standard Bible (BSB) is available offline after the app downloads it. Other Bible translations may need a lawful personal copy or internet access. Google sign-in can sync your saved plan, but your imported Bible and book files and independent Bible chapter position stay on each device. Reopen the app online to receive updates.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Change what you see</summary><p>Open More → Settings → Review my setup to turn optional features on or off. Choose a Bible translation or app appearance in Settings. You can turn off planning without losing your worship history.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What about Sundays?</summary><p>Steward sets the Lord's Day apart for gathered corporate worship and rest. It does not prompt ordinary task planning or weekday worship routines. You can still voluntarily open the Bible and saved resources.</p></details>
+          </section>
+          <section class="panel help-topics" aria-label="Christian terms explained">
+            <h2>Words you may encounter</h2>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Scripture</summary><p>The Bible, God's written Word.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Private worship</summary><p>Personal time with God through Scripture, prayer, reflection and praise.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Family worship</summary><p>A time at home to read Scripture, sing, discuss biblical truth and pray together.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Corporate worship</summary><p>Gathering with your local church to worship God, hear His Word preached, pray and encourage one another.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Hymn</summary><p>A song of praise to God, often sung together.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Catechism</summary><p>A way to learn foundational Christian beliefs through questions and answers. Steward includes the Baptist Catechism for study and practice.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Confession of faith</summary><p>An organized summary of biblical doctrines. Steward includes the 1689 Baptist Confession as an optional Reformed Baptist study resource.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Discipleship</summary><p>Learning to follow Jesus Christ and growing in faith, understanding and obedience.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Stewardship</summary><p>Faithfully caring for the time, relationships, abilities and resources God has entrusted to you.</p></details>
+          </section>
+          <button type="button" class="btn text" data-tab="more">← Back to More</button>
         </div>
       </section>
       <section id="screen-later" class="screen" aria-labelledby="later-title" hidden>
@@ -702,7 +737,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       personalRhythm: true, familyRhythm: false, presenceRhythm: false,
       familyRole: 'none', booksEnabled: false, responsibilitiesEnabled: false,
       householdSize: 1, includeSpouse: false },
-    days: {}, later: [], books: [], worship: cleanWorship({}), discipleship: cleanDiscipleship({})
+    days: {}, later: [], books: [], worship: cleanWorship({options:{translation:'BSB'}}), discipleship: cleanDiscipleship({})
   });
   const safeText = (val, max = 180) => String(val == null ? '' : val).slice(0, max);
   const escapeHtml = (val) => safeText(val, 1000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -1108,12 +1143,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
   }
   function switchTab(name, options = {}) {
-    activeTab = ['today','worship','books','more','later','settings'].includes(name) ? name : 'today';
+    activeTab = ['today','worship','books','more','later','settings','help'].includes(name) ? name : 'today';
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
       const on = b.dataset.tab === activeTab ||
         (b.classList.contains('nav-btn') && b.dataset.tab === 'more' &&
-          ['later','settings'].includes(activeTab));
+          ['later','settings','help'].includes(activeTab));
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     });
