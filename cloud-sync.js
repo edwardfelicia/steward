@@ -149,7 +149,7 @@
   }
 
   function recordPending() {
-    if(deleting||deletedAccount)return;
+    if(deletedAccount)return;
     if(!user){
       // Firebase may not have initialized yet on an offline device. Keep the
       // pending flag attached to the owner of the currently cached plan.
@@ -159,6 +159,7 @@
     pending = true;
     changeSerial++;
     try { localStorage.setItem(pendingKey(user.uid), '1'); } catch {}
+    if(deleting)return;
     if(conflict){showConflict(conflict);return;}
     status('Saved on this device', navigator.onLine ? 'Sending your changes to the cloud…' : 'Offline. Your plan will sync when you reconnect.', navigator.onLine ? 'Syncing…' : 'Saved offline');
     clearTimeout(pendingTimer);
@@ -356,8 +357,8 @@
             batch.delete(ref);
             await batch.commit();
           }
-          committed=true;deletedAccount=true;pending=false;
-          assertCurrent(uid);
+          committed=true;assertCurrent(uid);
+          deletedAccount=true;pending=false;
           try{localStorage.removeItem(pendingKey(uid));localStorage.removeItem(revisionKey(uid));}catch{}
           window.StewardPrivacy?.markDeleted?.();
           status("Cloud plan deleted","Finish removing the Steward sign-in in Privacy & data.","Sync paused");
