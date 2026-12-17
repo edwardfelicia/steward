@@ -20,7 +20,8 @@ function reset({preserveLink=true}={}){
 }
 const current=(uid,token)=>account?.uid===uid&&epoch===token;
 function refresh(){
- visible("pair-panel",Boolean(request||account&&enabled&&account.isUnlocked()));
+ visible("pair-panel",Boolean(request||role||account&&enabled&&account.isUnlocked()));
+ visible("pair-cancel",Boolean(role||!$("pair-escrow-flow")?.hidden));
  visible("pair-host-start",Boolean(!request&&account&&enabled&&account.isUnlocked()&&!role));
  if(request&&!account)message("Sign in to Steward with the SAME Google account as the trusted device to accept its invitation.");
  if(request&&account&&!enabled)message("Device pairing is not activated. Use your saved recovery key file instead.");
@@ -84,6 +85,7 @@ async function offer(){
     message("The new device confirmed an encrypted unlock. Pairing completed. You can close this invitation.");
     visible("pair-host-approve",false);
     cleanupListener();
+    void account.api.deleteDoc(ref).catch(()=>{});
    }
   },()=>message("Pairing connection failed. Your recovery key remains on this browser."));
   scheduleExpiry(uid,token,expiresAt);
@@ -187,6 +189,11 @@ $("pair-link-copy")?.addEventListener("click",async()=>{
  try{await navigator.clipboard.writeText(host.link);message("Pairing invitation link copied. Open it only on your new device.");}
  catch{message("Copy not available. Scan the QR code instead.");}
 });
-if(request){visible("pair-panel",true);message("Pairing invitation detected. Sign in with the same Google account to continue.");}
+if(request){
+ visible("pair-panel",true);message("Pairing invitation detected. Sign in with the same Google account to continue.");
+ // The QR opens the app at its normal URL, then brings the relevant privacy
+ // panel into view without requiring the user to locate it in More.
+ setTimeout(()=>document.querySelector('#screen-more [data-tab="privacy"]')?.click(),0);
+}
 window.StewardPairing=Object.freeze({connect,disconnect,refresh});
 })();
