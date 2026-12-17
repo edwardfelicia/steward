@@ -1,0 +1,75 @@
+// Release integrity, version comparison, offline behavior and cache-bypass regression.
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
+const read=path=>fs.readFileSync(path,"utf8");
+const manifest=JSON.parse(read("release.json")),version=manifest.version,html=read("index.html"),sw=read("sw.js");
+assert.ok(Number.isSafeInteger(version)&&version>0);
+assert.equal(manifest.history[0].version,version,"Newest note must match release manifest");
+assert.equal(manifest.history.length,new Set(manifest.history.map(x=>x.version)).size);
+for(let i=0;i<manifest.history.length;i++){
+ const r=manifest.history[i];assert.match(r.date,/^\d{4}-\d{2}-\d{2}$/);
+ assert.ok(r.title&&r.changes.length&&r.changes.every(x=>typeof x==="string"));
+ if(i)assert.ok(manifest.history[i-1].version>r.version,"Release notes are newest first");
+}
+const recordedPrs=new Set(manifest.history.flatMap(x=>x.prs));
+for(let pr=1;pr<=24;pr++)assert.ok(recordedPrs.has(pr),"Historical PR "+pr+" must remain in release history");
+assert.match(html,new RegExp('id="app-version"[^>]+data-release-version="'+version+'"[^>]*>Steward · v'+version+'</button>'));
+assert.ok(html.includes("Loaded version: v"+version));
+assert.ok(html.includes('data-tab="updates"'));
+assert.ok(html.includes('src="./release-info.js"'));
+assert.equal(sw.match(/const CACHE_NAME = "steward-shell-v(\d+)"/)?.[1],String(version));
+assert.equal(read("bible-reader.js").match(/const SHELL_CACHE = "steward-shell-v(\d+)"/)?.[1],String(version));
+for(const name of ["release.json","release-info.js","personal-study.js"]){
+ assert.ok(sw.includes('"./'+name+'"'),name+" must be available offline");
+ assert.ok(read(".github/workflows/deploy-pages.yml").split("\n").some(l=>l.trim().startsWith("cp index.html ")&&l.includes(name)),name+" must be deployed");
+}
+const swEvents={};
+vm.runInNewContext(sw,{self:{registration:{scope:"https://example.test/steward/"},addEventListener:(n,fn)=>swEvents[n]=fn},URL});
+let intercepted=false;
+swEvents.fetch({request:{method:"GET",url:"https://example.test/steward/release.json?latest=123"},respondWith(){intercepted=true}});
+assert.equal(intercepted,false,"Online version check must not receive cached metadata");
+
+function element(tag){return {tag,children:[],dataset:{},hidden:false,disabled:false,textContent:"",events:{},
+ append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},addEventListener(type,cb){this.events[type]=cb}}}
+const ids=["app-version","release-check-status","release-history-list","release-check","release-reload","screen-updates"];
+const nodes=Object.fromEntries(ids.map(id=>[id,element(id)]));
+nodes["app-version"].dataset.releaseVersion=String(version);
+nodes["screen-updates"].hidden=true;
+let mode="same",calls=[],reloads=0;
+const newer={version:version+1,history:[{version:version+1,date:"2026-12-17",title:"Test release",changes:["Synthetic change"],prs:[]},...manifest.history]};
+const older={version:version-1,history:manifest.history.filter(r=>r.version<version)};
+const fetch=async (url,options)=>{
+ calls.push({url:String(url),options});
+ if(mode==="offline")throw Error("offline");
+ const value=mode==="newer"?newer:mode==="older"?older:manifest;
+ return {ok:true,json:async()=>value};
+};
+const window={location:{href:"https://example.test/steward/?private=not-shared",reload(){reloads++}}};
+const context=vm.createContext({window,document:{getElementById:id=>nodes[id]||null,createElement:element},URL,Date,AbortController,setTimeout,clearTimeout,fetch});
+vm.runInContext(read("release-info.js"),context);
+const status=nodes["release-check-status"],reload=nodes["release-reload"],list=nodes["release-history-list"];
+(async()=>{
+ await window.StewardRelease.check();
+ assert.match(status.textContent,/up to date/i);
+ assert.equal(reload.hidden,true);
+ assert.equal(list.children.length,manifest.history.length);
+ assert.match(calls[0].url,/release\.json\?latest=\d+$/);
+ assert.doesNotMatch(calls[0].url,/private=/);
+ assert.equal(calls[0].options.cache,"no-store");
+ assert.equal(calls[0].options.credentials,"omit");
+ mode="newer";await window.StewardRelease.check();
+ assert.match(status.textContent,new RegExp("Update available: v"+(version+1)));
+ assert.equal(reload.hidden,false);
+ assert.equal(nodes["app-version"].dataset.releaseVersion,String(version),"Published version cannot relabel the loaded app");
+ assert.equal(reloads,0,"Update never reloads automatically");
+ reload.events.click();assert.equal(reloads,1);
+ mode="older";await window.StewardRelease.check();
+ assert.match(status.textContent,/could not be confirmed/);
+ assert.equal(reload.hidden,true);
+ mode="offline";await window.StewardRelease.check();
+ assert.match(status.textContent,/could not be verified/);
+ assert.doesNotMatch(status.textContent,/up to date/i);
+ assert.equal(reload.hidden,true);
+ assert.ok(list.children.length>0,"Existing release history stays available");
+ console.log("PASS: version and release notes match, deployment assets included, live checks bypass offline cache, newer/older/offline states handled safely.");
+})().catch(error=>{console.error(error);process.exitCode=1;});
