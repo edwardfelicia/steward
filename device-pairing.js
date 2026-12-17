@@ -202,9 +202,7 @@ $("pair-link-copy")?.addEventListener("click",async()=>{
 });
 if(request){
  visible("pair-panel",true);message("Pairing invitation detected. Sign in with the same Google account to continue.");
- // The QR opens the app at its normal URL, then brings the relevant privacy
- // panel into view without requiring the user to locate it in More.
- setTimeout(()=>document.querySelector('#screen-more [data-tab="privacy"]')?.click(),0);
+ // The core app routes valid QR hashes to Privacy before this script initializes.
 }
 window.StewardPairing=Object.freeze({connect,disconnect,refresh});
 })();
