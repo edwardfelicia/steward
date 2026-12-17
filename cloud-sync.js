@@ -53,7 +53,7 @@
   async function forgetDevice(uid){
     try{await vault?.forgetDeviceKey?.(deviceScope(uid));return true;}catch{return false;}
   }
-  async function rememberDevice(uid,session,key,choice){
+  async function rememberDevice(uid,session,key,choice,secret=null,pairConsent=false){
     vaultRemembered=false;vaultRememberWarning="";
     if(!choice){
       if(!await forgetDevice(uid)&&current(uid,session))vaultRememberWarning="Could not remove a previously remembered key. Clear this site's data after exporting wanted records if using a shared device.";
@@ -64,6 +64,15 @@
       await vault.rememberDeviceKey(deviceScope(uid),key);
       if(!current(uid,session)){await forgetDevice(uid);return;}
       vaultRemembered=true;
+      // Pairing escrow is a distinct, unchecked-by-default choice. No raw
+      // recovery code is stored: a nonextractable local key encrypts a copy.
+      if(pairConsent&&secret&&vault?.rememberPairingMaterial){
+        try{await vault.rememberPairingMaterial(deviceScope(uid),secret);}
+        catch{vaultRememberWarning="This device was remembered, but QR pairing storage could not be enabled. Keep your saved recovery key.";}
+      }else if(vault?.forgetPairingMaterial){
+        try{await vault.forgetPairingMaterial(deviceScope(uid));}
+        catch{vaultRememberWarning="Could not verify removal of old QR pairing material. Review this browser's site data before sharing it.";}
+      }
     }catch{
       if(current(uid,session)){
         const removed=await forgetDevice(uid);
@@ -102,6 +111,7 @@
     if($("vault-recovery-file"))$("vault-recovery-file").disabled=vaultBusy||!navigator.onLine;
     if($("vault-forget")){$("vault-forget").hidden=!user||vaultMode!=="unlocked"||deletedAccount;$("vault-forget").disabled=vaultBusy||uploading||deleting;}
     renderVaultInvite();
+    window.StewardPairing?.refresh?.();
   }
   function vaultError(code){const e=Error("Encrypted sync needs attention.");e.code=code;return e;}
   function encryptedDoc(snap){return snap.exists()&&Boolean(vault?.isEncrypted?.(snap.data())||Object.prototype.hasOwnProperty.call(snap.data()||{},"cipherVersion"));}
@@ -523,6 +533,7 @@
       }
       authApi.onAuthStateChanged(firebaseAuth, async(nextUser) => {
         setSignInBusy(false);
+        window.StewardPairing?.disconnect?.();
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
         const previousUid=user?.uid;
@@ -574,6 +585,30 @@
           }catch{}
           if(user?.uid!==nextUser.uid)return;
         }
+        window.StewardPairing?.connect?.({
+          uid:nextUser.uid,scope:deviceScope(nextUser.uid),db:firestore,api:storeApi,
+          isUnlocked:()=>current(nextUser.uid,session)&&vaultMode==="unlocked"&&!pending&&!conflict&&!uploading&&!deleting&&!deletedAccount,
+          async verifySecret(secret){
+            if(!current(nextUser.uid,session))return false;
+            try{
+              const key=await vault.importKey(secret),snap=await getDocFromServer(firestoreDoc);
+              if(!current(nextUser.uid,session)||!encryptedDoc(snap))return false;
+              await readRemote(snap,key,nextUser.uid);
+              return current(nextUser.uid,session);
+            }catch{return false;}
+          },
+          async receiveSecret(secret,remember){
+            if(!current(nextUser.uid,session)||pending||conflict)return false;
+            // The initial authenticated Firestore snapshot may be in flight.
+            for(let n=0;n<40&&vaultMode==="checking"&&current(nextUser.uid,session);n++)
+              await new Promise(resolve=>setTimeout(resolve,100));
+            if(!current(nextUser.uid,session)||vaultMode!=="locked")return false;
+            if($("vault-unlock-remember"))$("vault-unlock-remember").checked=Boolean(remember);
+            if($("vault-unlock-pair-consent"))$("vault-unlock-pair-consent").checked=Boolean(remember&&$("pair-join-share")?.checked);
+            await unlockSecret(secret);
+            return current(nextUser.uid,session)&&vaultMode==="unlocked";
+          }
+        });
         let listenerGeneration=0;
         function subscribe(){
           if(unsubscribe)unsubscribe();
@@ -723,7 +758,7 @@
       if(!result){initialized=false;clearGenerated();status("Sync paused","Cloud plan changed before encryption. Reopen Steward online and review your copies. No migration was committed by this attempt.","Sync paused");return;}
       rememberEncrypted(uid);vaultKey=key;vaultMode="unlocked";autoKeyAttempted=true;rememberRevision("rev:"+revision);
       if(serial===changeSerial){pending=false;try{localStorage.removeItem(pendingKey(uid));}catch{}}
-      await rememberDevice(uid,session,key,remember);
+      await rememberDevice(uid,session,key,remember,secret,$("vault-pair-consent")?.checked===true);
       if(!current(uid,session))return;
       initialized=false;clearGenerated();status("Private sync enabled","Confirming your encrypted cloud plan. Keep your recovery key safe.","Syncing…");
       deferredSnapshot=true;
@@ -750,7 +785,7 @@
       if(!encryptedDoc(snap))throw Error("Encrypted plan unavailable.");
       await readRemote(snap,key,uid);
       if(!current(uid,session))return;
-      await rememberDevice(uid,session,key,remember);
+      await rememberDevice(uid,session,key,remember,secret,$("vault-unlock-pair-consent")?.checked===true);
       if(!current(uid,session))return;
       vaultKey=key;initialized=false;vaultMode="unlocked";restartVault?.();
     }catch{if(current(uid,session))pauseVault("Could not unlock. Check your recovery key and connection. No cloud data was changed.");}
