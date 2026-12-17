@@ -163,6 +163,51 @@ async function parent(browser){
   console.log("PASS: foldable-sized parenting setup with deliberate leadership and family session navigation.");
  }finally{await context.close();}
 }
+async function beginner(browser){
+ const {context,page:p,errors}=await fresh(browser,{width:360,height:800},"2026-12-17T04:00:00Z");
+ try{
+  await p.waitForFunction(()=>Boolean(window.StewardFaithGuides));
+  const before=await snapshot(p);
+  await p.evaluate(()=>{window.guideSyncEvents=0;window.addEventListener("steward:local-change",()=>window.guideSyncEvents++);});
+  await p.locator('#onboard-step1 input[name="books"]').check();
+  await click(p,'[data-action="learn-first"]');await visible(p,"#screen-study");
+  assert.equal(await p.locator("#study-back").getAttribute("data-tab"),"today");
+  await click(p,'[data-guide="select"][data-path="explore"]');
+  assert.match(await p.locator("#faith-lesson-title").textContent(),/Who is Jesus Christ/);
+  await click(p,'[data-guide="next"]');
+  assert.match(await p.locator("#faith-lesson-title").textContent(),/What is the gospel/);
+  await click(p,'[data-guide="scripture"][data-ref-index="0"]');
+  await visible(p,"#screen-bible");
+  await p.waitForFunction(()=>document.getElementById("bible-reader-reference").textContent.startsWith("1 Corinthians 15:1"));
+  await click(p,"#bible-return-button");
+  await visible(p,"#faith-lesson-title");
+  assert.match(await p.locator("#faith-lesson-title").textContent(),/What is the gospel/);
+  assert.deepEqual(await snapshot(p),before,"Reading introductory lessons never changes account records");
+  assert.equal(await p.evaluate(()=>window.guideSyncEvents),0);
+  await click(p,"#study-back");await visible(p,"#onboard-step1");
+  assert.equal(await checked(p,"books"),true,"Trying a lesson preserves unsaved feature choices");
+  await click(p,".setup-season summary");await p.locator("[data-life-season]").selectOption("reformed");
+  await click(p,"[data-apply-life-season]");
+  assert.ok(await checked(p,"personal"));assert.equal(await checked(p,"family"),false);
+  await finish(p);await visible(p,".first-steps");
+  assert.equal(await p.locator('[data-action="first-steps-start"]').getAttribute("data-value"),"guide-reformed");
+  const saved=await snapshot(p);assert.equal(saved.discipleship.modules.confession,false);
+  await click(p,'[data-action="first-steps-start"]');await visible(p,"#faith-lesson-title");
+  assert.match(await p.locator("#faith-lesson-title").textContent(),/Scripture is the final authority/);
+  await click(p,".faith-historical summary");await click(p,'[data-guide="sources"]');
+  await visible(p,".faith-source-text");
+  assert.match(await p.locator(".faith-source-text").innerText(),/Question 4/);
+  await p.locator("[data-guide-jump]").selectOption("2");
+  assert.match(await p.locator("#faith-lesson-title").textContent(),/doctrines of grace/i);
+  assert.deepEqual(await snapshot(p),saved,"Learning paths never modify study or worship cursors");
+  await p.reload({waitUntil:"domcontentloaded"});await p.waitForFunction(()=>Boolean(window.StewardFaithGuides&&window.StewardPersonalStudy));
+  await click(p,'.main-nav [data-tab="more"]');await click(p,'#screen-more [data-tab="study"]');
+  await click(p,'[data-study="open"][data-view="guides"]');await click(p,'[data-guide="select"][data-path="reformed"]');
+  assert.match(await p.locator("#faith-lesson-title").textContent(),/doctrines of grace/i);
+  await fits(p,"Narrow faith guide");assert.deepEqual(errors,[]);
+  console.log("PASS: optional beginner learning before setup, contextual Scripture return, spiritual starting suggestions and local lesson resume.");
+ }finally{await context.close();}
+}
 async function sunday(browser){
  const {context,page:p,errors}=await fresh(browser,{width:1280,height:900},"2026-12-20T04:00:00Z",false);
  try{
@@ -179,4 +224,4 @@ async function sunday(browser){
   assert.deepEqual(errors,[]);console.log("PASS: Sunday remains set apart; voluntary Bible access works on desktop.");
  }finally{await context.close();}
 }
-(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await beginner(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});

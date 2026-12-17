@@ -411,3 +411,24 @@
  #screen-today .today-study-link .btn{width:100%}
  .more-option{padding:13px;gap:10px}
 }
+
+
+/* v31: Scripture-first learning, accessible before setup and in Personal study. */
+#personal-study-root .faith-lesson,#personal-study-root .faith-guide-menu{width:100%;min-width:0}
+.faith-guide-menu .study-menu{gap:10px}
+.faith-lesson-body{max-width:78ch}
+.faith-lesson-body h3,.faith-source-text h3{font-size:15px;margin:18px 0 6px;color:var(--ink)}
+.faith-lesson-body p{font-size:15px;line-height:1.75;overflow-wrap:anywhere}
+.faith-scripture-links,.faith-lesson-nav{display:flex;flex-wrap:wrap;gap:9px;margin:10px 0}
+.faith-scripture-links .btn,.faith-lesson-nav .btn,.faith-lesson-select select,.faith-historical .btn{min-height:44px}
+.faith-lesson-nav{border-top:1px solid var(--line);padding-top:15px;margin-top:22px}
+.faith-lesson-nav .btn{flex:1 1 140px}
+.faith-lesson-select{display:grid;gap:6px;color:var(--muted);font-size:12px;margin:14px 0}
+.faith-lesson-select select{width:100%;max-width:100%;padding:8px 10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px}
+.faith-source-text details{margin:9px 0;padding:10px 0;border-bottom:1px solid var(--line)}
+.faith-source-text summary{cursor:pointer;font-size:13px;font-weight:650;line-height:1.5;min-height:32px}
+.faith-source-text p{font-family:Georgia,serif;font-size:16px}
+#faith-lesson-title{scroll-margin-top:20px}
+#faith-lesson-title:focus-visible,.faith-lesson button:focus-visible,.faith-source-text summary:focus-visible,.faith-lesson-select select:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.setup-learn{min-height:44px;white-space:normal}
+@media(max-width:480px){.faith-scripture-links .btn{flex:1 1 140px}.faith-lesson-body p{font-size:14px}.setup-learn{width:100%}}

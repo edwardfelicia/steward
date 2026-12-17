@@ -105,7 +105,11 @@ async function shareInvitation(native){
  catch{field?.focus();field?.select();if(status)status.textContent="Select and copy the invitation using your device's copy command.";}
 }
 function menu(){
+ if(bridge.snapshot().profileReady===false&&window.StewardFaithGuides){
+   view="guides";window.StewardFaithGuides.open("");return window.StewardFaithGuides.render();
+ }
  return '<section class="panel study-card"><h2>Choose what would help you</h2><p>Use these resources whenever you want. Your private and family worship routines stay unchanged.</p><div class="study-menu">'+
+ '<button type="button" class="more-option" data-study="open" data-view="guides"><span aria-hidden="true">✦</span><span><strong>Start with the faith</strong><small>Explore Christianity, Christian foundations and Reformed Baptist beliefs.</small></span><b aria-hidden="true">›</b></button>'+
  '<button type="button" class="more-option" data-study="open" data-view="catechism"><span aria-hidden="true">?</span><span><strong>Personal catechism</strong><small>Learn Christian beliefs through questions and answers.</small></span><b aria-hidden="true">›</b></button>'+
  '<button type="button" class="more-option" data-study="open" data-view="memory"><span aria-hidden="true">✦</span><span><strong>Scripture memory</strong><small>Save passages and practice recalling them.</small></span><b aria-hidden="true">›</b></button>'+
  '<button type="button" class="more-option" data-study="open" data-view="invite"><span aria-hidden="true">↗</span><span><strong>Book discussion invitation</strong><small>Invite friends to read and discuss a book together.</small></span><b aria-hidden="true">›</b></button>'+
@@ -114,7 +118,9 @@ function menu(){
 function render(preserveDetails=true){
  if(!visible())return;
  const wasOpen=preserveDetails?Array.from(root.querySelectorAll?.("details[id][open]")||[]).map(x=>x.id):[];
- root.innerHTML=view===""?menu():'<button type="button" class="btn text" data-study="home">← Study resources</button>'+(view==='memory'?scriptureMemory():view==='invite'?bookDiscussion():personalCatechism());
+ if(bridge.snapshot().profileReady===false&&view!=="guides"){view="guides";window.StewardFaithGuides?.open?.("");}
+ root.innerHTML=view===""?menu():(bridge.snapshot().profileReady===false?"":'<button type="button" class="btn text" data-study="home">← Study resources</button>')+
+ (view==='guides'?window.StewardFaithGuides?.render?.()||'<p>Faith guides are unavailable. Reload Steward online.</p>':view==='memory'?scriptureMemory():view==='invite'?bookDiscussion():personalCatechism());
  for(const id of wasOpen){const node=document.getElementById(id);if(node)node.open=true;}
 }
 function question(n){
@@ -125,7 +131,7 @@ root.addEventListener("click",event=>{
  const b=event.target.closest("[data-study]");if(!b)return;
  const a=b.dataset.study;
  if(a==="home"){view="";render();return;}
- if(a==="open"&&["catechism","memory","invite"].includes(b.dataset.view)){view=b.dataset.view;render();return;}
+ if(a==="open"&&["catechism","memory","invite","guides"].includes(b.dataset.view)){view=b.dataset.view;if(view==="guides")window.StewardFaithGuides?.open?.("");render(false);return;}
  if(a==="retry"){attempted=false;error="";render();return;}
  if(a==="question"){question(Number(b.dataset.number));return;}
  if(a==="retry-bible"){bibleError="";render();return;}
@@ -173,7 +179,7 @@ root.addEventListener("input",event=>{
    if(invitePreview){invitePreview="";root.querySelector?.(".study-invite-preview")?.remove();}
  }
 });
-window.addEventListener("steward:data-updated",()=>{inviteDraft={title:"",author:"",reading:"",meeting:"",question:""};invitePreview="";view="";if(visible())render();});
-window.StewardPersonalStudy=Object.freeze({render});
+window.addEventListener("steward:data-updated",()=>{inviteDraft={title:"",author:"",reading:"",meeting:"",question:""};invitePreview="";if(view!=="guides")view="";if(visible())render();});
+window.StewardPersonalStudy=Object.freeze({render,openGuide(id){view="guides";window.StewardFaithGuides?.open?.(id);render(false);}});
 render();
 })();

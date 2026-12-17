@@ -567,7 +567,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <button type="button" class="more-option" data-share-steward><span aria-hidden="true">↗</span><span><strong>Share Steward</strong><small>Invite someone to try the app. Only the public app link is shared.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="later"><span aria-hidden="true">▤</span>
             <span><strong>Saved for Later</strong><small>Ideas and responsibilities you've chosen to keep.</small></span><b aria-hidden="true">›</b></button>
-          <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Personal study</strong><small>Catechism, Scripture memory and optional book discussions.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Personal study</strong><small>Faith guides, catechism, Scripture memory and optional book discussions.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="help"><span aria-hidden="true">?</span>
             <span><strong>Help &amp; Getting Started</strong><small>Learn what Steward does and what its terms mean.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="updates"><span aria-hidden="true">↻</span>
@@ -579,7 +579,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v30</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v31</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Reload app</button></div>
           <p class="ds-hint">The version shown is the page loaded on this device. Checking for updates does not change your records. Save any unsaved edits before reloading.</p>
         </section>
@@ -593,7 +593,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-study" class="screen" aria-labelledby="study-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">LEARN AT YOUR OWN PACE</span><h1 id="study-title">Personal study</h1><p>Optional resources for growing in understanding. Nothing here is a daily requirement.</p></div></div>
         <div id="personal-study-root"><p>Opening study resources…</p></div>
-        <button type="button" class="btn text" data-tab="more">← Back to More</button>
+        <button type="button" class="btn text" id="study-back" data-tab="more">← Back to More</button>
       </section>
       <section id="screen-help" class="screen" aria-labelledby="help-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">A LITTLE GUIDANCE</span><h1 id="help-title">Help &amp; Getting Started</h1><p>Learn at your own pace. You never need to use every part of Steward.</p></div></div>
@@ -604,7 +604,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <p class="setup-footnote">Revisiting setup does not reset your reading history, notes or saved records. You choose whether to change your preferences.</p>
             <div class="help-discovery"><h3>Choose what you need today</h3>
               <button type="button" class="more-option" data-open-bible="true"><span aria-hidden="true">✝</span><span><strong>Read Scripture</strong><small>Open any chapter and return to your own reading place.</small></span><b aria-hidden="true">›</b></button>
-              <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Learn and remember</strong><small>Personal catechism, Scripture memory and book discussions.</small></span><b aria-hidden="true">›</b></button>
+              <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Learn and remember</strong><small>Beginner faith guides, personal catechism, Scripture memory and book discussions.</small></span><b aria-hidden="true">›</b></button>
               <button type="button" class="more-option" data-action="review-setup"><span aria-hidden="true">⚙</span><span><strong>Choose optional worship and planning tools</strong><small>Change your setup without losing your records.</small></span><b aria-hidden="true">›</b></button>
             </div>
           </section>
@@ -727,7 +727,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="30" title="View app version and release history">Steward · v30</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="31" title="View app version and release history">Steward · v31</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><span>One day at a time.</span></footer>
   </div>
 
   <dialog id="share-steward-dialog" class="modal share-steward-dialog" aria-labelledby="share-steward-title">
@@ -1268,7 +1268,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (activeTab === 'settings') renderSettings();
     if (activeTab === 'later') renderLater();
     if (activeTab === 'books') window.StewardBooks?.render?.();
-    if (activeTab === 'study') window.StewardPersonalStudy?.render?.();
+    if (activeTab === 'study'){
+      const back=el('study-back');if(back){back.dataset.tab=state.profileReady?'more':'today';back.textContent=state.profileReady?'← Back to More':'← Back to setup';}
+      window.StewardPersonalStudy?.render?.();
+    }
     if (activeTab === 'updates' && options.resetScroll !== false) window.StewardRelease?.check?.();
     if (activeTab === 'today') renderToday();
     // Re-rendering after a save or cloud sync must not yank the user to the top.
@@ -1287,7 +1290,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       single:{label:"Single or living independently",features:["personal","books"],hint:"Start with personal Scripture and prayer, with optional reading. Add other features only if useful."},
       married:{label:"Married or newly married",features:["personal","presence"],hint:"Start with personal worship and unhurried time together. If you want to prepare and lead worship at home, also tick Family Worship below."},
       parent:{label:"Raising children",features:["personal","presence"],hint:"Begin with Scripture and prayer and time with your household. If you want to lead a family session, tick Family Worship below; your family can start with a short reading and prayer."},
-      beginner:{label:"New to Christianity or exploring faith",features:["personal"],hint:"Keep things simple with Scripture and prayer. Use the question-mark explanations whenever a term is unfamiliar."},
+      explore:{label:"Exploring Christianity",features:[],guide:"explore",hint:"Begin with Jesus and the good news. No worship routine is necessary to explore the faith."},
+      beginner:{label:"New to Christianity / new believer",features:["personal"],guide:"foundations",hint:"Start with Scripture and prayer, and an optional introduction to Christian beliefs and habits."},
+      reformed:{label:"New to Reformed Baptist beliefs",features:["personal"],guide:"reformed",hint:"Begin with the Bible and an optional guide to Reformed Baptist beliefs. No confession study or household leadership is automatically enabled."},
       study:{label:"Deepen my understanding of the faith",features:["personal","books"],hint:"Start with Scripture, prayer and books. You can also enable optional 1689 Confession study in the next step. Study the Baptist Catechism independently under More → Personal study, without leading Family Worship."},
       busy:{label:"Busy with work, study or caregiving",features:["personal","planning"],hint:"Use Scripture and prayer, with an optional short list of responsibilities. You can uncheck planning if you prefer."},
       bible:{label:"Just looking for a Bible reader",features:[],hint:"Read any chapter at your own pace, independently of worship plans. All extra features will be unchecked."}
@@ -1314,6 +1319,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const key=form.querySelector("[data-life-season]").value;
     const preset=lifeSeasonPresets()[key];
     if(!preset)return;
+    // An applied suggestion can select the first-session guide, never a saved account label.
+    onboardDraft.startGuide=editingSetup?"":(preset.guide||"");
     for(const name of ["personal","books","family","presence","planning"]){
       const input=form.elements.namedItem(name);
       if(input)input.checked=preset.features.includes(name);
@@ -1348,7 +1355,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         options.map(([id,title,caption])=>'<div class="setup-choice-group"><label class="setup-choice"><input type="checkbox" name="'+id+'" '+
           checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>'+explain(id)+'</div>').join('')+
         '</div><div class="setup-actions"><button type="submit" class="btn primary">Continue →</button>'+
-        (!editingSetup?'<button type="button" class="btn secondary" data-open-bible="true">Try the Bible now</button>':'')+'</div>'+
+        (!editingSetup?'<button type="button" class="btn secondary" data-open-bible="true">Try the Bible now</button><button type="button" class="btn text setup-learn" data-action="learn-first">Explore the Christian faith first →</button>':'')+'</div>'+
         '<p class="setup-footnote">No sign-in is required to get started. You can read the Bible without choosing a worship routine. Anyone can also open a shared family worship link without an account.</p></form>';
     }else if(onboardStep===2){
       content='<form id="onboard-step2" class="setup-form">'+
@@ -1374,6 +1381,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         d.presence?'Time with family':null,d.planning?'Optional responsibilities':null,d.personal&&d.confessionStudy?'1689 Confession study':null].filter(Boolean);
       content='<div class="setup-finish"><p><strong>Your Steward:</strong> '+
         escapeHtml(selected.join(', ')||'Quick Bible reading only')+'</p>'+
+        (!editingSetup&&d.startGuide?'<p>Your optional first step is a short faith guide. You can skip it or return later.</p>':'')+
         '<p>You can read without completing a work checklist. You do not need to use every feature, and there are no streaks or scores. Find Help &amp; Getting Started and optional Personal study under More whenever you need them.</p>'+
         '<div class="setup-actions"><button type="button" class="btn secondary" data-action="setup-back">← Back</button>'+
         '<button type="button" class="btn primary" data-action="setup-finish">Open Steward →</button></div></div>';
@@ -1590,7 +1598,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   function renderFirstSteps() {
     const o=state.worship.options;
     let title="Begin with the Bible",description="Choose any book or chapter. The Bible Reader remembers where you leave off, independently of worship plans.",action="bible",label="Open Bible";
-    if(o.privateEnabled){
+    const guide=onboardDraft.startGuide;
+    const guideChoices={explore:["Explore Jesus and the gospel","Start with short Scripture-centered lessons. You do not have to commit to a routine.","Explore Christianity"],foundations:["Start with Christian foundations","Learn the gospel, how to read Scripture, pray and live in the church, at your own pace.","Open foundations"],reformed:["Understand Reformed Baptist beliefs","Begin with Scripture and short introductions to confessional Baptist teaching.","Open Reformed Baptist guide"]};
+    if(Object.hasOwn(guideChoices,guide)){
+      [title,description,label]=guideChoices[guide];action="guide-"+guide;
+    }else if(o.privateEnabled){
       title="Begin with Scripture and prayer";
       description="Open your personal worship space for a suggested passage, reflection and prayer. There is no daily target you must reach.";
       action="private";label="Open personal worship";
@@ -1684,7 +1696,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(worship)worship.hidden=!setupDone||!(state.worship.options.privateEnabled||state.worship.options.familyEnabled);
     if(books)books.hidden=!setupDone||!state.settings.booksEnabled;
     if(more)more.hidden=!setupDone;
-    if(!setupDone&&!['today','bible','updates'].includes(activeTab))activeTab='today';
+    if(!setupDone&&!['today','bible','study','updates'].includes(activeTab))activeTab='today';
     if((activeTab==='worship'&&worship?.hidden)||(activeTab==='books'&&books?.hidden))
       activeTab='today';
   }
@@ -1720,10 +1732,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (action === 'setup-finish') {finishSetup();return;}
     if (action === 'setup-cancel') {editingSetup=false;onboardStep=1;el('setup-dialog')?.close();return;}
     if (action === 'review-setup') {beginSetupReview();return;}
+    if(action==='learn-first'){
+      const form=button.closest('#onboard-step1');
+      if(form){const fd=new FormData(form);for(const key of ['personal','books','family','planning','presence'])onboardDraft[key]=fd.has(key);}
+      switchTab('study');window.StewardPersonalStudy?.openGuide?.('');return;
+    }
     if (action === 'first-steps-dismiss'||action === 'first-steps-start') {
       showFirstSteps=false;renderToday();
       if(action==='first-steps-start'){
-        if(value==='private'&&state.worship.options.privateEnabled)window.StewardWorship?.openPrivate?.();
+        if(['guide-explore','guide-foundations','guide-reformed'].includes(value)){switchTab('study');window.StewardPersonalStudy?.openGuide?.(value.slice(6));}
+        else if(value==='private'&&state.worship.options.privateEnabled)window.StewardWorship?.openPrivate?.();
         else if(value==='family'&&state.worship.options.familyEnabled)window.StewardWorship?.openFamily?.();
         else if(value==='books'&&state.settings.booksEnabled)switchTab('books');
         else window.StewardBible?.openQuick?.();
@@ -2127,6 +2145,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./discipleship-hymns.js" defer></script>
   <script src="./discipleship-catechism.js" defer></script>
   <script src="./discipleship-confession.js" defer></script>
+  <script src="./faith-guide-data.js" defer></script>
+  <script src="./faith-guides.js" defer></script>
   <script src="./personal-study.js" defer></script>
   <script src="./release-info.js" defer></script>
   <script src="./discipleship-presence.js" defer></script>
