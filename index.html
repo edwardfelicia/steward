@@ -557,9 +557,25 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Personal study</strong><small>Catechism, Scripture memory and optional book discussions.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="help"><span aria-hidden="true">?</span>
             <span><strong>Help &amp; Getting Started</strong><small>Learn what Steward does and what its terms mean.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" data-tab="updates"><span aria-hidden="true">↻</span>
+            <span><strong>What's new</strong><small>App version, update check and release history.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="settings"><span aria-hidden="true">⚙</span>
             <span><strong>Settings</strong><small>Reading, worship, household and account preferences.</small></span><b aria-hidden="true">›</b></button>
         </div>
+      </section>
+      <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
+        <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
+        <section class="panel release-status-card" aria-labelledby="release-status-title">
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v29</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Reload app</button></div>
+          <p class="ds-hint">The version shown is the page loaded on this device. Checking for updates does not change your records. Save any unsaved edits before reloading.</p>
+        </section>
+        <section class="release-history" aria-labelledby="release-history-title">
+          <h2 id="release-history-title">Release history</h2>
+          <p class="ds-hint">Earlier entries are reconstructed from merged changes and their existing offline-shell version numbers. Dates refer to the change batches, not necessarily the exact time your device received them.</p>
+          <div id="release-history-list"><p>Checking available release notes…</p></div>
+        </section>
+        <button type="button" class="btn text" data-tab="today">← Back to Today</button>
       </section>
       <section id="screen-study" class="screen" aria-labelledby="study-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">LEARN AT YOUR OWN PACE</span><h1 id="study-title">Personal study</h1><p>Optional resources for growing in understanding. Nothing here is a daily requirement.</p></div></div>
@@ -683,7 +699,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><span>Steward · Version 1</span><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="29" title="View app version and release history">Steward · v29</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><span>One day at a time.</span></footer>
   </div>
 
   <dialog id="share-steward-dialog" class="modal share-steward-dialog" aria-labelledby="share-steward-title">
@@ -1188,7 +1204,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(name==='bible'&&!options.readerEntry&&options.resetScroll!==false&&window.StewardBible){
       window.StewardBible.openQuick();return;
     }
-    const next = ['today','worship','bible','books','more','later','settings','help','study'].includes(name) ? name : 'today';
+    const next = ['today','worship','bible','books','more','later','settings','help','study','updates'].includes(name) ? name : 'today';
     if(activeTab==='bible'&&next!=='bible')window.StewardBible?.leavePage?.();
     activeTab = next;
     document.body?.classList?.toggle('steward-bible-active',activeTab==='bible');
@@ -1196,7 +1212,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     document.querySelectorAll('[data-tab]').forEach(b => {
       const on = b.dataset.tab === activeTab ||
         (b.classList.contains('nav-btn') && b.dataset.tab === 'more' &&
-          ['later','settings','help','study'].includes(activeTab));
+          ['later','settings','help','study','updates'].includes(activeTab));
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     });
@@ -1204,6 +1220,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (activeTab === 'later') renderLater();
     if (activeTab === 'books') window.StewardBooks?.render?.();
     if (activeTab === 'study') window.StewardPersonalStudy?.render?.();
+    if (activeTab === 'updates' && options.resetScroll !== false) window.StewardRelease?.check?.();
     if (activeTab === 'today') renderToday();
     // Re-rendering after a save or cloud sync must not yank the user to the top.
     // Only deliberate navigation should reset the scroll position.
@@ -1613,7 +1630,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(worship)worship.hidden=!setupDone||!(state.worship.options.privateEnabled||state.worship.options.familyEnabled);
     if(books)books.hidden=!setupDone||!state.settings.booksEnabled;
     if(more)more.hidden=!setupDone;
-    if(!setupDone&&!['today','bible'].includes(activeTab))activeTab='today';
+    if(!setupDone&&!['today','bible','updates'].includes(activeTab))activeTab='today';
     if((activeTab==='worship'&&worship?.hidden)||(activeTab==='books'&&books?.hidden))
       activeTab='today';
   }
@@ -2043,6 +2060,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./discipleship-catechism.js" defer></script>
   <script src="./discipleship-confession.js" defer></script>
   <script src="./personal-study.js" defer></script>
+  <script src="./release-info.js" defer></script>
   <script src="./discipleship-presence.js" defer></script>
   <script src="./family-flow.js" defer></script>
   <script src="./worship.js" defer></script>
