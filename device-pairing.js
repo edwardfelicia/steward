@@ -47,7 +47,13 @@ function checkExpiry(expiresAt){return Number(expiresAt?.toMillis?.()||0)>Date.n
 function scheduleExpiry(uid,token,expiresAt){
  const left=Math.min(180000,Number(expiresAt.toMillis())-Date.now());
  if(!(left>0)){message("Pairing invitation expired. Start again.");return;}
- deadline=setTimeout(()=>{if(current(uid,token)&&role){message("Pairing invitation expired. Start a new invitation on the trusted device.");cleanupListener();if(role==="host"&&host?.ref)void account.api.deleteDoc(host.ref).catch(()=>{});}},left);
+ deadline=setTimeout(()=>{
+  if(!current(uid,token)||!role)return;
+  const stale=role==="host"?host?.ref:null,staleAccount=account;
+  reset();refresh();
+  message("Pairing invitation expired. Start a new invitation on the trusted device.");
+  if(stale&&staleAccount)void staleAccount.api.deleteDoc(stale).catch(()=>{});
+ },left);
 }
 async function offer(){
  if(!account||!enabled||!account.isUnlocked()||role||request)return;
