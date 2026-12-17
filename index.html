@@ -981,6 +981,15 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       personalCatechism.states[n]={status:choose(entry.status,["learning","review","recite"],"learning"),
         note:str(entry.note,600),updatedAt:stamp(entry.updatedAt)};
     }
+    // Memorization stores references and personal learning status only; no Bible text is bundled or copied.
+    const memoryVerses=[];
+    for(const item of Array.isArray(raw.memoryVerses)?raw.memoryVerses.slice(0,60):[]){
+      if(!item||!/^mem-[a-z0-9_-]{5,80}$/i.test(item.id||""))continue;
+      const reference=str(item.reference,100);
+      if(!reference||memoryVerses.some(v=>v.id===item.id))continue;
+      memoryVerses.push({id:item.id,reference,status:choose(item.status,["learning","review","recite"],"learning"),
+        updatedAt:stamp(item.updatedAt)});
+    }
     const confession={edition:"lbcf-1689-32",current:Math.max(1,Math.min(32,Number(raw.confession?.current)||1)),
       states:{}};
     for(const [id,entry] of Object.entries(raw.confession?.states||{}).slice(0,32)){
@@ -1018,7 +1027,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       hymns:{custom:customHymns,currentId:str(raw.hymns?.currentId,90),
         month:/^\d{4}-\d{2}$/.test(raw.hymns?.month||"")?raw.hymns.month:"",
         states:hymnStates,practice:hymnPractice,history},
-      catechism,personalCatechism,confession,presence};
+      catechism,personalCatechism,memoryVerses,confession,presence};
   }
   function cleanBooks(input) {
     if(!Array.isArray(input))return [];
