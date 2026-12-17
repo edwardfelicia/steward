@@ -452,3 +452,9 @@
 .privacy-metric{min-width:0;overflow-wrap:anywhere}
 @media(max-width:740px){.privacy-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.privacy-metrics{grid-template-columns:minmax(0,1fr)}}
+
+#screen-privacy .privacy-vault details{margin:12px 0}
+#screen-privacy .privacy-vault summary{cursor:pointer;min-height:32px}
+#screen-privacy .privacy-vault .privacy-consent input{width:22px;height:22px;min-height:22px;display:block;margin:0;max-width:22px}
+#screen-privacy .privacy-vault input[type=file]{max-width:100%;width:100%;font-size:13px;overflow:hidden}
+#screen-privacy .privacy-vault #vault-setup,#screen-privacy .privacy-vault #vault-unlock{padding:12px 0}

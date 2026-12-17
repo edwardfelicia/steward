@@ -473,6 +473,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <button type="button" id="invite-dismiss" class="btn secondary">Not now</button>
           </div>
         </aside>
+        <aside class="cloud-invite private-sync-invite" id="vault-invite" aria-label="Private cloud sync" hidden>
+          <span class="cloud-invite-icon" aria-hidden="true">✓</span><div class="cloud-invite-copy"><strong id="vault-invite-title">Keep your cloud plan private.</strong><p id="vault-invite-detail">Set up once, then focus on Scripture and prayer.</p></div>
+          <div class="cloud-invite-actions"><button type="button" id="vault-invite-open" data-tab="privacy" class="btn primary">Set up private sync</button><button type="button" id="vault-invite-dismiss" class="btn secondary">Not now</button></div>
+        </aside>
         <div id="work-window-banner" class="work-window-card" hidden></div>
         <section id="worship-today-summary" class="worship-today-link" aria-label="Continue private or family worship" hidden></section>
         <div id="today-content"></div>
@@ -581,21 +585,29 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <div class="page-heading"><div><span class="eyebrow dark">YOUR DATA · YOUR CHOICE</span><h1 id="privacy-title">Privacy &amp; data</h1><p>Use Steward without participating in usage reporting.</p></div></div>
         <section class="panel privacy-vault" aria-labelledby="vault-title">
           <h2 id="vault-title">Private cloud sync</h2>
-          <p>Encrypt your entire synced plan on this device before uploading it. A recovery key is required on every device and after reopening Steward. Google sign-in alone cannot unlock it.</p>
-          <p id="vault-status" role="status">Sign in to check encrypted sync availability.</p>
-          <div class="data-actions"><button type="button" id="vault-start" class="btn secondary" hidden>Set up encrypted sync</button></div>
+          <p>Keep your prayers, notes and plan private across devices. Set up once, save a recovery key, and Steward handles encrypted sync automatically.</p>
+          <p id="vault-status" role="status">Sign in to check private sync availability.</p>
+          <div class="data-actions">
+            <button type="button" id="vault-start" class="btn primary" hidden>Protect my cloud plan</button>
+            <button type="button" id="vault-regular" class="btn secondary" hidden>Use regular sync instead</button>
+            <button type="button" id="vault-forget" class="btn secondary" hidden>Lock sync &amp; forget this device</button>
+          </div>
           <div id="vault-setup" hidden>
-            <p><strong>Save this recovery key somewhere safe, such as your password manager.</strong> Nobody can reset or recover it for you. Export a plan backup first; the exported file is readable and must be stored securely.</p>
-            <label for="vault-generated">Your new recovery key</label><input id="vault-generated" type="text" readonly autocomplete="off" spellcheck="false">
-            <div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export plan backup</button><button type="button" id="vault-copy" class="btn secondary">Copy key</button></div>
-            <label for="vault-confirm">Paste your saved key to confirm</label><input id="vault-confirm" type="password" autocomplete="off" spellcheck="false">
-            <div class="data-actions"><button type="button" id="vault-enable" class="btn primary">Encrypt cloud plan</button><button type="button" id="vault-cancel" class="btn secondary">Cancel</button></div>
+            <p><strong>1. Save your recovery key.</strong> Keep it somewhere only you can access. You need it when changing devices or after clearing browser storage. Steward cannot reset it.</p>
+            <div class="data-actions"><button type="button" id="vault-download" class="btn primary">Save recovery key file</button><button type="button" id="vault-copy" class="btn secondary">Copy key</button></div>
+            <details><summary>View recovery key or export a separate plan backup</summary><label for="vault-generated">Recovery key (keep private)</label><input id="vault-generated" type="text" readonly autocomplete="off" spellcheck="false"><p class="field-hint">The key file and exported plan backup are readable. Do not share either. Keep the key in a password manager or another secure location.</p><button type="button" class="btn secondary" data-action="export">Export plan backup</button></details>
+            <p><strong>2. Enable private sync.</strong> Your plan remains available on this device; the cloud copy is encrypted.</p>
+            <label class="privacy-consent"><input id="vault-saved" type="checkbox"> I have saved my recovery key somewhere safe.</label>
+            <label class="privacy-consent"><input id="vault-remember" type="checkbox" checked> Remember this private device (uncheck on shared devices).</label>
+            <div class="data-actions"><button type="button" id="vault-enable" class="btn primary" disabled>Enable private sync</button><button type="button" id="vault-cancel" class="btn secondary">Not now</button></div>
           </div>
           <div id="vault-unlock" hidden>
-            <label for="vault-key">Your recovery key</label><input id="vault-key" type="password" autocomplete="off" spellcheck="false">
-            <div class="data-actions"><button type="button" id="vault-open" class="btn primary">Unlock cloud sync</button></div>
+            <p>Use your saved recovery key once on this device. Your local plan stays available.</p>
+            <label class="privacy-consent"><input id="vault-unlock-remember" type="checkbox" checked> Remember this private device (uncheck on shared devices).</label>
+            <label for="vault-recovery-file">Open your saved recovery key file</label><input id="vault-recovery-file" type="file" accept=".txt,text/plain">
+            <details><summary>Or paste your recovery key</summary><label for="vault-key">Your recovery key</label><input id="vault-key" type="password" autocomplete="off" spellcheck="false"><button type="button" id="vault-open" class="btn primary">Unlock private sync</button></details>
           </div>
-          <p class="field-hint">Encryption is optional and applies to the current synced cloud document, not old copies, exports, local browser storage, public links or technical metadata. Use v33 or newer on every device. Local notes remain readable on this device. Protect your recovery key; anyone with it and access to the encrypted plan can decrypt the plan. Steward cannot recover it. A compromised device or modified web app could still expose data.</p>
+          <details class="field-hint"><summary>How private sync protects your records</summary><p>Encryption protects the current synced cloud document, not prior copies, exports, local browser storage, public links or technical metadata. Google sign-in alone cannot unlock the plan on a new device. Remembering this device stores a nonextractable key in this browser that this site's code can use. Sign out or lock sync on shared devices. v33 supports the same recovery key but requires entry on every reload. A compromised device or modified website could expose data. Losing all saved recovery keys and remembered devices can make the cloud plan unrecoverable.</p></details>
         </section>
         <div class="privacy-grid">
           <section class="panel privacy-card"><h2>What Steward stores</h2><p>Your plan, notes, prayers and progress stay on this device unless you sync. Ordinary cloud sync stores readable records that authorized Firebase project administrators may access. Optional encrypted sync protects the current cloud plan with your own recovery key. Google sign-in and technical connection metadata remain visible to Firebase.</p><p>Imported Bible/book files, independent Bible bookmarks, reading appearance and introductory guide position stay on this device. Shared family worship links contain only the selected public session content.</p><p>Firebase and the site host may process technical connection information to provide their services. Steward does not use advertising or send your spiritual records to an analytics service.</p></section>
@@ -608,7 +620,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v33</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v34</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Reload app</button></div>
           <p class="ds-hint">The version shown is the page loaded on this device. Checking for updates does not change your records. Save any unsaved edits before reloading.</p>
         </section>
@@ -759,7 +771,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="33" title="View app version and release history">Steward · v33</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="34" title="View app version and release history">Steward · v34</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
 
   <dialog id="share-steward-dialog" class="modal share-steward-dialog" aria-labelledby="share-steward-title">
