@@ -31,6 +31,15 @@ async function bibleOnly(browser){
  const {context,page:p,errors}=await fresh(browser,{width:360,height:800},"2026-12-17T04:00:00Z");
  try{
   await fits(p,"Narrow onboarding");
+  await click(p,'.app-footer [data-tab="privacy"]');await visible(p,"#screen-privacy");
+  assert.equal(await p.locator("#privacy-consent").isChecked(),false);
+  assert.equal(await p.locator("#privacy-consent").isEnabled(),false);
+  assert.equal(await p.locator("#privacy-admin").isVisible(),false);
+  assert.equal(await p.locator("#privacy-delete").isEnabled(),false);
+  assert.match(await p.locator("#screen-privacy").innerText(),/not end-to-end encrypted/);
+  await fits(p,"Narrow privacy notice");
+  await click(p,'#screen-privacy [data-tab="today"]');await visible(p,"#onboard-step1");
+
   await click(p,".setup-about summary");assert.match(await p.locator(".setup-about").innerText(),/not a measure of your faith/);
   await click(p,'#onboard-step1 .term-help summary >> nth=0');
   assert.ok(await checked(p,"personal"),"Help disclosure must not toggle its feature");
