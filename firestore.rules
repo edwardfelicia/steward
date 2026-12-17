@@ -27,7 +27,7 @@ service cloud.firestore {
     match /users/{userId}/private/{documentId} {
       allow read: if owner(userId) && documentId == "steward";
       allow delete: if owner(userId) && documentId == "steward" &&
-        (!encrypted(resource.data) || deletionMarkerAfter(userId));
+        (deletionMarkerAfter(userId) || !exists(/databases/$(database)/documents/users/$(userId)/private/steward) || !encrypted(resource.data));
       allow create: if owner(userId) && documentId == "steward" && notDeleted(userId) &&
         (!encrypted(request.resource.data) || (enabled('encryptionEnabled') && validEncrypted(request.resource.data)));
       allow update: if owner(userId) && documentId == "steward" && notDeleted(userId) &&

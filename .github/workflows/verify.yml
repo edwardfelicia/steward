@@ -42,6 +42,7 @@ jobs:
           node test/privacy-deletion.cjs
           node test/cloud-guard.cjs
           node test/cloud-vault.cjs
+          node test/encrypted-sync.cjs
       - name: Verify optional WEB pack
         run: |
           python3 - <<'PY'

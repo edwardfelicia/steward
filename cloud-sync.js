@@ -47,14 +47,14 @@
   let baseRevision=null,conflict=null;
   let deleting=false,deletedAccount=false;
   const vault=window.StewardVault;
-  let vaultKey=null,vaultMode="checking",vaultCap=false,vaultBusy=false,generated="",restartVault=null,loadVaultConfig=null,authSerial=0;
+  let vaultKey=null,vaultMode="checking",vaultCap=false,vaultBusy=false,generated="",restartVault=null,loadVaultConfig=null,authSerial=0,deferredSnapshot=false;
   const vaultMarker=uid=>"steward.cloud.encrypted."+uid;
   const wasEncrypted=uid=>{try{return localStorage.getItem(vaultMarker(uid))==="1";}catch{return false;}};
   function rememberEncrypted(uid){try{localStorage.setItem(vaultMarker(uid),"1");}catch{}}
   function clearGenerated(){generated="";if($("vault-generated"))$("vault-generated").value="";if($("vault-confirm"))$("vault-confirm").value="";if($("vault-setup"))$("vault-setup").hidden=true;}
   function renderVault(message){
     const el=$("vault-status");if(!el)return;
-    el.textContent=message||(!user?"Sign in to check encrypted sync availability.":vaultMode==="locked"?"Encrypted cloud plan locked. Enter your saved recovery key to resume sync.":vaultMode==="unlocked"?"Encrypted cloud sync is unlocked for this session. Your recovery key is not saved by Steward.":vaultMode==="checking"?"Checking your cloud plan…":vaultCap?"Ordinary cloud sync. You can encrypt your synced plan once all changes are saved.":"Ordinary cloud sync. Encryption setup is not activated yet.");
+    el.textContent=message||(deletedAccount?"Cloud plan deleted.":!user?"Sign in to check encrypted sync availability.":vaultMode==="locked"?"Encrypted cloud plan locked. Enter your saved recovery key to resume sync.":vaultMode==="unlocked"?"Encrypted cloud sync is unlocked for this session. Your recovery key is not saved by Steward.":vaultMode==="checking"?"Checking your cloud plan…":vaultCap?"Ordinary cloud sync. You can encrypt your synced plan once all changes are saved.":"Ordinary cloud sync. Encryption setup is not activated yet.");
     if($("vault-start")){$("vault-start").hidden=!user||vaultMode!=="plain"||!vaultCap||!vault?.available?.()||Boolean(generated);$("vault-start").disabled=vaultBusy||uploading||pending||!initialized||Boolean(conflict)||deleting||deletedAccount;}
     if($("vault-unlock"))$("vault-unlock").hidden=!user||vaultMode!=="locked"||deletedAccount;
     if($("vault-enable"))$("vault-enable").disabled=vaultBusy||uploading||pending||!initialized||Boolean(conflict)||deleting||deletedAccount;
@@ -233,11 +233,16 @@
       }
       if(!String(e?.code||"").startsWith("vault-"))console.warn("Steward sync failed.");
     }finally{
-      uploading=false;
-      if(retryButton)retryButton.disabled=!navigator.onLine;
-      renderVault();
-      if(current(currentUserId,session)&&initialized&&pending&&navigator.onLine&&!conflict&&version!==changeSerial){
-        clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);
+      if(authSerial===session){
+        uploading=false;
+        if(retryButton)retryButton.disabled=!navigator.onLine;
+        renderVault();
+        const recheck=deferredSnapshot;deferredSnapshot=false;
+        if(current(currentUserId,session)&&initialized&&!conflict&&recheck&&restartVault){
+          initialized=false;restartVault();
+        }else if(current(currentUserId,session)&&initialized&&pending&&navigator.onLine&&!conflict&&version!==changeSerial){
+          clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);
+        }
       }
     }
   }
@@ -376,7 +381,7 @@
       const assertCurrent=uid=>{if(user?.uid!==uid||firebaseAuth.currentUser?.uid!==uid)throw Error("Account changed.");};
       async function deleteOwnAccount(uid){
         assertCurrent(uid);
-        if(deleting||uploading||!navigator.onLine)return "unconfirmed";
+        if(deleting||uploading||vaultBusy||!navigator.onLine)return "unconfirmed";
         const account=user,ref=storeApi.doc(firestore,"users",uid,"private","steward"),marker=deletedRef(uid);
         deleting=true;
         let committed=false,frozen=false;
@@ -400,7 +405,7 @@
             await batch.commit();
           }
           committed=true;assertCurrent(uid);
-          deletedAccount=true;pending=false;
+          deletedAccount=true;pending=false;vaultKey=null;clearGenerated();
           try{localStorage.removeItem(pendingKey(uid));localStorage.removeItem(revisionKey(uid));}catch{}
           window.StewardPrivacy?.markDeleted?.();
           status("Cloud plan deleted","Finish removing the Steward sign-in in Privacy & data.","Sync paused");
@@ -422,7 +427,7 @@
               try{const check=await getDocFromServer(marker);committed=check.exists();}catch{}
             }
             if(committed){
-              deletedAccount=true;initialized=false;pending=false;
+              deletedAccount=true;initialized=false;pending=false;vaultKey=null;clearGenerated();
               try{localStorage.removeItem(pendingKey(uid));}catch{}
               window.StewardPrivacy?.markDeleted?.();
               status("Cloud plan deleted","Account sign-in removal is incomplete. Retry in Privacy & data.","Sync paused");
@@ -464,7 +469,7 @@
         setSignInBusy(false);
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
-        authSerial++;
+        authSerial++;uploading=false;deferredSnapshot=false;
         vaultKey=null;vaultMode="checking";vaultCap=false;vaultBusy=false;restartVault=null;clearGenerated();
         if($("vault-key"))$("vault-key").value="";
         user = nextUser;
@@ -519,6 +524,7 @@
               if(firstSnapshot&&!conflict&&vaultMode!=="locked")status(navigator.onLine?"Connecting to the cloud":"Offline","Waiting for the server; your local records stay available.",navigator.onLine?"Connecting":"Saved offline");
               return;
             }
+            if(uploading){deferredSnapshot=true;return;}
             const encrypted=encryptedDoc(snap);
             if(encrypted&&!vaultKey){
               rememberEncrypted(nextUser.uid);firstSnapshot=true;pauseVault();return;
@@ -526,13 +532,14 @@
             if(!encrypted&&(vaultKey||wasEncrypted(nextUser.uid))){
               firstSnapshot=true;pauseVault("Encrypted cloud format changed unexpectedly. Your local data is untouched.");return;
             }
-            if(uploading||(!firstSnapshot&&(pending||conflict)))return;
-            const key=vaultKey,serial=changeSerial;
+            if(!firstSnapshot&&(pending||conflict))return;
+            const key=vaultKey,serial=changeSerial,priorRevision=baseRevision;
             let remote;
             try{remote=await readRemote(snap,key,nextUser.uid);}
             catch{if(active()){firstSnapshot=true;pauseVault("Could not unlock the encrypted cloud plan. Check your recovery key; local data is unchanged.");}return;}
-            if(!active()||key!==vaultKey||uploading)return;
-            if(!firstSnapshot&&(pending||conflict||serial!==changeSerial))return;
+            if(!active()||key!==vaultKey)return;
+            if(uploading){deferredSnapshot=true;return;}
+            if(!firstSnapshot&&(pending||conflict||serial!==changeSerial||priorRevision!==baseRevision))return;
             vaultMode=encrypted?"unlocked":"plain";
             if(firstSnapshot){
               firstSnapshot=false;initialized=true;
@@ -563,6 +570,8 @@
             }else{initialized=false;status("Cloud format problem","Your local records are unchanged.","Sync paused");}
           }
           unsubscribe=storeApi.onSnapshot(firestoreDoc,{includeMetadataChanges:true},snap=>{
+            if(!active())return;
+            if(uploading&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){deferredSnapshot=true;return;}
             queue=queue.then(()=>consume(snap)).catch(()=>{if(active()){initialized=false;status("Cloud sync paused","Could not safely load the cloud plan. Local records are unchanged.","Sync paused");}});
           },()=>{
             if(active()){initialized=false;status("Cloud sync paused","Cloud connection could not be verified.","Sync paused");}
@@ -612,12 +621,21 @@
       if(!current(uid,session))return;
       if(!result){initialized=false;clearGenerated();status("Sync paused","Cloud plan changed before encryption. Reopen Steward online and review your copies. No migration was committed by this attempt.","Sync paused");return;}
       rememberEncrypted(uid);vaultKey=key;vaultMode="unlocked";rememberRevision("rev:"+revision);
-      clearGenerated();status("Encrypted sync enabled","Your current cloud plan is encrypted. Keep your recovery key safe.",pending||serial!==changeSerial?"Syncing…":"Cloud synced");
+      // Invalidate queued pre-migration snapshots. A fresh server snapshot
+      // confirms the encrypted envelope before the next edit can be sent.
+      initialized=false;clearGenerated();status("Encrypted sync enabled","Confirming your encrypted cloud plan. Keep your recovery key safe.","Syncing…");
+      deferredSnapshot=true;
     }catch{
       if(current(uid,session)){initialized=false;vaultMode="checking";clearGenerated();status("Encryption not confirmed","Keep your saved recovery key and backup. Reopen Steward online to check whether migration completed before making changes.","Sync paused");}
     }finally{
-      uploading=false;
-      if(current(uid,session)){vaultBusy=false;renderVault();if(initialized&&pending)flush();}
+      if(authSerial===session){
+        uploading=false;
+        if(current(uid,session)){
+          vaultBusy=false;renderVault();
+          if(deferredSnapshot&&vaultMode==="unlocked"){deferredSnapshot=false;restartVault?.();}
+          else{deferredSnapshot=false;if(initialized&&pending)flush();}
+        }
+      }
     }
   });
   $("vault-open")?.addEventListener("click",async()=>{
@@ -632,7 +650,7 @@
       if(!current(uid,session))return;
       vaultKey=key;initialized=false;vaultMode="unlocked";restartVault?.();
     }catch{if(current(uid,session))pauseVault("Could not unlock. Check your recovery key and connection. No cloud data was changed.");}
-    finally{if(current(uid,session)){vaultBusy=false;renderVault();}}
+    finally{if(current(uid,session)){vaultBusy=false;renderVault(vaultMode==="locked"?"Could not unlock. Check your recovery key and connection. No cloud data was changed.":undefined);}}
   });
 
   start();
