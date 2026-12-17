@@ -20,6 +20,8 @@ function reset({preserveLink=true}={}){
 }
 const current=(uid,token)=>account?.uid===uid&&epoch===token;
 function refresh(){
+ visible("pair-consent-setup-label",Boolean(account&&enabled));
+ visible("pair-consent-unlock-label",Boolean(account&&enabled));
  visible("pair-panel",Boolean(request||role||account&&enabled&&account.isUnlocked()));
  visible("pair-cancel",Boolean(role||!$("pair-escrow-flow")?.hidden));
  visible("pair-host-start",Boolean(!request&&account&&enabled&&account.isUnlocked()&&!role));
