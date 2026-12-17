@@ -424,6 +424,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button type="button" class="nav-btn" data-tab="more"><span class="nav-symbol" aria-hidden="true">☰</span> More</button>
       </nav>
       <div class="topbar-account">
+        <button type="button" class="header-share-app" data-share-steward aria-label="Share Steward app" title="Share Steward"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg></button>
         <button type="button" class="header-theme-toggle" id="header-theme-toggle"
           title="Switch light/dark appearance" aria-label="Switch to dark mode">☾</button>
         <div class="topbar-status"><span class="status-dot" aria-hidden="true"></span><span id="sync-indicator" role="status" aria-live="polite">Local only</span></div>
@@ -502,6 +503,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-more" class="screen" aria-labelledby="more-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">YOUR SPACE</span><h1 id="more-title">More, when you need it.</h1></div></div>
         <div class="more-options">
+          <button type="button" class="more-option" data-share-steward><span aria-hidden="true">↗</span><span><strong>Share Steward</strong><small>Invite someone to try the app. Only the public app link is shared.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="later"><span aria-hidden="true">▤</span>
             <span><strong>Saved for Later</strong><small>Ideas and responsibilities you've chosen to keep.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="help"><span aria-hidden="true">?</span>
@@ -625,9 +627,17 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><span>Steward · Version 1</span><span>One day at a time.</span></footer>
+    <footer class="app-footer"><span>Steward · Version 1</span><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><span>One day at a time.</span></footer>
   </div>
 
+  <dialog id="share-steward-dialog" class="modal share-steward-dialog" aria-labelledby="share-steward-title">
+    <h2 id="share-steward-title">Share Steward</h2>
+    <p>Invite a friend to read Scripture, pray and build faithful daily rhythms. This link contains no personal information.</p>
+    <label for="share-steward-url">Public app link</label>
+    <input id="share-steward-url" type="url" readonly value="https://edwardfelicia.github.io/steward/">
+    <p id="share-steward-status" role="status" aria-live="polite"></p>
+    <div class="modal-actions"><button type="button" class="btn secondary" data-close-steward-share>Close</button><button type="button" class="btn primary" data-copy-steward>Copy link</button></div>
+  </dialog>
   <dialog id="install-dialog" class="modal" aria-labelledby="install-dialog-title">
     <div class="section-overline">KEEP STEWARD CLOSE</div>
     <h2 id="install-dialog-title">Add Steward to your home screen</h2>
@@ -1748,8 +1758,38 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       touch(); el('task-dialog').close(); renderToday(); toast('Priority saved.');
     }
   }
+  function stewardSharePayload(){
+    return {title:"Steward",text:"A quiet space for Bible reading, prayer, family worship and faithful daily rhythms. Try Steward:",url:"https://edwardfelicia.github.io/steward/"};
+  }
+  function showStewardShare(){
+    const dialog=el("share-steward-dialog");
+    el("share-steward-url").value=stewardSharePayload().url;
+    el("share-steward-status").textContent="";
+    if(!dialog.open)dialog.showModal();
+  }
+  async function shareSteward(){
+    try{
+      if(typeof navigator.share==="function"){
+        await navigator.share(stewardSharePayload());return;
+      }
+    }catch(error){if(error?.name==="AbortError")return;}
+    showStewardShare();
+  }
+  async function copyStewardLink(){
+    const field=el("share-steward-url"),status=el("share-steward-status");
+    try{
+      await navigator.clipboard.writeText(stewardSharePayload().url);
+      status.textContent="Link copied. You can paste it into any chat.";
+    }catch{
+      field.focus();field.select();
+      status.textContent="Select and copy the link using your device’s copy command.";
+    }
+  }
   function bindEvents() {
     document.addEventListener('click', e => {
+      if(e.target.closest('[data-share-steward]')){shareSteward();return;}
+      if(e.target.closest('[data-copy-steward]')){copyStewardLink();return;}
+      if(e.target.closest('[data-close-steward-share]')){el('share-steward-dialog').close();return;}
       if(e.target.closest('[data-open-bible]')){
         window.StewardBible?.openQuick?.();return;
       }
