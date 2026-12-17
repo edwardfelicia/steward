@@ -1,6 +1,20 @@
 {
-  "version": 33,
+  "version": 34,
   "history": [
+    {
+      "version": 34,
+      "date": "2026-12-17",
+      "title": "One-time private sync setup",
+      "changes": [
+        "Save a recovery key file or copy the key, confirm once, and enable encrypted sync without retyping a long code.",
+        "Optionally remember a private device with a nonextractable browser key, so encrypted sync unlocks automatically when the same account returns.",
+        "Offer quiet, dismissible private sync guidance outside discipleship onboarding; use a saved key file or pasted key on a new device.",
+        "When encryption setup is activated, a new cloud plan stays local until the user chooses private or regular sync. No silent migration of existing plans."
+      ],
+      "prs": [
+        30
+      ]
+    },
     {
       "version": 33,
       "date": "2026-12-17",

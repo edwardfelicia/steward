@@ -1,4 +1,4 @@
-/* Steward encrypted cloud envelope. Keys are generated on-device and held in memory only.
+/* Steward encrypted cloud envelope. Keys are generated on-device; optional trusted-device storage uses nonextractable CryptoKeys.
    AES-GCM with a fresh random 96-bit IV, 256-bit key, 128-bit authentication tag.
    Authenticated context binds account, schema, and document revision. */
 (()=>{
@@ -54,6 +54,44 @@ async function open(key,uid,data){
  try{const value=JSON.parse(dec.decode(plain));if(!value||value.version!==1||Array.isArray(value))throw Error("Invalid encrypted plan.");return value;}
  finally{plain.fill(0);}
 }
-globalThis.StewardVault=Object.freeze({available,generate,importKey,isEncrypted,seal,open});
+// Store a nonextractable CryptoKey, never the recovery-code string.
+// Same-origin code and a compromised browser can still use stored keys.
+const dbName="steward.cloud.devicekeys.v1",storeName="keys";
+function deviceKeyValid(key){
+ return Boolean(key&&key.type==="secret"&&key.extractable===false&&key.algorithm?.name==="AES-GCM"&&key.algorithm?.length===256&&key.usages?.includes("encrypt")&&key.usages?.includes("decrypt"));
+}
+function withStore(mode,fn){
+ return new Promise((resolve,reject)=>{
+  if(!globalThis.indexedDB){reject(Error("Device key storage unavailable."));return;}
+  let request;try{request=globalThis.indexedDB.open(dbName,1);}catch(e){reject(e);return;}
+  let abandoned=false;
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(storeName))db.createObjectStore(storeName);};
+  request.onerror=()=>reject(Error("Device key storage unavailable."));
+  request.onblocked=()=>{abandoned=true;reject(Error("Device key storage blocked."));};
+  request.onsuccess=()=>{
+   const db=request.result;if(abandoned){db.close();return;}
+   db.onversionchange=()=>db.close();
+   try{
+    const tx=db.transaction(storeName,mode),op=fn(tx.objectStore(storeName));
+    tx.oncomplete=()=>{const result=op.result;db.close();resolve(result);};
+    tx.onabort=tx.onerror=()=>{db.close();reject(Error("Device key storage unavailable."));};
+   }catch(e){db.close();reject(e);}
+  };
+ });
+}
+async function recallDeviceKey(scope){
+ const key=await withStore("readonly",store=>store.get(scope));
+ return deviceKeyValid(key)?key:null;
+}
+async function rememberDeviceKey(scope,key){
+ if(typeof scope!=="string"||!scope||!deviceKeyValid(key))throw Error("Invalid device key.");
+ await withStore("readwrite",store=>store.put(key,scope));
+ if(!await recallDeviceKey(scope))throw Error("Device key could not be verified.");
+}
+async function forgetDeviceKey(scope){
+ if(!globalThis.indexedDB)return;
+ await withStore("readwrite",store=>store.delete(scope));
+}
+globalThis.StewardVault=Object.freeze({available,generate,importKey,isEncrypted,seal,open,rememberDeviceKey,recallDeviceKey,forgetDeviceKey});
 if(typeof module!=="undefined")module.exports=globalThis.StewardVault;
 })();
