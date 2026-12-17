@@ -513,6 +513,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <label>Text size <select id="bible-font-size"><option value="16">Small</option><option value="19">Standard</option><option value="22">Large</option><option value="26">Extra large</option></select></label>
       <label>Line spacing <select id="bible-line-spacing"><option value="1.5">Compact</option><option value="1.8">Comfortable</option><option value="2.1">Spacious</option></select></label>
       <button type="button" class="btn secondary" data-bible-action="bookmarks">Saved verses</button>
+      <div id="bible-jump-row" class="bible-jump-row" hidden>
+        <label>Go to a passage <input type="text" id="bible-jump-reference" maxlength="80" placeholder="e.g. John 3:16"></label>
+        <button type="button" class="btn secondary" data-bible-action="jump">Go →</button>
+      </div>
       <small>Appearance and saved verse references stay on this device.</small>
     </div>
     <section id="bible-bookmarks" class="bible-bookmarks" aria-label="Saved verse references" hidden></section>
