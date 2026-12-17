@@ -126,8 +126,12 @@ async function main(){
  await evt({type:'change',target:nodes['bible-reader-chapter']});
  await flush();
  assert.equal(storage.get('steward.bible.independentPosition.v1'),'Romans 8');
+ nodes['bible-dialog'].close();
  win.StewardBible.open('Mark 3');
+ // Native close is delivered asynchronously after a rapid reopen.
+ nodes['bible-dialog'].listeners.close();
  await flush();
+ assert.equal(nodes['bible-reader-reference'].textContent,'Mark 3','A stale close event must not cancel the new passage');
  win.StewardBible.open('Mark 1:1-8');
  await flush();
  win.StewardBible.openQuick();
