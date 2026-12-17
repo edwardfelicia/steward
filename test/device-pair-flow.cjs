@@ -34,7 +34,7 @@ function client(backend,{hash="",uid="alice",unlocked=false,pairSecret=null,onSe
  const nodes=new Map(),api=backend.api,scope="steward:test:"+uid;
  const elem=id=>({
   id,hidden:["pair-panel","pair-host-start","pair-host-flow","pair-join-flow","pair-escrow-flow","pair-host-approve","pair-cancel"].includes(id),
-  textContent:"",value:"",checked:false,disabled:false,events:{},
+  textContent:"",value:"",checked:id==="pair-join-remember",disabled:false,events:{},
   addEventListener(k,cb){this.events[k]=cb},replaceChildren(){this.textContent="";this.qr=null}
  });
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,elem(id));return nodes.get(id)},querySelector(){return {click(){}}}};
