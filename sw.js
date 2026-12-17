@@ -1,6 +1,7 @@
 // Steward's static shell is cached for fast, offline home-screen launches.
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
-const CACHE_NAME = "steward-shell-v3401";
+// v34 mobile Bible light-mode hotfix: refresh the offline shell's reader assets.
+const CACHE_NAME = "steward-shell-v34";
 const PRELOAD = [
   "./",
   "./index.html",
