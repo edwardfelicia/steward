@@ -479,9 +479,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <h1 id="worship-title">Worship, without the busywork.</h1>
           <p id="worship-subtitle">Continue where you left off.</p>
         </div>
+        <details class="term-help worship-term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What do these worship terms mean?</summary>
+          <div class="term-definitions"><p><strong>Private worship:</strong> Personal time with God through Bible reading, prayer and reflection.</p>
+          <p><strong>Family worship:</strong> Reading Scripture, singing, discussing and praying together at home.</p>
+          <p><strong>Hymn:</strong> A song of praise to God. <strong>Catechism:</strong> Christian teaching in questions and answers.</p>
+          <p><strong>Confession of faith:</strong> An organized summary of biblical doctrines. Steward includes the 1689 Baptist Confession for optional study.</p>
+          <p><strong>Corporate worship:</strong> Gathering with your local church to worship God, hear Scripture preached, and pray.</p></div>
+        </details>
         <div class="worship-switch" role="tablist" aria-label="Worship context">
-          <button type="button" role="tab" id="worship-private-tab" aria-selected="true" aria-controls="worship-content">Private</button>
-          <button type="button" role="tab" id="worship-family-tab" aria-selected="false" aria-controls="worship-content">Family</button>
+          <button type="button" role="tab" id="worship-private-tab" aria-selected="true" aria-controls="worship-content">Private worship</button>
+          <button type="button" role="tab" id="worship-family-tab" aria-selected="false" aria-controls="worship-content">Family worship</button>
         </div>
         <div id="worship-content" class="worship-content" role="tabpanel" aria-live="off"></div>
       </section>
@@ -552,6 +559,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <summary>More preferences <span>Plans, study sections & work schedule</span></summary>
               <div class="settings-advanced-inner">
             <section class="panel" id="worship-preferences-panel" aria-label="Personal and family worship preferences"></section>
+            <details class="term-help settings-term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What is discipleship?</summary><p>Discipleship means learning to follow Jesus Christ and growing in faith and obedience. Prayer lists, hymns, catechism questions and confession study are optional ways to support that growth.</p></details>
             <section class="panel" id="discipleship-settings-panel" aria-label="Optional discipleship modules"></section>
             <section class="panel" id="work-protection-panel" aria-label="Protect work hours and responsibilities"></section>
               </div>
@@ -1124,6 +1132,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   function renderOnboard() {
     const d=onboardDraft;
     const checked=k=>d[k]?'checked':'';
+    const help={
+      personal:['What is private worship?','Private worship is your own time with God through Bible reading, prayer and reflection. Steward can suggest a passage and remember your progress. You can also just read freely in the Bible Reader.'],
+      books:['How does the reading library work?','Add a physical book to track pages, or open a lawfully obtained digital book. A reading plan is optional.'],
+      family:['What is family worship?','A short gathering at home to read Scripture, sing a hymn (a song of praise), discuss what you read and pray together. A catechism teaches Christian beliefs through questions and answers. You do not need to be an expert to begin.'],
+      presence:['What is intentional family presence?','Giving your spouse, children or household members your undivided attention. The app offers optional ideas, not a measure of your care.'],
+      planning:['What is stewardship?','Stewardship means faithfully caring for the time, relationships, abilities and resources God has entrusted to you. Planning is optional and never blocks worship.']
+    };
+    const explain=(id)=>'<details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>'+help[id][0]+'</summary><p>'+help[id][1]+'</p></details>';
     const heading='<div class="setup-top"><span class="section-overline">WELCOME · '+onboardStep+' OF 3</span>'+
       '<h2>'+(['Grow in your walk with God','Make Steward yours','You are ready to begin'][onboardStep-1])+'</h2>'+
       '<p>'+(['A quiet space to read the Bible, pray, and care for what God has entrusted to you. Choose only what you want to use.','These are optional preferences, not commitments. You can change them later.','Start with one small step. Nothing here is a score or a requirement.'][onboardStep-1])+'</p></div>'+
@@ -1138,8 +1154,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         ['planning','Plan personal responsibilities','Choose a few useful tasks for work, home or daily life.']
       ];
       content='<form id="onboard-step1" class="setup-form"><p class="setup-intro"><strong>The Bible Reader is always available.</strong> Choose extra features only if they would help you. Leave all boxes unchecked for Bible-only use.</p><div class="setup-choices">'+
-        options.map(([id,title,caption])=>'<label class="setup-choice"><input type="checkbox" name="'+id+'" '+
-          checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>').join('')+
+        options.map(([id,title,caption])=>'<div class="setup-choice-group"><label class="setup-choice"><input type="checkbox" name="'+id+'" '+
+          checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>'+explain(id)+'</div>').join('')+
         '</div><div class="setup-actions"><button type="submit" class="btn primary">Continue →</button>'+
         (!editingSetup?'<button type="button" class="btn secondary" data-open-bible="true">Try the Bible now</button>':'')+'</div>'+
         '<p class="setup-footnote">No sign-in is required to get started. You can read the Bible without choosing a worship routine. Anyone can also open a shared family worship link without an account.</p></form>';
@@ -1271,6 +1287,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const routines=routinesForToday(d);
     return routines.length?'<section class="panel today-routines" aria-label="Worship for today">'+
       '<div class="section-overline">THE LORD’S DAY</div><h2>Corporate worship</h2>'+
+      '<details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What is corporate worship?</summary><p>Gathering with your local church to worship God, hear Scripture preached, pray and encourage one another. Steward keeps Sunday free from ordinary planning prompts.</p></details>'+
       routines.map(r=>'<button type="button" class="routine-row routine-toggle '+
         (d.routines[r.key]?'done':'')+'" data-action="toggle-routine" data-value="'+r.key+
         '" aria-pressed="'+Boolean(d.routines[r.key])+'">'+
