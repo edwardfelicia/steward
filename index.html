@@ -648,8 +648,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <form id="settings-form" class="settings-form">
               <label for="setting-name">Name (optional)</label>
               <input id="setting-name" name="name" maxlength="50" placeholder="Your name" />
-              <label for="setting-theme">Appearance</label>
+              <label for="setting-theme">Appearance (this device only)</label>
               <select id="setting-theme" name="theme"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
+              <p class="field-hint">Light and dark mode change immediately, without syncing your plan.</p>
               <details class="settings-extra" id="learning-interests-details">
                 <summary>Learning interests · optional</summary>
                 <label for="setting-interests">What would you like to learn?</label>
@@ -1163,6 +1164,27 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     catch (e) { console.warn('Steward storage unavailable or data invalid:', e); return defaults(); }
   }
   let state = load();
+  // Appearance is a device preference, not a change to the synced daily plan.
+  // Retain the legacy state.settings.theme field for older backups and clients.
+  const APPEARANCE_KEY = 'steward.appearance.v1';
+  const normalizeAppearance = value => ['system','light','dark'].includes(value) ? value : 'system';
+  function loadAppearance(legacy){
+    try {
+      const saved=localStorage.getItem(APPEARANCE_KEY);
+      if(['system','light','dark'].includes(saved))return saved;
+      const initial=normalizeAppearance(legacy);
+      localStorage.setItem(APPEARANCE_KEY,initial);
+      return initial;
+    }catch{return normalizeAppearance(legacy);}
+  }
+  let deviceAppearance=loadAppearance(state.settings.theme);
+  function setAppearance(value){
+    deviceAppearance=normalizeAppearance(value);
+    try{localStorage.setItem(APPEARANCE_KEY,deviceAppearance);}catch{}
+    setTheme();
+    const control=el('setting-theme');
+    if(control)control.value=deviceAppearance;
+  }
   currentKey = nowDayKey();
   let lastSavedJson = JSON.stringify(state);
   function save() {
@@ -1187,11 +1209,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     clearTimeout(toastTimeout); toastTimeout = setTimeout(() => node.classList.remove('show'), 3300);
   }
   function setTheme() {
-    const value = state.settings.theme;
+    const value = deviceAppearance;
     if (value === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.dataset.theme = value;
     const meta = $('meta[name="theme-color"]');
-    if (meta) meta.content = value === 'dark' ? '#111e19' : '#f7f8f4';
+    if (meta) meta.content = (value==='dark'||(value==='system'&&window.matchMedia?.('(prefers-color-scheme: dark)').matches)) ? '#111e19' : '#f7f8f4';
     const toggle = el('header-theme-toggle');
     if(toggle) {
       const isDark=value==="dark"||(value==="system"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches);
@@ -1604,7 +1626,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   function renderSettings() {
     const form = el('settings-form');
     form.elements.name.value = state.settings.name;
-    form.elements.theme.value = state.settings.theme;
+    form.elements.theme.value = deviceAppearance;
     form.elements.interests.value = state.settings.learningInterests.join(', ');
     const o=state.worship.options, summary=el('settings-work-duration');
     if(summary){
@@ -1828,9 +1850,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const interests=String(data.get('interests')||'').split(/[,\n]+/)
         .map(x=>safeText(x.trim(),70)).filter(Boolean);
       state.settings = cleanSettings({...state.settings,
-        name:data.get('name'), learningInterests:interests, theme:data.get('theme')
+        name:data.get('name'), learningInterests:interests
       });
-      save(); setTheme(); renderToday(); renderSettings(); toast('Preferences saved.');
+      setAppearance(data.get('theme'));
+      save(); renderToday(); renderSettings(); toast('Preferences saved.');
       return;
     }
     if (form.id === 'task-form') {
@@ -1876,6 +1899,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   function bindEvents() {
     document.addEventListener('change', e => {
+      if(e.target.id==='setting-theme'){setAppearance(e.target.value);return;}
       if(e.target.matches('[data-life-season]')){const form=e.target.closest('#onboard-step1');if(form)updateLifeSeasonSuggestion(form);}
     });
     document.addEventListener('click', e => {
@@ -1893,10 +1917,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         window.StewardBible?.openQuick?.();return;
       }
       if(e.target.closest('#header-theme-toggle')){
-        const option=state.settings.theme;
+        const option=deviceAppearance;
         const systemDark=window.matchMedia?.("(prefers-color-scheme: dark)").matches===true;
-        state.settings.theme=option==="dark"||(option==="system"&&systemDark)?"light":"dark";
-        save();setTheme();renderSettings();toast("Appearance switched to "+state.settings.theme+" mode.");
+        setAppearance(option==="dark"||(option==="system"&&systemDark)?"light":"dark");
+        toast("Appearance switched to "+deviceAppearance+" mode on this device.");
         return;
       }
       const bookLink=e.target.closest('[data-today-book]');
