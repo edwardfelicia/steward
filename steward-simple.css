@@ -319,3 +319,11 @@
 .ds-confession-paragraph{scroll-margin:15px}
 .ds-prayers [data-prayer-filter]{width:100%;min-height:44px}
 @media(max-width:420px){.study-actions .btn{flex:1 1 132px}.study-number-grid{grid-template-columns:1fr}.study-card .ds-form .btn{width:100%}}
+
+
+/* Phase X: an optional introduction, with visible focus after changing setup steps. */
+.setup-about{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:9px 13px;margin:10px 0}
+.setup-about summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:700;cursor:pointer}
+.setup-about p{font-size:13px;line-height:1.65;color:var(--muted);margin:4px 0 12px}
+.setup-about summary:focus-visible,[data-setup-heading]:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+[data-setup-heading]{scroll-margin-top:16px}

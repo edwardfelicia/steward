@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f7f8f4" />
-  <meta name="description" content="A calm, intentional daily plan. Protect what matters, choose the next right step, and leave room to rest." />
+  <meta name="description" content="A Christian daily companion for Bible reading, prayer, family worship and faithful daily rhythms, with optional Reformed Baptist study resources. Start without signing in." />
+  <meta property="og:title" content="Steward — Bible, prayer and daily life" />
+  <meta property="og:description" content="Read Scripture, pray, and grow at your own pace. Choose only the features that help you." />
+  <meta property="og:url" content="https://edwardfelicia.github.io/steward/" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Steward" />
@@ -535,6 +538,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Read offline and sync across devices</summary><p>The included Berean Standard Bible (BSB) is available offline after the app downloads it. Other Bible translations may need a lawful personal copy or internet access. Google sign-in can sync your saved plan, but your imported Bible and book files and independent Bible chapter position stay on each device. Reopen the app online to receive updates.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Change what you see</summary><p>Open More → Settings → Review my setup to turn optional features on or off. Choose a Bible translation or app appearance in Settings. You can turn off planning without losing your worship history.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Study the catechism on my own</summary><p>Open More → Personal study. Your personal question and study notes are independent of Family Worship. Study only when you want to; you do not need to lead a household.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>How can I give feedback?</summary><p>If a screen is confusing, tell the person who shared Steward with you what you tried to do, where you got stuck and what you expected. Device type and browser are helpful. Do not include private prayer requests, personal notes, account details or screenshots of private records. Feedback is voluntary; the app does not submit it automatically.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What about Sundays?</summary><p>Steward sets the Lord's Day apart for gathered corporate worship and rest. It does not prompt ordinary task planning or weekday worship routines. You can still voluntarily open the Bible and saved resources.</p></details>
           </section>
           <section class="panel help-topics" aria-label="Christian terms explained">
@@ -1209,7 +1213,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       married:{label:"Married or newly married",features:["personal","presence"],hint:"Start with personal worship and unhurried time together. If you want to prepare and lead worship at home, also tick Family Worship below."},
       parent:{label:"Raising children",features:["personal","presence"],hint:"Begin with Scripture and prayer and time with your household. If you want to lead a family session, tick Family Worship below; your family can start with a short reading and prayer."},
       beginner:{label:"New to Christianity or exploring faith",features:["personal"],hint:"Keep things simple with Scripture and prayer. Use the question-mark explanations whenever a term is unfamiliar."},
-      study:{label:"Deepen my understanding of the faith",features:["personal","books"],hint:"Start with Scripture, prayer and books. You can also enable optional 1689 Confession study in the next step. The Baptist Catechism is available in Family Worship."},
+      study:{label:"Deepen my understanding of the faith",features:["personal","books"],hint:"Start with Scripture, prayer and books. You can also enable optional 1689 Confession study in the next step. Study the Baptist Catechism independently under More → Personal study, without leading Family Worship."},
       busy:{label:"Busy with work, study or caregiving",features:["personal","planning"],hint:"Use Scripture and prayer, with an optional short list of responsibilities. You can uncheck planning if you prefer."},
       bible:{label:"Just looking for a Bible reader",features:[],hint:"Read any chapter at your own pace, independently of worship plans. All extra features will be unchecked."}
     };
@@ -1253,7 +1257,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     };
     const explain=(id)=>'<details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>'+help[id][0]+'</summary><p>'+help[id][1]+'</p></details>';
     const heading='<div class="setup-top"><span class="section-overline">WELCOME · '+onboardStep+' OF 3</span>'+
-      '<h2>'+(['Grow in your walk with God','Make Steward yours','You are ready to begin'][onboardStep-1])+'</h2>'+
+      '<h2 tabindex="-1" data-setup-heading>'+(['Grow in your walk with God','Make Steward yours','You are ready to begin'][onboardStep-1])+'</h2>'+
       '<p>'+(['A quiet space to read the Bible, pray, and care for what God has entrusted to you. Choose only what you want to use.','These are optional preferences, not commitments. You can change them later.','Start with one small step. Nothing here is a score or a requirement.'][onboardStep-1])+'</p></div>'+
       '<div class="setup-progress" aria-hidden="true">'+[1,2,3].map(n=>'<span class="'+(n<=onboardStep?'filled':'')+'"></span>').join('')+'</div>';
     let content='';
@@ -1265,7 +1269,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         ['presence','Make unhurried time for family','Simple ideas for giving your household your attention.'],
         ['planning','Plan personal responsibilities','Choose a few useful tasks for work, home or daily life.']
       ];
-      content='<form id="onboard-step1" class="setup-form"><p class="setup-intro"><strong>The Bible Reader is always available.</strong> Choose extra features only if they would help you. Leave all boxes unchecked for Bible-only use.</p>'+renderLifeSeasonSuggestions()+'<div class="setup-choices">'+
+      content='<form id="onboard-step1" class="setup-form"><p class="setup-intro"><strong>The Bible Reader is always available.</strong> Choose extra features only if they would help you. Leave all boxes unchecked for Bible-only use.</p><details class="setup-about"><summary>What is Steward? <span aria-hidden="true">?</span></summary><p>Steward helps you read the Bible, pray, study Christian teaching and care for your household and daily responsibilities. It has Reformed Baptist study resources, but you do not need to know those terms to begin. It is not a measure of your faith or a substitute for your local church.</p></details>'+renderLifeSeasonSuggestions()+'<div class="setup-choices">'+
         options.map(([id,title,caption])=>'<div class="setup-choice-group"><label class="setup-choice"><input type="checkbox" name="'+id+'" '+
           checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>'+explain(id)+'</div>').join('')+
         '</div><div class="setup-actions"><button type="submit" class="btn primary">Continue →</button>'+
@@ -1306,6 +1310,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   function redrawSetup() {
     if(editingSetup){const dialog=el('setup-dialog');if(dialog)dialog.innerHTML=renderOnboard();}
     else renderToday();
+    // Advance and Back replace the form; make the new heading visible and announce it.
+    const host=editingSetup?el('setup-dialog'):el('today-content');
+    const heading=host?.querySelector?.('[data-setup-heading]');
+    heading?.focus?.({preventScroll:true});
+    heading?.scrollIntoView?.({block:'start',behavior:'instant'});
   }
   function finishSetup() {
     const d=onboardDraft,old=state.settings,options=state.worship.options,modules=state.discipleship.modules;

@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v26";
+  const SHELL_CACHE = "steward-shell-v27";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let manifestPromise;
@@ -815,7 +815,8 @@
   });
   dialog.addEventListener("change",handleReader);
   dialog.addEventListener("click",handleReader);
-  dialog.addEventListener("close",()=>{readerTicket++;});
+  // A native close event is queued. If the reader has already reopened, it belongs to the previous session.
+  dialog.addEventListener("close",()=>{if(!dialog.open)readerTicket++;});
   window.addEventListener("steward:worship-updated",()=>{
     renderSettings();
     if(dialog.open&&!notesSaving)render();
