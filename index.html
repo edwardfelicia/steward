@@ -696,8 +696,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
                 <button type="button" id="cloud-retry" class="btn secondary" hidden>Retry sync</button>
                 <button type="button" id="cloud-sign-out" class="btn secondary" hidden>Sign out</button>
               </div>
-              <p class="field-hint">Use the same Google account on your phone, tablet and desktop. Cloud data stays private to that account. Avoid editing the same records on two offline devices at once; automatic conflict merging is not yet supported.</p>
-              <p id="cloud-recovery-info" class="field-hint" hidden></p><button type="button" class="btn secondary" id="cloud-recovery-export" hidden>Download previous cloud snapshot</button>
+              <p class="field-hint">Use the same Google account on your phone, tablet and desktop. Cloud data stays private to that account. If this device and the cloud both changed, sync pauses so you can review and keep the right copy. Automatic merging of individual records is not yet supported.</p>
+              <p id="cloud-recovery-info" class="field-hint" hidden></p>
+              <div class="data-actions" id="cloud-conflict-actions" hidden>
+                <button type="button" class="btn secondary" id="cloud-recovery-export">Download cloud copy</button>
+                <button type="button" class="btn secondary" data-action="export">Download this device's copy</button>
+                <button type="button" class="btn secondary" id="cloud-use-remote">Use cloud copy</button>
+                <button type="button" class="btn secondary" id="cloud-keep-local">Keep this device's copy</button>
+              </div>
             </section>
             <section class="panel" id="install-panel" aria-label="Home screen installation" hidden>
               <div class="section-top"><div><h2>One-tap access</h2><p>Open Steward from your home screen, without an address bar.</p></div></div>
