@@ -168,6 +168,8 @@
 /* Dedicated Bible destination: normal app navigation stays visible, no modal or backdrop. */
 #screen-bible{animation:none}
 .steward-bible-active .app-footer{display:none}
+#screen-bible .bible-reader-page[data-reader-theme="light"]{color-scheme:light;--bg:#fcfcf8}
+#screen-bible .bible-reader-page[data-reader-theme="dark"]{color-scheme:dark;--bg:#121d19}
 #screen-bible .bible-reader-page,#screen-bible .bible-reader-page.with-study-pane{
  display:flex;flex-direction:column;position:relative;inset:auto;width:100%;max-width:none;
  height:calc(100dvh - 118px);max-height:none;min-height:400px;margin:0;
