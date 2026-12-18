@@ -40,6 +40,7 @@ const PRELOAD = [
   "./books.js",
   "./books.css",
   "./epub-outline.js",
+  "./reader-prep.js",
   "./local-reader.js",
   "./books-files.js",
   "./reader-neural.js",

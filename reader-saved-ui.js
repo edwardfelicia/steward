@@ -225,7 +225,7 @@ async function promptCompletedBook(before,after){
 function mountQueue(){
  if(document.getElementById('narration-queue'))return;
  const panel=document.createElement('details');panel.id='narration-queue';panel.className='narration-queue';panel.hidden=true;
- panel.innerHTML='<summary aria-label="Audio preparation tasks"><span data-queue-title>Audio preparation</span><span data-queue-overview></span></summary><section class="narration-queue-body"><p class="reader-help">Continue using Steward. If the browser suspends or closes the app, saved segments resume when you reopen it. Listening takes priority over preparation.</p><div data-queue-items></div><p class="reader-help" data-queue-scan hidden></p><label class="narration-queue-wake"><input type="checkbox" data-queue-wake> Keep screen awake while preparing (optional)</label><p class="reader-help" data-queue-wake-status></p><button type="button" data-queue-minimize>Minimize</button></section>';
+ panel.innerHTML='<summary aria-label="Audio preparation tasks"><span data-queue-title>Audio preparation</span><span data-queue-overview></span></summary><section class="narration-queue-body"><p class="reader-help">Continue using Steward. If the browser suspends or closes the app, saved segments resume when you reopen it. Listening takes priority over preparation.</p><div data-queue-items></div><p class="reader-help" data-queue-scan hidden></p><label class="narration-queue-wake"><input type="checkbox" data-queue-wake> Keep screen awake while preparing (optional)</label><p class="reader-help" data-queue-wake-status></p><label>Preparation speed <select data-queue-prep><option value="auto">Automatic (desktop optimization)</option><option value="single">Reliable (one worker)</option><option value="dual">Faster CPU (two workers, experimental)</option></select></label><p class="reader-help" data-queue-prep-status></p><button type="button" data-queue-minimize>Minimize</button></section>';
  document.body.append(panel);
  const items=panel.querySelector('[data-queue-items]'),rows=new Map();
  const api=()=>window.StewardLocalReader;
@@ -251,6 +251,8 @@ function mountQueue(){
   }
   for(const [key,row] of rows)if(!seen.has(key)){row.remove();rows.delete(key);}
   const scan=panel.querySelector('[data-queue-scan]');scan.hidden=!s.scanning;scan.textContent=s.scanning?s.scanning.title+': '+s.scanning.message:'';
+  panel.querySelector('[data-queue-prep]').value=s.prepMode||'auto';
+  panel.querySelector('[data-queue-prep-status]').textContent=(live?s.prepLanes+' active worker(s). ':'')+'Two CPU workers may improve desktop throughput but increase RAM, battery and heat. Graphics uses one worker. No guaranteed speedup.';
   const checkbox=panel.querySelector('[data-queue-wake]');checkbox.checked=s.keepAwake;checkbox.disabled=!s.wakeSupported;
   panel.querySelector('[data-queue-wake-status]').textContent=!s.wakeSupported?'Screen wake lock is unavailable in this browser.':s.wakeActive?'Screen awake while this task runs.':'Wake lock is best effort while Steward is visible.';
  }
@@ -262,6 +264,10 @@ function mountQueue(){
   if(action==='pause')void api().pauseJob(key);
   if(action==='resume')void api().resumeJob(key);
   if(action==='cancel')void api().cancelJob(key,j?.state!=='ready');
+ });
+ panel.querySelector('[data-queue-prep]').addEventListener('change',ev=>{
+  const v=ev.target.value;if(v==='dual'&&!window.confirm('Use up to two local CPU models? Faster preparation may require more memory, battery and heat. You can switch back to Reliable.')){ev.target.value=api().queueStatus().prepMode;return;}
+  try{api().setPrepMode(v);}catch(err){window.StewardBridge?.notice?.(err.message);}
  });
  panel.querySelector('[data-queue-wake]').addEventListener('change',e=>api()?.setKeepAwake(e.target.checked));
  window.addEventListener('steward:whole-audio',render);render();
