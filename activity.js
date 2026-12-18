@@ -1,0 +1,151 @@
+/* Local, bounded notification inbox. Private titles, text and tokens are never
+ * placed in persistent notices or system notifications. Device permission is optional. */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id),NS='steward.activity.v1.',PREF='steward.activity.system.v1',METER='steward.drive.defer-metered.v1';
+const actions={updates:'Review update',storage:'Review sync',books:'Open books',activity:'View activity',privacy:'Review private sync',today:'Continue reading'};
+let scope='',serial=0,previousDrive=null,previousVoice=null,lastRender=0,scheduled=false,publicRows=[],rows=[],tasks=new Map(),sequence=0;
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
+const write=(key,v)=>{try{localStorage.setItem(key,JSON.stringify(v));return true;}catch{return false;}};
+function cleanList(value){return Array.isArray(value)?value.filter(x=>x&&typeof x.id==='string'&&x.id.length<=180&&typeof x.title==='string'&&typeof x.body==='string'&&Object.hasOwn(actions,x.action)&&Number.isFinite(x.at)).slice(0,60):[];}
+function load(){publicRows=cleanList(read(NS+'public',[]));rows=scope?cleanList(read(NS+scope,[])):[];}
+function store(isPublic,list){if(isPublic){publicRows=list;write(NS+'public',list);}else if(scope){rows=list;write(NS+scope,list);}}
+function all(){return [...publicRows,...rows].sort((a,b)=>b.at-a.at).slice(0,60);}
+function system(row){
+ if(read(PREF,false)!==true||!window.Notification||Notification.permission!=='granted'||!navigator.serviceWorker?.controller)return;
+ void navigator.serviceWorker.getRegistration().then(r=>r?.showNotification('Steward',{body:row.title,tag:'steward-'+row.id.slice(0,120),icon:'./assets/icon-192.png',badge:'./assets/icon-192.png',renotify:false})).catch(()=>{});
+}
+function post(id,title,body,action='activity',isPublic=false,quiet=false){
+ if(!isPublic&&!scope)return false;
+ if(typeof id!=='string'||!id||!Object.hasOwn(actions,action))return false;
+ id=id.slice(0,180);const list=isPublic?publicRows:rows;
+ // Refresh first so another tab's notices are not discarded.
+ load();const current=isPublic?publicRows:rows;
+ if(current.some(x=>x.id===id))return false;
+ const row={id,title:String(title).slice(0,100),body:String(body).slice(0,240),action,at:Date.now(),read:false};
+ store(isPublic,[row,...current].slice(0,60));if(!quiet)system(row);schedule();return true;
+}
+function mark(id){load();for(const pub of [true,false]){const list=pub?publicRows:rows;store(pub,list.map(x=>!id||x.id===id?{...x,read:true}:x));}schedule();}
+function remove(id,isPublic=false){load();store(isPublic,(isPublic?publicRows:rows).filter(x=>x.id!==id));schedule();}
+function clearUpdates(loaded){load();store(true,publicRows.filter(x=>!x.id.startsWith('release:')||Number(x.id.slice(8))>loaded));schedule();}
+async function account(){
+ const n=++serial;scope='';rows=[];tasks.clear();previousDrive=previousVoice=null;schedule();
+ const uid=window.__stewardNarrationOwner;
+ // Do not infer the previous user from a stored owner marker.
+ if(uid===undefined&&localStorage.getItem('steward.cloud.owner'))return;
+ try{
+  const key=uid?await window.StewardSavedAudio.hash('activity-owner:'+uid):'guest';
+  if(n!==serial)return;scope=key;load();schedule();queueNotice();
+ }catch{}
+}
+function start(label,action='activity'){
+ const id='task-'+(++sequence),token={id,epoch:serial};
+ tasks.set(id,{label:String(label).slice(0,120),action,progress:null});schedule();return token;
+}
+function progress(token,n){const t=token?.epoch===serial&&tasks.get(token.id);if(t){t.progress=Number.isFinite(n)?Math.max(0,Math.min(100,n)):null;schedule();}}
+function finish(token,title,body,action='activity',key=null){
+ if(!token||token.epoch!==serial||!tasks.has(token.id))return;
+ tasks.delete(token.id);if(title)post(key||'task:'+Date.now()+':'+token.id,title,body,action);schedule();
+}
+function queueNotice(){
+ const q=window.StewardLocalReader?.queueStatus?.();if(!scope||!q?.available)return;
+ for(const j of q.jobs){
+  if(j.state==='ready')post('prep-ready:'+j.key,'Book narration is ready','All verified portions are available. Open Books or the preparation task.','activity');
+  else if(j.state==='paused'&&j.done>0&&!j.auto)post('prep-paused:'+j.key+':'+j.done,'Preparation paused','Your verified audio is kept. Resume from the activity center.','activity',false,true);
+ }
+ schedule();
+}
+function driveNotice(){
+ const d=window.StewardDriveArchive?.status?.();if(!d)return;
+ const p=previousDrive;previousDrive=d;
+ if(scope&&p?.connected&&!d.connected&&/expir|locked|attention|failed/i.test(d.notice))post('drive-attention:'+Math.floor(Date.now()/3600000),'Drive needs attention','Reconnect or unlock private sync to continue transfers. Local copies are kept.','storage');
+ if(scope&&p?.active&&!d.active&&d.connected&&!d.paused&&d.count>p.count)post('audio-archive:'+Math.floor(Date.now()/3600000),'Narration archive updated','Verified saved audio is available in your private Drive.','storage',false,true);
+ if(scope&&d.connected&&(d.paused||d.bookPaused)&&!(p?.paused||p?.bookPaused))post('drive-paused:'+Math.floor(Date.now()/3600000),'Drive transfer needs attention','Check storage, connection or permissions. Your local files are kept.','storage');
+ schedule();
+}
+function voiceNotice(){
+ const d=window.StewardNeuralSpeech?.status?.();if(!d)return;
+ if(previousVoice?.installing&&!d.installing){
+  if(d.installed)post('voices-ready:'+Date.now(),'Natural voices downloaded','The verified voice pack is ready for local narration.','activity');
+  else post('voices-paused:'+Date.now(),'Voice download stopped','Open Playback to retry when ready.','activity',false,true);
+ }
+ previousVoice=d;schedule();
+}
+function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+function placeQueue(){const panel=$('narration-queue'),holder=$('activity-queue');if(!panel||!holder)return;const open=!$('screen-activity').hidden;if(open&&panel.parentNode!==holder){holder.append(panel);panel.open=true;}else if(!open&&panel.parentNode===holder){document.body.append(panel);panel.open=false;}}
+const mib=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
+function renderStorage(){
+ const d=window.StewardDriveArchive?.status?.(),s=window.StewardSavedAudio?.status?.();
+ if(!d)return;
+ $('storage-drive-status').textContent=(d.bookNotice||d.notice||'Sign in and unlock private sync to connect.')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
+ $('storage-connect').hidden=d.connected;$('storage-connect').disabled=!d.available||d.connecting;
+ $('storage-connect').textContent=d.connecting?'Testing Drive…':'Connect & test Drive';
+ $('storage-disconnect').hidden=!d.connected&&!d.connecting;
+ $('storage-retry').hidden=!d.connected||!(d.paused||d.bookPaused);
+ $('storage-books').checked=d.bookAuto;$('storage-audio').checked=d.auto;
+ $('storage-books').disabled=$('storage-audio').disabled=!d.connected;
+ $('storage-unmetered').checked=read(METER,true)!==false;
+ if(s)$('storage-local-status').textContent=s.count+' saved audio portions · '+mib(s.bytes)+' / '+mib(s.limit);
+ const compact=window.StewardCompactAudio;
+ $('storage-compact').checked=!!compact?.enabled?.();$('storage-compact').disabled=!compact;
+}
+function render(){
+ scheduled=false;lastRender=Date.now();load();
+ const items=all(),count=items.filter(x=>!x.read).length,badge=$('activity-count');
+ if(badge){badge.hidden=!count;badge.textContent=count>99?'99+':String(count);$('activity-bell').setAttribute('aria-label','Notifications and activity'+(count?', '+count+' unread':''));}
+ if(navigator.setAppBadge){try{void (count?navigator.setAppBadge(count):navigator.clearAppBadge?.())?.catch(()=>{});}catch{}}
+ placeQueue();if(!$('screen-storage').hidden)renderStorage();
+ if($('screen-activity').hidden)return;
+ const inbox=$('activity-inbox');inbox.replaceChildren();
+ if(!items.length)inbox.append(node('p','You are all caught up.','field-hint'));
+ for(const row of items){
+  const article=node('article',undefined,'activity-item'+(row.read?'':' unread')),body=node('div');
+  body.append(node('strong',row.title),node('p',row.body),node('time',new Date(row.at).toLocaleString()));
+  const btn=node('button',actions[row.action],'btn secondary');btn.type='button';btn.onclick=()=>{mark(row.id);document.querySelector('[data-tab="'+row.action+'"]')?.click();};article.append(body,btn);inbox.append(article);
+ }
+ const live=$('activity-live');live.replaceChildren();const entries=[...tasks.values()],d=previousDrive,v=previousVoice;
+ if(d?.active)entries.push({label:'Archiving saved narration to Drive'});
+ if(d?.bookBusy)entries.push({label:'Checking or archiving book files'});
+ if(d?.connecting)entries.push({label:'Checking Drive connection'});
+ if(v?.installing)entries.push({label:'Downloading natural voices',progress:v.progress});
+ if(d?.connected&&window.StewardActivity?.metered())entries.push({label:'Automatic uploads deferred on detected metered network'});
+ for(const t of entries){const row=node('div',undefined,'activity-item'),label=node('div',t.label);if(t.progress!=null){const bar=node('progress');bar.max=100;bar.value=t.progress;label.append(bar);}row.append(label);live.append(row);}
+ $('activity-live-status').textContent=entries.length?'Transfers and tasks may pause when your browser suspends.':'No active transfers. Preparation tasks are shown below.';
+ $('activity-system').checked=read(PREF,false)===true&&window.Notification?.permission==='granted';
+ $('activity-system').disabled=!window.Notification||!navigator.serviceWorker;
+ $('activity-permission').textContent=!window.Notification?'Device notifications are not supported in this browser.':Notification.permission==='denied'?'Notifications are blocked in browser settings. In-app notices still work.':$('activity-system').checked?'Device notifications enabled on this browser.':'Device notifications are optional.';
+}
+function schedule(){if(scheduled)return;scheduled=true;setTimeout(render,Math.max(0,300-(Date.now()-lastRender)));}
+function metered(){const c=navigator.connection;return read(METER,true)!==false&&!!(c?.saveData||c?.type==='cellular');}
+$('activity-read').onclick=()=>mark();
+$('activity-system').onchange=async e=>{
+ if(!e.target.checked){write(PREF,false);render();return;}
+ try{const p=await Notification.requestPermission();write(PREF,p==='granted');}catch{write(PREF,false);}render();
+};
+$('storage-connect').onclick=async()=>{
+ if(!window.confirm('Connect personal Google Drive with limited file access? Steward uploads, verifies and trashes a tiny encrypted synthetic test file. No personal file is used in the test.'))return;
+ try{await window.StewardDriveArchive.connect();}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
+};
+$('storage-disconnect').onclick=()=>window.StewardDriveArchive.disconnect();
+$('storage-retry').onclick=()=>{window.StewardDriveArchive.retryBooks();window.StewardDriveArchive.retry();};
+for(const [id,method,what] of [['storage-books','setBookAuto','original books'],['storage-audio','setAuto','saved narration']])$(id).onchange=e=>{
+ if(e.target.checked&&!window.confirm('Automatically encrypt and archive your lawful '+what+' to private Drive? Existing local files stay. Your Drive quota is used.')){e.target.checked=false;return;}
+ try{window.StewardDriveArchive[method](e.target.checked);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();
+};
+$('storage-unmetered').onchange=e=>{write(METER,e.target.checked);window.StewardDriveArchive?.retryBooks();window.StewardDriveArchive?.retry();schedule();};
+$('storage-compact').onchange=async e=>{
+ const c=window.StewardCompactAudio;if(e.target.checked&&!await c.supported()){window.StewardBridge?.notice?.('Compact audio is unsupported here. WAV will be retained.');e.target.checked=false;return;}
+ c.setEnabled?.(e.target.checked);renderStorage();
+};
+window.addEventListener('steward:narration-owner',()=>void account());
+window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner')void account();else if(e.key?.startsWith(NS))schedule();});
+window.addEventListener('steward:whole-audio',queueNotice);
+window.addEventListener('steward:voices',voiceNotice);
+window.addEventListener('steward:saved-audio',schedule);
+window.StewardDriveArchive?.subscribe(driveNotice);
+navigator.connection?.addEventListener?.('change',()=>{if(!metered()){window.StewardDriveArchive?.retryBooks();window.StewardDriveArchive?.retry();}schedule();});
+navigator.serviceWorker?.addEventListener?.('message',e=>{if(e.data?.type==='STEWARD_OPEN_ACTIVITY')document.querySelector('[data-tab="activity"]')?.click();});
+window.StewardActivity=Object.freeze({post,mark,remove,clearUpdates,start,progress,finish,render,placeQueue,metered,busy:()=>tasks.size>0});
+load();void account();voiceNotice();driveNotice();render();
+if(new URL(location.href).searchParams.get('activity')==='1')document.querySelector('[data-tab="activity"]')?.click();
+})();
