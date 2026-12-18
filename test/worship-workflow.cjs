@@ -135,6 +135,12 @@ async function run(){
  const norm=clean(state.discipleship);
  assert.equal(norm.hymns.practice[firstHymn].total,2);
  assert.equal(norm.catechism.practice[1].total,2);
+ // Disabling optional modules must not make prayer or Scripture disappear or erase records.
+ state.discipleship.modules.hymn=false;state.discipleship.modules.catechism=false;
+ family.reset();const quiet=family.render({passage:p,passages:[p]});
+ assert.match(quiet,/Scripture → Discuss → Prayer/);assert.doesNotMatch(quiet,/Baptist Catechism Q/);
+ family.render({passage:p,passages:[p]});
+
  console.log("PASS: last selection, next/multiple practice days, Undo, public preview without login, safe share whitelist.");
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

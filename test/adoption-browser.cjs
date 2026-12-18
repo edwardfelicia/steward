@@ -219,6 +219,9 @@ async function parent(browser){
   assert.equal(await p.locator('.private-flow-nav [data-id="prayer"]').getAttribute("aria-pressed"),"true");
   assert.deepEqual(await snapshot(p),beforePrivate,"Private navigation cannot record progress");
   await click(p,'.private-flow-nav [data-id="scripture"]');await visible(p,"#private-reading-heading");
+  assert.equal(await p.locator("#worship-notes-text").isVisible(),false,"Reading is not cluttered by the notes editor");
+  await click(p,'.private-flow-nav [data-id="observe"]');await visible(p,"#worship-notes-text");
+  assert.deepEqual(await snapshot(p),beforePrivate,"Reflection navigation cannot change reading progress");
   await click(p,'.main-nav [data-tab="more"]');await click(p,'#screen-more [data-tab="later"]');await visible(p,"#screen-later");
   assert.equal(await p.locator("#screen-later .heading-icon").count(),0,"Decorative arrow removed");
   await p.goBack();await visible(p,"#screen-more");assert.deepEqual(errors,[]);
