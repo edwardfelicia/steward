@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
-globalThis.crypto=webcrypto;
+if(!globalThis.crypto)Object.defineProperty(globalThis,'crypto',{value:webcrypto});
 const d=require('../reader-drive.js');
 const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json',...headers}});
 (async()=>{
