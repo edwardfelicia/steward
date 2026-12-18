@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v38";
+  const SHELL_CACHE = "steward-shell-v39";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -86,6 +86,7 @@
     return Number(row.id.replace("bible-verse-",""))||0;
   }
   function rememberVerse(){
+    if(textHost.dataset?.narrationScroll==='true')return;
     if(!independentReading||!readerActive||renderedChapter!==chapterRef())return;
     const verse=currentVerse();
     if(verse)writeLocal(placeKey,{ref:chapterRef(),verse});

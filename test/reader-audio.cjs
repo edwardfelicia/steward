@@ -8,7 +8,7 @@ function setup(list,neural=false){
    }});
  },addEventListener:(name,fn)=>events[name]=fn};
  if(neural)window.StewardNeuralSpeech={supported:true,
-  voices:()=>[{name:'Kokoro Heart',voiceURI:'kokoro:af_heart',lang:'en-US',localService:true,neural:true}],
+  voices:()=>[{name:'Kokoro Heart',voiceURI:'kokoro:af_heart',lang:'en-US',localService:true,neural:true},{name:'Kokoro Michael',voiceURI:'kokoro:am_michael',lang:'en-US',localService:true,neural:true}],
   speak:u=>{last=u;u.onstart?.();},cancel(){},dispose(){}};
  const context={window,document:{addEventListener:(name,fn)=>events[name]=fn},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   setTimeout:fn=>{timers.set(++n,fn);return n;},clearTimeout:i=>timers.delete(i),setInterval:fn=>{timers.set(++n,fn);return n;},clearInterval:i=>timers.delete(i),console};
@@ -37,7 +37,9 @@ for(const f of ['reader-audio.js','reader-tools.js','reader-neural.js'])new vm.S
 const natural=setup([voice('System voice')],true);
 natural.a.play(make('bible'));
 assert.equal(natural.a.snapshot().state,'playing');
-assert.equal(natural.last().voice.voiceURI,'kokoro:af_heart');
+assert.equal(natural.last().voice.voiceURI,'kokoro:am_michael');
+natural.a.setPreferences({voice:'kokoro:af_heart|en-US'});assert.equal(natural.last().voice.voiceURI,'kokoro:af_heart','explicit voice wins over male default');
+natural.a.setPreferences({voice:''});
 assert.ok(!(natural.last() instanceof natural.window.SpeechSynthesisUtterance));
 natural.a.pause();natural.a.resume();assert.equal(natural.a.snapshot().state,'playing');
 natural.a.preview('book');assert.equal(natural.a.snapshot().preview,true);

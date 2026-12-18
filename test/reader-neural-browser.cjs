@@ -24,9 +24,17 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   await page.locator('#reader-bible-audio [data-neural-install]').click();
   await page.waitForFunction(()=>window.StewardNeuralSpeech.status().installed,null,{timeout:300000});
   assert.equal(await page.evaluate(()=>window.StewardNeuralSpeech.voices().length),28);
-  assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Heart/);
+  assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Michael/);
   await page.locator('#reader-bible-settings [data-reader-settings-close]').click();
   const beforeState=await page.evaluate(()=>JSON.stringify(window.StewardBridge.snapshot()));
+  async function stop(owner){
+   const gear=owner==='bible'?'[data-bible-action="reading-options"]':'[data-reader-action="appearance"]';
+   const sheet='#reader-'+owner+'-settings';
+   if(!await page.locator(sheet).isVisible())await page.locator(gear).click();
+   await page.locator(sheet+' [data-reader-settings-tab="voice"]').click();
+   await page.locator('#reader-'+owner+'-audio [data-ra="stop"]').click();
+   await page.locator(sheet+' [data-reader-settings-close]').click();
+  }
   async function playing(owner,preview=false){
    await page.waitForFunction(({owner,preview})=>{const s=window.StewardReaderAudio.snapshot();return s.state==='error'||(s.owner===owner&&s.preview===preview&&(s.state==='ended'||/^(Reading aloud\.|Previewing your voice settings\.)/.test(s.message)));},{owner,preview},{timeout:150000});
    const state=await page.evaluate(()=>window.StewardReaderAudio.snapshot());
@@ -38,18 +46,34 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   await page.locator('#reader-bible-audio [data-ra="play"]').click();
   assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'paused');
   await page.locator('#reader-bible-audio [data-ra="play"]').click();await playing('bible');
-  await page.locator('#reader-bible-audio [data-ra="stop"]').click();
+  await stop('bible');
   assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'idle');
   await page.locator('[data-bible-action="reading-options"]').click();
   await page.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').click();
   await page.locator('#reader-bible-audio [data-ra="preview"]').click();await playing('bible',true);
   await page.locator('#reader-bible-settings [data-reader-settings-close]').click();
-  await page.locator('#reader-bible-audio [data-ra="stop"]').click();
+  await stop('bible');
   assert.equal(await page.evaluate(()=>JSON.stringify(window.StewardBridge.snapshot())),beforeState,'listening/preview never completes worship');
   await page.evaluate(data=>window.StewardLocalReader.openFile(new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],'original-test.epub',{type:'application/epub+zip'}),{kind:'epub',title:'Original reading test',fileId:'original-test'}),epub);
   await page.waitForSelector('#local-reader-body .books-epub-chapter');
   await page.locator('#reader-book-audio [data-ra="play"]').click();await playing('book');
-  await page.locator('#reader-book-audio [data-ra="stop"]').click();
+  await stop('book');
+  await page.locator('[data-reader-action="appearance"]').click();
+  await page.locator('#reader-book-settings [data-reader-settings-tab="voice"]').click();
+  // Prepare first: actual UI, no auto-play, then continuous playback of all paragraphs.
+  await page.locator('#reader-book-audio [data-ra="prepare"]').click();
+  await page.waitForFunction(()=>['ready','error'].includes(window.StewardReaderAudio.snapshot().state),null,{timeout:180000});
+  assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'ready');
+  const prepared=await page.evaluate(()=>window.StewardReaderAudio.snapshot().buffer.generated);
+  await page.locator('#reader-book-settings [data-reader-settings-close]').click();
+  await page.locator('#reader-book-audio [data-ra="play"]').click();await playing('book');
+  await page.evaluate(()=>{window.StewardReaderAudio.setPreferences({rate:2,volume:.5});window.__bufferGaps=0;
+    window.__unwatch=window.StewardReaderAudio.subscribe(s=>{if(s.owner==='book'&&s.state==='buffering')window.__bufferGaps++;});});
+  await page.waitForFunction(()=>['ended','error'].includes(window.StewardReaderAudio.snapshot().state),null,{timeout:90000});
+  assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'ended');
+  assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().buffer.generated),prepared,'prepared playback and speed/volume reuse audio');
+  assert.equal(await page.evaluate(()=>window.__bufferGaps),0,'no synthesis stalls across prepared paragraphs');
+  await page.evaluate(()=>window.__unwatch());
   await page.locator('[data-reader-action="appearance"]').click();
   await page.locator('#reader-book-settings [data-reader-settings-tab="voice"]').click();
   await page.locator('#reader-book-audio [data-ra-pref="voice"]').selectOption('kokoro:bf_emma|en-GB');
@@ -63,7 +87,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   assert.ok(!requests.slice(beforeRequests).some(r=>r.method!=='GET'||r.body),'offline narration sends no text');
   assert.ok(!requests.some(r=>(r.body||'').includes('original paragraph')));
   assert.equal(errors.length,0,errors.join('\n'));
-  console.log('Native browser + actual Listen/Preview buttons: real Heart Bible/EPUB, pause/resume, stop, fresh-worker Emma offline, manual completion and cleanup PASS.');
+  console.log('Native browser + actual Listen/Preview buttons: real Michael Bible/EPUB, pause/resume, stop, fresh-worker Emma offline, manual completion and cleanup PASS.');
   await context.close();
  } finally {await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

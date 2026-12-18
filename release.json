@@ -1,6 +1,19 @@
 {
-  "version": 38,
+  "version": 39,
   "history": [
+    {
+      "version": 39,
+      "date": "2026-12-18",
+      "title": "Smoother listening, with Michael as the male default",
+      "changes": [
+        "Prepare natural speech ahead while listening, with adaptive buffering instead of generating only after each paragraph ends.",
+        "Pause and resume prepared audio at its actual position. Change volume and speed without generating it again; seek by audio seconds where prepared.",
+        "Optionally prepare the current reading before playback, with visible progress, cancellation and bounded temporary audio on this device.",
+        "Automatically recommend Kokoro Michael (US male); preserve explicit voice choices and the existing downloaded pack.",
+        "Keep a compact player and gear settings, with optional follow-text, local performance feedback and an experimental graphics option with CPU fallback."
+      ],
+      "prs": []
+    },
     {
       "version": 38,
       "date": "2026-12-18",
