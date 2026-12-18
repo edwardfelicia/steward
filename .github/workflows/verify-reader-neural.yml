@@ -1,0 +1,25 @@
+name: Verify natural voice engine
+on:
+  pull_request:
+    paths:
+      - 'reader-*.js'
+      - 'vendor/kokoro/**'
+      - 'test/reader-neural-browser.cjs'
+      - '.github/workflows/verify-reader-neural.yml'
+permissions:
+  contents: read
+jobs:
+  neural-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Verify real local natural voices online and offline
+        run: node test/reader-neural-browser.cjs

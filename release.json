@@ -1,6 +1,19 @@
 {
-  "version": 36,
+  "version": 37,
   "history": [
+    {
+      "version": 37,
+      "date": "2026-12-18",
+      "title": "Make reading and listening your own",
+      "changes": [
+        "Optionally download Kokoro natural voices for local narration, with Heart (American English) recommended and 28 US/UK voices. No book text is uploaded.",
+        "Read Bible passages and local EPUB sections aloud with available on-device voices, American English preferred, accent filtering and voice previews.",
+        "Adjust speed, pitch, volume, reading-style presets, paragraph pauses and sleep timer; use approximate 5, 10 or 15 second skips.",
+        "Customize fonts, text size, margins, width, spacing, paragraph layout and Day, Warm, Sepia or Night themes independently for each reader.",
+        "Keep voice settings and listening position on this device. No cloud narration, automatic reading completion or new Firebase setup. Embedded PDFs retain their own viewer controls."
+      ],
+      "prs": []
+    },
     {
       "version": 36,
       "date": "2026-12-18",
