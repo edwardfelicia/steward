@@ -656,9 +656,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v50</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v50</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Update now</button><button type="button" class="btn text" id="release-later" hidden>Remind me later</button></div>
-          <p class="ds-hint">The version shown is the page loaded on this device. Review the release notes before installing. Normal updates require your approval. Pause active tasks and save edits before updating.</p>
+          <p class="ds-hint">Choose Update now to install a release. After it is ready, select Reload Steward. Refreshing alone keeps the installed offline version.</p>
         </section>
         <section class="release-history" aria-labelledby="release-history-title">
           <h2 id="release-history-title">Release history</h2>
@@ -812,6 +812,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="50" title="View app version and release history">Steward · v50</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
 
+  <dialog id="release-install-dialog" class="modal" aria-labelledby="release-install-title">
+    <h2 id="release-install-title">Install Steward update</h2>
+    <p id="release-install-detail">Save any unsaved form edits and close other Steward tabs before installing. Your books, audio, and progress are preserved.</p>
+    <p id="release-install-status" role="status" aria-live="polite"></p>
+    <div class="modal-actions"><button type="button" class="btn secondary" id="release-install-cancel">Not now</button><button type="button" class="btn primary" id="release-install-confirm">Install update</button><button type="button" class="btn primary" id="release-install-reload" hidden>Reload Steward</button></div>
+  </dialog>
   <dialog id="share-steward-dialog" class="modal share-steward-dialog" aria-labelledby="share-steward-title">
     <h2 id="share-steward-title">Share Steward</h2>
     <p>Invite a friend to read Scripture, pray and build faithful daily rhythms. This link contains no personal information.</p>

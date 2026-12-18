@@ -1,13 +1,14 @@
 'use strict';
 // Real Chromium service-worker lifecycle using synthetic stable releases.
 const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs'),assert=require('node:assert/strict');
-const original=fs.readFileSync('sw.js','utf8');let version=45;
+const original=fs.readFileSync('sw.js','utf8'),releaseUI=fs.readFileSync("release-info.js","utf8");let version=45;
 const server=http.createServer((req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;res.setHeader('Cache-Control','no-store');
- if(path==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(original.replace(/const CACHE_NAME = "steward-shell-v\d+";/,'const CACHE_NAME = "steward-shell-v'+version+'";').replace(/const RELEASE=\d+,/,'const RELEASE='+version+',').replace(/const PRELOAD = \[[\s\S]*?\];/,'const PRELOAD = ["./","./index.html","./release.json","./dummy.js"];'));return;}
- if(path==='/release.json'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({version,history:[]}));return;}
+ if(path==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(original.replace(/const CACHE_NAME = "steward-shell-v\d+";/,'const CACHE_NAME = "steward-shell-v'+version+'";').replace(/const RELEASE=\d+,/,'const RELEASE='+version+',').replace(/const PRELOAD = \[[\s\S]*?\];/,'const PRELOAD = ["./","./index.html","./release.json","./dummy.js","./release-info.js"];'));return;}
+ if(path==='/release.json'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({version,history:[{version,date:"2026-12-19",title:"Synthetic update",changes:["Test staged install"],prs:[]}]}));return;}
+ if(path==='/release-info.js'){res.setHeader('Content-Type','text/javascript');res.end(releaseUI);return;}
  if(path==='/dummy.js'){res.setHeader('Content-Type','text/javascript');res.end('window.dummyVersion='+version+';');return;}
- res.setHeader('Content-Type','text/html');res.end('<!doctype html><button data-release-version="'+version+'">v'+version+'</button><script src="./dummy.js"></script><script>navigator.serviceWorker.register("./sw.js")</script>');
+ res.setHeader('Content-Type','text/html');res.end('<!doctype html><button id="app-version" data-release-version="'+version+'">v'+version+'</button><section id="screen-updates"><p id="release-selected" hidden></p><p id="release-check-status"></p><div id="release-history-list"></div><button id="release-check">Check</button><button id="release-reload" hidden>Update now</button><button id="release-later" hidden>Later</button></section><dialog id="release-install-dialog"><h2 id="release-install-title"></h2><p id="release-install-detail"></p><p id="release-install-status"></p><button id="release-install-cancel">Cancel</button><button id="release-install-confirm">Install update</button><button id="release-install-reload" hidden>Reload Steward</button></dialog><script src="./dummy.js"></script><script src="./release-info.js"></script><script>navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"})</script>');
 });
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true}),ctx=await browser.newContext(),url='http://127.0.0.1:'+server.address().port+'/';
@@ -23,7 +24,17 @@ const server=http.createServer((req,res)=>{
   await p.close();p=await ctx.newPage();await p.goto(url);await assertVersion(p,45);
   const q=await ctx.newPage();await q.goto(url);await assertVersion(q,45);
   const denied=await request(p,46);assert.equal(denied.ok,false);assert.match(denied.error,/Close other/);
-  await q.close();const approved=await request(p,46);assert.equal(approved.ok,true);
+  await q.close();
+  // Reproduce an uncontrolled hard refresh: new web page, old selected offline shell.
+  const cdp=await ctx.newCDPSession(p);await cdp.send("Network.setBypassServiceWorker",{bypass:true});await p.reload();await assertVersion(p,46);
+  await p.waitForFunction(()=>document.getElementById('release-check-status').textContent.includes("still installed for normal refresh"));
+  await cdp.send("Network.setBypassServiceWorker",{bypass:false});
+  await p.locator('#release-reload').click();await p.locator('#release-install-dialog[open]').waitFor();
+  assert.match(await p.locator('#release-install-title').textContent(),/Install Steward v46/);
+  await p.locator('#release-install-confirm').click();
+  await p.locator('#release-install-reload').waitFor({state:'visible'});
+  assert.match(await p.locator('#release-install-status').textContent(),/Installation complete/);
+  await p.locator('#release-install-reload').click();await assertVersion(p,46);
   await p.reload();await assertVersion(p,46);
   await ctx.setOffline(true);await p.reload();await assertVersion(p,46);
   console.log('Release browser PASS: new worker stages, reload/reopen keeps chosen shell, latest check bypasses cache, multi-tab refusal, explicit consent and offline consistent assets.');
