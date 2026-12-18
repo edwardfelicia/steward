@@ -12,7 +12,9 @@
         "Manage Drive and backup preferences centrally, and choose Local file or Google Drive when adding a book.",
         "Prepared narration can use continuous native media for pocket listening, with supported lock-screen controls. Completion remains explicit."
       ],
-      "prs": []
+      "prs": [
+        49
+      ]
     },
     {
       "version": 44,

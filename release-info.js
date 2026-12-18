@@ -128,3 +128,5 @@ if(window.addEventListener){
  setTimeout(()=>void check(),1500);
  setInterval(()=>{if(!document.hidden&&Date.now()-lastCheck>1800000)void check();},1800000);
 }
+
+})();

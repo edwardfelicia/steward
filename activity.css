@@ -15,3 +15,6 @@
 .books-add-source{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .books-add-source .btn{min-width:110px}
 @media(max-width:480px){.header-activity{width:40px;height:44px}.activity-item{gap:8px}.activity-item .btn{font-size:12px;padding:8px 10px}.books-add-source{justify-content:flex-start;width:100%}.books-add-source .btn{flex:1}}
+/* Share remains available under More and the footer; reserve header room for the bell. */
+.header-share-app{display:none!important}
+@media(max-width:600px){#screen-books .books-quick-epub{flex-wrap:wrap}.books-add-source{flex-basis:100%;justify-content:flex-start}.books-add-source .btn{flex:1;min-width:100px}.topbar-account{gap:4px}}
