@@ -184,15 +184,15 @@ async function connect({resume=false}={}){
   notice=auth.verified?'Restoring authorization and checking Drive access...':'Testing encrypted upload, download and cleanup using a tiny synthetic file...';emit();
   if(!auth.verified)await client.probe();if(n!==generation||!auth.valid())throw Error('Drive account changed.');
   connection={session,client};await refresh(true);if(n!==generation)throw Error('Drive connection changed.');
-  auth.markVerified?.();await auth.rememberToken?.();if(n!==generation||!auth.valid())throw Error('Drive connection changed.');
+  auth.markVerified?.();const remembered=await auth.rememberToken?.();if(n!==generation||!auth.valid())throw Error('Drive connection changed.');
   if(Number.isSafeInteger(auth.expiresAt))expiryTimer=setTimeout(()=>{if(n===generation)disconnect('Drive authorization expired. Reconnect when you need to sync.');},Math.max(0,auth.expiresAt-Date.now()));
   connecting=false;
   try{auto=localStorage.getItem('steward.drive-auto.'+auth.ownerKey)==='1';bookAuto=localStorage.getItem('steward.drive-books-auto.'+auth.ownerKey)==='1';bibleAuto=localStorage.getItem('steward.drive-bibles-auto.'+auth.ownerKey)==='1';}catch{}
-  notice=auth.verified?'Drive reconnected. Matching library files and audio are fetched when needed.':'Drive connection test passed (encrypted upload, download and cleanup). Matching audio is fetched when needed.';emit();void pumpBooks();void pump();
+  notice=auth.verified?'Drive reconnected. Matching library files and audio are fetched when needed.':'Drive connection test passed (encrypted upload, download and cleanup). Matching audio is fetched when needed.';if(root.StewardDriveAuth?.rememberSessionEnabled?.()&&!remembered){notice+=' This browser could not save the encrypted tab session; reconnect after refreshing.';root.StewardBridge?.notice?.(notice);}emit();void pumpBooks();void pump();
  }catch(e){if(n===generation)disconnect(e.message,{keepTabSession:resume&&!e.authExpired});throw e;}
 }
 function resumeTrustedTab(){const a=root.StewardDriveAuth;if(resumeAttempted||connecting||connection||!a?.available?.()||!a?.rememberSessionEnabled?.()||typeof a.resume!=='function'||root.navigator?.onLine===false)return;resumeAttempted=true;void connect({resume:true}).catch(()=>{});}
-async function setRememberSession(v){const a=root.StewardDriveAuth;if(!a?.setRememberSession)throw Error('Trusted tab authorization is unavailable.');a.setRememberSession(!!v);if(v&&connected())await connection.session.rememberToken?.();emit();}
+async function setRememberSession(v){const a=root.StewardDriveAuth;if(!a?.setRememberSession)throw Error('Trusted tab authorization is unavailable.');a.setRememberSession(!!v);if(v&&connected()&&!await connection.session.rememberToken?.()){emit();throw Error('The browser could not save this encrypted tab session. Drive still works until you refresh.');}emit();}
 function setAuto(v){
  if(!connected())throw Error('Connect Drive first.');
  localStorage.setItem('steward.drive-auto.'+connection.session.ownerKey,v?'1':'0');auto=!!v;paused=false;emit();if(auto)void pump();

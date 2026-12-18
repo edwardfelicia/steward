@@ -455,7 +455,7 @@
           const live=()=>valid()&&Date.now()<expiresAt;
           if(!live())throw Error('Private sync or account changed.');
           return {accessToken,expiresAt,ownerKey,valid:live,verified,markVerified:()=>{if(live())try{localStorage.setItem(verifiedDriveKey(uid),'1');}catch{}},
-            rememberToken:async()=>{if(live()&&rememberSessionEnabled())await tab()?.write(accessToken,expiresAt);},
+            rememberToken:async()=>{if(!live()||!rememberSessionEnabled())return false;return (await tab()?.write(accessToken,expiresAt))===true;},
             ...window.StewardDriveArchive.envelope(key,uid,live)};
         }
         return {uid,account,valid,tab,session};
