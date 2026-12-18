@@ -1,9 +1,11 @@
 /* Shared, device-only narration. No network calls, licensed-text storage, or plan writes. */
 (function stewardReaderAudio() {
   "use strict";
-  // Natural-voice extension v37: recommended Kokoro Heart, otherwise ranked local US voices.
+  // Natural-voice extension v37: recommended Kokoro Michael, otherwise ranked local US voices.
   const PREF_KEY="steward.audio.preferences.v1", PLACE_KEY="steward.audio.places.v1";
   const synth=window.speechSynthesis;
+  const buffered=window.StewardBufferedAudio;
+  let usingBuffered=false,bufferInfo=null,followSuppressed=false,lit=null;
   const supported=Boolean((synth&&window.SpeechSynthesisUtterance)||window.StewardNeuralSpeech?.supported);
   const presets=Object.freeze({
     natural:{rate:1,pitch:1,pauseMs:200},
@@ -12,7 +14,7 @@
     brisk:{rate:1.25,pitch:1,pauseMs:100}
   });
   const defaults=Object.freeze({voice:"",rate:1,pitch:1,volume:1,pauseMs:200,
-    skip:10,style:"natural",highlight:true,sleep:0,remember:true});
+    skip:10,style:"natural",highlight:true,sleep:0,remember:true,follow:false,backend:"cpu"});
   const bounded=(value,min,max,fallback)=>Number.isFinite(Number(value))?
     Math.max(min,Math.min(max,Number(value))):fallback;
   const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
@@ -24,7 +26,7 @@
       pauseMs:bounded(p.pauseMs,0,1200,200),skip:[5,10,15].includes(Number(p.skip))?Number(p.skip):10,
       style:Object.hasOwn(presets,p.style)||p.style==="custom"?p.style:"natural",
       highlight:p.highlight!==false,sleep:[0,5,10,15,30,45,60].includes(Number(p.sleep))?Number(p.sleep):0,
-      remember:p.remember!==false};
+      remember:p.remember!==false,follow:p.follow===true,backend:p.backend==="gpu"?"gpu":"cpu"};
   }
   // A non-secret fingerprint, not encryption. Saved places contain numbers and hashes only.
   function fingerprint(value) {
@@ -41,7 +43,7 @@
       .sort((a,b)=>{
         const rank=v=>{
           const language=locale(v)==="en-us"?0:locale(v).startsWith("en")?1000:2000;
-          const quality=v.neural?(v.voiceURI==='kokoro:af_heart'?0:5):/natural|neural/i.test(v.name)?10:/enhanced|premium/i.test(v.name)?20:v.default?30:40;
+          const quality=v.neural?(v.voiceURI==='kokoro:am_michael'?0:5):/natural|neural/i.test(v.name)?10:/enhanced|premium/i.test(v.name)?20:v.default?30:40;
           return language+quality;
         };
         return rank(a)-rank(b)||String(a.lang).localeCompare(String(b.lang))||String(a.name).localeCompare(String(b.name));
@@ -71,6 +73,7 @@
   const listeners=new Set();
   const now=()=>Date.now();
   function position() {
+    if(usingBuffered&&buffered)return buffered.snapshot().word;
     if(state!=="playing"||!startedAt)return cursor;
     const base=hasBoundary?boundaryWord:utteranceStart;
     const elapsed=Math.max(0,now()-(hasBoundary?boundaryAt:startedAt))/1000;
@@ -81,15 +84,28 @@
     return {supported,state,message,owner:doc?.owner||"",id:doc?.id||"",preview:doc?.preview===true,
       word,total:doc?.words.length||0,segment:doc?.words[word]?.segment??doc?.blocks.length??0,
       label:doc?.blocks[doc?.words[word]?.segment]?.label||"",segments:doc?.blocks.length||0,
-      remaining:Math.max(0,((doc?.words.length||0)-word)/(3*prefs.rate)),
+      remaining:usingBuffered?buffered.snapshot().remaining:Math.max(0,((doc?.words.length||0)-word)/(3*prefs.rate)),
+      buffer:usingBuffered?buffered.snapshot():null,followSuppressed,
       sleepRemaining:sleepDeadline?Math.max(0,sleepDeadline-now()):sleepRemaining,
       voice:voice?{key:voiceKey(voice),name:voice.name,lang:voice.lang}:null,prefs:{...prefs}};
   }
   function emit() {const s=snapshot();for(const fn of listeners){try{fn(s);}catch{/* A view must not break cleanup. */}}}
-  function clearHighlight() {for(const b of doc?.blocks||[])b.element?.classList?.remove("reader-speaking");}
+  function clearHighlight() {lit?.classList?.remove("reader-speaking");lit=null;}
+  function userScrolled(){followSuppressed=true;emit();}
+  function followCurrent(element){
+    if(!prefs.follow||followSuppressed||!element||document.querySelector?.('.reader-settings-dialog[open]'))return;
+    const host=document.getElementById?.(doc?.owner==='book'?'local-reader-body':'bible-text');
+    if(!host?.contains(element))return;
+    const box=host.getBoundingClientRect(),row=element.getBoundingClientRect();
+    if(row.top<box.top+10||row.bottom>box.bottom-16){
+      host.dataset.narrationScroll='true';
+      host.scrollTop+=row.top-box.top-20;
+    }
+  }
   function highlight() {
-    clearHighlight();
-    if(prefs.highlight&&state==="playing")doc?.blocks[doc.words[position()]?.segment]?.element?.classList?.add("reader-speaking");
+    const element=state==="playing"?doc?.blocks[doc.words[position()]?.segment]?.element:null;
+    if(element!==lit){clearHighlight();if(prefs.highlight){lit=element;lit?.classList?.add("reader-speaking");}followCurrent(element);}
+    if(!prefs.highlight)clearHighlight();
   }
   function savePlace() {
     if(!doc||doc.preview||doc.remember===false||!prefs.remember)return;
@@ -100,6 +116,7 @@
     write(PLACE_KEY,Object.fromEntries(entries));
   }
   function cancelCurrent() {
+    if(usingBuffered){usingBuffered=false;bufferInfo=null;buffered?.clear();}
     ++generation;
     clearTimeout(wait);clearTimeout(watchdog);clearInterval(tick);
     wait=null;watchdog=null;tick=null;utterance=null;startedAt=0;hasBoundary=false;
@@ -107,11 +124,16 @@
     window.StewardNeuralSpeech?.cancel();
   }
   function stop(reason="Stopped. Listening never marks a reading complete.") {
+    if(usingBuffered){cursor=position();savePlace();buffered.stop();clearInterval(tick);tick=null;clearHighlight();state='idle';message=reason;sleepDeadline=sleepRemaining=0;emit();return;}
     if(doc)cursor=position();
     savePlace();cancelCurrent();clearHighlight();state="idle";message=reason;
     sleepDeadline=0;sleepRemaining=0;emit();
   }
   function pause(reason="Paused. Press Resume to continue.") {
+    if(usingBuffered&&['playing','buffering','preparing'].includes(state)){
+      cursor=position();savePlace();sleepRemaining=sleepDeadline?Math.max(0,sleepDeadline-now()):sleepRemaining;sleepDeadline=0;
+      buffered.pause();clearHighlight();message=reason;emit();return;
+    }
     if(state!=="playing")return;
     cursor=position();savePlace();
     sleepRemaining=sleepDeadline?Math.max(0,sleepDeadline-now()):sleepRemaining;sleepDeadline=0;
@@ -195,10 +217,21 @@
       else synth.speak(u);
     }catch{fail("Speech could not start. Choose an installed voice and press Play again.");}
   }
-  function begin() {
+  function begin(prepareOnly=false) {
     if(!supported){fail("Read Aloud is not supported by this browser. Reading appearance settings still work.");return;}
     if(!doc?.words.length){fail("No readable text is available in this section.");return;}
     if(cursor>=doc.words.length)cursor=0;
+    const selected=chooseVoice(availableVoices(),prefs);
+    if(selected?.neural&&buffered){
+      if(prepareOnly){sleepRemaining=sleepDeadline?Math.max(0,sleepDeadline-now()):sleepRemaining;sleepDeadline=0;}
+      clearInterval(tick);followSuppressed=false;usingBuffered=true;
+      tick=setInterval(()=>{
+        if(sleepDeadline&&now()>=sleepDeadline){pause('Sleep timer finished. Press Resume when ready.');sleepRemaining=0;return;}
+        highlight();emit();
+      },250);
+      buffered.start(doc,selected.voiceURI.slice(7),prefs,{word:cursor,prepareOnly});return;
+    }
+    if(prepareOnly){state='error';message='Prepare this reading uses downloaded natural voices. Select one first, or use Listen with your device voice.';emit();return;}
     state="playing";message=doc.preview?"Previewing your voice settings.":"Reading aloud. Skip times and listening position are approximate.";
     if(!doc.preview&&prefs.sleep&&!sleepDeadline){sleepDeadline=now()+(sleepRemaining||prefs.sleep*60000);sleepRemaining=0;}
     tick=setInterval(()=>{
@@ -207,29 +240,30 @@
     },500);
     speakChunk();emit();
   }
-  function play(source) {
+  function play(source,{prepareOnly=false}={}) {
     let next;
     try{next=prepare(source);}catch(error){fail(error.message);return;}
     if(!next.words.length){fail("No readable text is available in this section.");return;}
     const same=doc?.key===next.key&&doc?.owner===next.owner;
-    if(same&&state==="playing")return;
+    if(same&&["playing","buffering"].includes(state)&&!prepareOnly)return;
     if(!same){
       stop("");doc=next;cursor=0;
       if(prefs.remember&&!doc.preview&&doc.remember!==false){
         const saved=read(PLACE_KEY,{})?.[doc.key];
         if(saved?.total===doc.words.length&&Number.isInteger(saved.word)&&saved.word>=0&&saved.word<saved.total)cursor=saved.word;
       }
-    }else{cancelCurrent();clearHighlight();doc=next;}
-    begin();
+    }else{if(!usingBuffered)cancelCurrent();clearHighlight();doc=next;}
+    begin(prepareOnly);
   }
   function seekWords(target) {
     if(!doc?.words.length)return;
+    if(usingBuffered){buffered.seekWord(target);return;}
     const playing=state==="playing";
     cancelCurrent();clearHighlight();cursor=Math.max(0,Math.min(doc.words.length-1,Math.round(target)));
     savePlace();state=playing?"playing":"paused";message="Listening position changed; seconds are estimated from words and speed.";
     if(playing)begin();else emit();
   }
-  function skip(seconds) {seekWords(position()+Number(seconds)*3*prefs.rate);}
+  function skip(seconds) {if(usingBuffered){buffered.skip(Number(seconds));return;}seekWords(position()+Number(seconds)*3*prefs.rate);}
   function skipSegment(delta) {
     if(!doc?.words.length)return;
     const s=doc.words[Math.min(position(),doc.words.length-1)].segment;
@@ -241,27 +275,40 @@
     if(Object.hasOwn(presets,change.style))next={...next,...presets[change.style]};
     else if(["rate","pitch","pauseMs"].some(k=>Object.hasOwn(change,k)))next.style="custom";
     next=sanitize(next);
-    const restart=state==="playing"&&["voice","rate","pitch","volume","pauseMs"].some(k=>before[k]!==next[k]);
+    const wasBuffered=usingBuffered,wasActive=['playing','buffering','preparing'].includes(state),wasPreparing=state==='preparing';
+    const voiceChanged=before.voice!==next.voice||before.backend!==next.backend;
+    if(wasBuffered&&voiceChanged){cursor=position();savePlace();cancelCurrent();if(!wasActive){state='paused';message='Voice or engine changed. Prepare again or tap Listen.';}}
+    const restart=wasActive&&(wasBuffered?voiceChanged:["voice","rate","pitch","volume","pauseMs"].some(k=>before[k]!==next[k]));
     if(restart){cursor=position();savePlace();cancelCurrent();}
     prefs=next;write(PREF_KEY,prefs);
     if(!prefs.remember){try{localStorage.removeItem(PLACE_KEY);}catch{}}
     if(before.sleep!==prefs.sleep){sleepRemaining=0;sleepDeadline=state==="playing"&&!doc?.preview&&prefs.sleep?now()+prefs.sleep*60000:0;}
-    if(restart)begin();else{highlight();emit();}
+    if(before.follow!==prefs.follow)followSuppressed=false;
+    if(restart)begin(wasPreparing);else{if(usingBuffered)buffered.setSettings(prefs);highlight();emit();}
   }
   function refreshVoices(){emit();return availableVoices();}
   function reset({forget=false}={}) {
-    stop("");doc=null;cursor=0;state="idle";
+    stop("");usingBuffered=false;bufferInfo=null;buffered?.clear();doc=null;cursor=0;state="idle";
     if(forget){window.StewardNeuralSpeech?.dispose();try{localStorage.removeItem(PLACE_KEY);}catch{}}
     emit();
   }
+  buffered?.subscribe(s=>{
+    if(!usingBuffered)return;
+    state=s.state;message=s.message;cursor=s.word;bufferInfo=s;
+    if(state==='playing'&&!doc?.preview&&prefs.sleep&&!sleepDeadline){sleepDeadline=now()+(sleepRemaining||prefs.sleep*60000);sleepRemaining=0;}
+    if(['ended','error'].includes(state)){sleepDeadline=sleepRemaining=0;savePlace();}
+    highlight();emit();
+  });
   synth?.addEventListener?.("voiceschanged",refreshVoices);
   window.addEventListener?.("steward:voices",refreshVoices);
   window.addEventListener?.("pagehide",()=>stop("Reading paused when the page closed."));
   document.addEventListener?.("visibilitychange",()=>{if(document.hidden)pause("Paused while Steward is in the background. Press Resume to continue.");});
   window.StewardReaderAudio=Object.freeze({supported,defaults,presets,sanitize,fingerprint,prepare,voiceKey,
     voices:availableVoices,refreshVoices,snapshot,play,pause,stop,reset,skip,skipSegment,
-    resume:()=>{if(doc&&state==="paused"){cancelCurrent();begin();}},
-    seekPercent:value=>{if(doc)seekWords(bounded(value,0,100,0)/100*doc.words.length);},
+    prepareReading:source=>play(source,{prepareOnly:true}),userScrolled,
+    resumeFollowing:()=>{followSuppressed=false;followCurrent(doc?.blocks[doc?.words[position()]?.segment]?.element);emit();},
+    resume:()=>{if(doc&&['paused','ready'].includes(state)){if(usingBuffered)buffered.resume();else{cancelCurrent();begin();}}},
+    seekPercent:value=>{if(usingBuffered)buffered.seekPercent(bounded(value,0,100,0));else if(doc)seekWords(bounded(value,0,100,0)/100*doc.words.length);},
     restart:()=>seekWords(0),setPreferences,
     stopOwner:owner=>{if(doc?.owner===owner)reset();},
     preview:owner=>play({id:"voice-preview",owner,preview:true,remember:false,

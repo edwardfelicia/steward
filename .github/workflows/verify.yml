@@ -20,6 +20,7 @@ jobs:
           node test/bible.cjs
           node test/reader.cjs
           node test/reader-audio.cjs
+          node test/reader-buffered.cjs
           node tests/reading-plan.test.cjs
           node test/books.cjs
           node test/scheduled-reading.cjs

@@ -487,6 +487,7 @@
     const local=active;
     if(!local||local.kind!=="epub"||!local.session)return;
     const body=document.getElementById("local-reader-body");
+    if(body.dataset.narrationScroll==='true')return;
     const max=Math.max(1,body.scrollHeight-body.clientHeight);
     const fraction=Math.min(1,Math.max(0,body.scrollTop/max));
     const count=local.unitMode?Math.max(1,local.unitEnd-local.unitStart+1):
