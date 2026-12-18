@@ -1,6 +1,20 @@
 {
-  "version": 43,
+  "version": 44,
   "history": [
+    {
+      "version": 44,
+      "date": "2026-12-18",
+      "title": "Bring your original book files across devices",
+      "changes": [
+        "Use the existing verified private Google Drive connection for optional encrypted EPUB/PDF backups, separate from narration. No new Google permissions or Firebase Storage billing.",
+        "Back up and verify older local attachments once; opt in to automatically archive new signed-in and verified attachments. Exact edition fingerprint syncs with the reading plan, never the file bytes.",
+        "Open a synced reading on another connected device to automatically restore the matching missing file, or download it for offline use. Existing local files are not overwritten; source filename, plan, notes and progress are retained.",
+        "Remove device files or explicitly trash matching Drive archives separately; neither removes narration or reading history. Google Drive consent, source-file rights and browser storage limits still apply."
+      ],
+      "prs": [
+        48
+      ]
+    },
     {
       "version": 43,
       "date": "2026-12-18",

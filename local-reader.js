@@ -808,6 +808,10 @@
     const book=bookOf(job.bookId);if(!book)throw Error('This book is no longer in your library.');
     const record=await window.StewardBookFiles?.get(job.bookId);check();
     if(record?.kind!=='epub'||!record.blob)throw Error('Attach the original EPUB on this device, then resume.');
+    if(book.driveFileDigest){
+      const digest=record.fileDigest||await window.StewardBookPackage.hash(await record.blob.arrayBuffer());check();
+      if(digest!==book.driveFileDigest)throw Error('Local EPUB differs from the synced archived edition. Restore the matching book before preparing narration.');
+    }
     const contents=await epubContents(record.blob,true);check();
     if(contents.editionHash!==job.edition)throw Error('The attached EPUB changed. Cancel this task and prepare the matching edition.');
     const outline=record.outline||await window.StewardBookFiles.getOutline(job.bookId);check();

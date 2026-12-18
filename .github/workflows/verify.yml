@@ -23,6 +23,7 @@ jobs:
           node test/reader-buffered.cjs
           node test/reader-prep.cjs
           node test/reader-drive.cjs
+          node test/book-drive-package.cjs
           node test/reader-saved.cjs
           node tests/reading-plan.test.cjs
           node test/books.cjs
@@ -89,6 +90,7 @@ jobs:
           node test/saved-audio-browser.cjs
           node test/reader-compact-browser.cjs
           node test/reader-drive-browser.cjs
+          node test/book-drive-browser.cjs
       - name: Retain reader screenshots for visual acceptance
         if: always()
         uses: actions/upload-artifact@v4
