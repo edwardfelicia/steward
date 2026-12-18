@@ -97,6 +97,21 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
     }finally{worker.dispose();}
   });
   assert.ok(batch.samples>0&&batch.rate>0);assert.equal(batch.state,'idle');
+  // Exercise the actual bounded dual-worker production path offline, not only
+  // the synthetic concurrency test. Timings are runner observations, not a
+  // benchmark promise for the owner's hardware.
+  const dual=await page.evaluate(async()=>{
+    StewardNeuralSpeech.dispose();
+    const pool=StewardPreparation.createPool(()=>StewardNeuralSpeech.createBatchRenderer(),2),start=performance.now();
+    try{
+      pool.prime(0,{text:'The first original sentence is prepared locally.'},'am_michael','cpu');
+      pool.prime(1,{text:'The second original sentence is prepared locally.'},'am_michael','cpu');
+      const one=await pool.take(0),two=await pool.take(1);
+      return {samples:[one.samples.length,two.samples.length],rate:[one.sampleRate,two.sampleRate],ms:performance.now()-start,state:StewardReaderAudio.snapshot().state};
+    }finally{pool.dispose();}
+  });
+  assert.ok(dual.samples.every(n=>n>0)&&dual.rate.every(n=>n>0));assert.equal(dual.state,'idle');
+  console.log('Actual offline dual-worker inference (runner observation)',dual);
   assert.ok(!requests.slice(beforeRequests).some(r=>r.method!=='GET'||r.body),'offline narration sends no text');
   assert.ok(!requests.some(r=>(r.body||'').includes('original paragraph')));
   assert.equal(errors.length,0,errors.join('\n'));

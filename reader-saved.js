@@ -64,29 +64,38 @@ function wavInfo(buffer){
  if(tag(0,4)!=='RIFF'||tag(8,4)!=='WAVE'||tag(12,4)!=='fmt '||tag(36,4)!=='data'||d.getUint32(4,true)!==buffer.byteLength-8||d.getUint32(16,true)!==16||d.getUint16(20,true)!==1||d.getUint16(22,true)!==1||d.getUint16(34,true)!==16||![16000,22050,24000,44100,48000].includes(rate)||d.getUint32(28,true)!==rate*2||d.getUint16(32,true)!==2||bytes!==buffer.byteLength-44||bytes%2)throw Error('Only valid mono PCM narration from Steward is supported.');
  return bytes/(rate*2);
 }
+function formatOf(buffer){return buffer.byteLength>=4&&new DataView(buffer).getUint32(0,false)===0x4f676753?'opus':'wav';}
+function audioInfo(buffer,format){if(format==='opus'){if(!window.StewardCompactAudio)throw Error('Compact narration requires an updated Steward browser.');return window.StewardCompactAudio.info(buffer);}return wavInfo(buffer);}
+async function compactBlob(blob){
+ const mod=window.StewardCompactAudio;if(!mod||!mod.enabled()||blob.type.includes('ogg'))return blob;
+ wavInfo(await blob.arrayBuffer());return mod.encodeWav(blob);
+}
 async function validate(doc,manifest,blobs){
  let desc=await descriptor(doc);const expected=layout(doc);
  if(doc.savedId&&manifest?.source!==desc.source)desc=await descriptor(doc,false);
- if(!manifest||manifest.version!==1||manifest.revision!==REV||manifest.source!==desc.source||manifest.kind!==desc.kind||!VOICES.has(manifest.voice)||!Array.isArray(manifest.chunks)||expected.length!==manifest.chunks.length||blobs.length!==expected.length||!expected.length||expected.length>500)throw Error('This narration does not match the current reading, edition, translation, or supported version.');
+ if(!manifest||![1,2].includes(manifest.version)||manifest.revision!==REV||manifest.source!==desc.source||manifest.kind!==desc.kind||!VOICES.has(manifest.voice)||!Array.isArray(manifest.chunks)||expected.length!==manifest.chunks.length||blobs.length!==expected.length||!expected.length||expected.length>500)throw Error('This narration does not match the current reading, edition, translation, or supported version.');
  let total=0;
  for(let i=0;i<expected.length;i++){
   const c=manifest.chunks[i],b=blobs[i];
   if(!c||Object.keys(expected[i]).some(k=>c[k]!==expected[i][k])||!(b instanceof Blob)||!Number.isSafeInteger(c.bytes)||c.bytes!==b.size||b.size<46||!Number.isFinite(c.duration)||c.duration<=0||!/^[a-f0-9]{64}$/.test(c.sha256||''))throw Error('Invalid narration segment.');
   total+=b.size;if(total>MAX)throw Error('Saved readings must be under 64 MiB. Select a smaller portion.');
-  const data=await b.arrayBuffer(),duration=wavInfo(data);
+  const data=await b.arrayBuffer(),format=manifest.version===1?'wav':c.format;
+  if(!['wav','opus'].includes(format)||formatOf(data)!==format)throw Error('Invalid narration codec.');
+  const duration=audioInfo(data,format);
   if(Math.abs(duration-c.duration)>.002||await hash(data)!==c.sha256)throw Error('Narration audio is damaged or has been changed. Nothing was imported.');
  }
  if(total!==manifest.bytes)throw Error('Narration size does not match its manifest.');
- return {...desc,voice:manifest.voice,version:1,revision:REV,bytes:total,chunks:manifest.chunks.map((c,i)=>({...expected[i],bytes:c.bytes,duration:c.duration,sha256:c.sha256}))};
+ return {...desc,voice:manifest.voice,version:manifest.version,revision:REV,bytes:total,chunks:manifest.chunks.map((c,i)=>({...expected[i],...(manifest.version===2?{format:c.format}:{}),bytes:c.bytes,duration:c.duration,sha256:c.sha256}))};
 }
 async function pack(prepared){
  if(!prepared?.doc||!VOICES.has(prepared.voice)||!Array.isArray(prepared.chunks)||!prepared.chunks.length||prepared.chunks.some(c=>!c.blob))throw Error('Prepare the complete current reading before saving it.');
  const desc=await descriptor(prepared.doc),chunks=[],blobs=[];let bytes=0;
- for(const c of prepared.chunks){const blob=c.blob;bytes+=blob.size;if(bytes>MAX)throw Error('Saved readings must be under 64 MiB.');
-  const data=await blob.arrayBuffer(),duration=wavInfo(data);
-  chunks.push({start:c.start,end:c.end,segment:c.segment,paragraphEnd:c.paragraphEnd,duration,bytes:blob.size,sha256:await hash(data)});blobs.push(blob);
+ for(const c of prepared.chunks){const blob=await compactBlob(c.blob);bytes+=blob.size;if(bytes>MAX)throw Error('Saved readings must be under 64 MiB.');
+  const data=await blob.arrayBuffer(),format=formatOf(data),duration=audioInfo(data,format);
+  chunks.push({start:c.start,end:c.end,segment:c.segment,paragraphEnd:c.paragraphEnd,format,duration,bytes:blob.size,sha256:await hash(data)});blobs.push(blob);
  }
- return {manifest:{version:1,revision:REV,...desc,voice:prepared.voice,bytes,chunks},blobs};
+ const version=chunks.some(c=>c.format==='opus')?2:1;if(version===1)for(const c of chunks)delete c.format;
+ return {manifest:{version,revision:REV,...desc,voice:prepared.voice,bytes,chunks},blobs};
 }
 async function commit(doc,manifest,blobs,t){
  const safe=await validate(doc,manifest,blobs);check(t);
@@ -157,24 +166,41 @@ async function purgeOwner(uid){
   for(const name of ['jobs','drafts']){const st=tx.objectStore(name),req=st.index('owner').getAllKeys(scope);req.onsuccess=()=>{for(const id of req.result)st.delete(id);};}
   tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Local saved audio could not be removed. Use Delete saved audio on this device.'));});await refresh();
 }
-async function exportFile(doc,voice){
- const r=await load(doc,voice);if(!r)throw Error('Save this reading first.');
- // Export only matching information and audio; never account IDs, source text, notes or URLs.
- const {version,revision,source,kind,bytes,chunks}=r;
+function packageFile(r,blobs){
+ const {version,revision,source,kind,voice,bytes,chunks}=r;
  const header=encoder.encode(JSON.stringify({version,revision,source,kind,voice,bytes,chunks}));
  if(header.length>MAX_HEADER)throw Error('Narration manifest is too large.');
- const prefix=new Uint8Array(12);prefix.set(encoder.encode('STWAUD1\n'));new DataView(prefix.buffer).setUint32(8,header.length,true);
- return new Blob([prefix,header,...r.blobs],{type:'application/octet-stream'});
+ const prefix=new Uint8Array(12);prefix.set(encoder.encode(version===2?'STWAUD2\n':'STWAUD1\n'));new DataView(prefix.buffer).setUint32(8,header.length,true);
+ return new Blob([prefix,header,...blobs],{type:'application/octet-stream'});
+}
+async function exportFile(doc,voice){
+ const r=await load(doc,voice);if(!r)throw Error('Save this reading first.');return packageFile(r,r.blobs);
+}
+// Export only an already validated current-account record; recheck stored bytes,
+// codec and hashes. The private archive path does not expose text or account IDs.
+async function exportRecord(id){
+ const t=token(),meta=cache.find(r=>r.id===id);if(!meta)throw Error('Saved audio is no longer available.');
+ const d=await database();check(t);
+ const a=await new Promise((resolve,reject)=>{const tx=d.transaction('audio','readonly'),q=tx.objectStore('audio').get(id);transactions.add(tx);
+  tx.oncomplete=()=>{transactions.delete(tx);resolve(q.result);};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Saved audio could not be read.'));};});
+ check(t);if(!a||!Array.isArray(a.blobs)||a.blobs.length!==meta.chunks.length||a.blobs.length>500||![1,2].includes(meta.version))throw Error('Saved audio is incomplete.');
+ let bytes=0;for(let i=0;i<a.blobs.length;i++){
+  const blob=a.blobs[i],c=meta.chunks[i];if(!(blob instanceof Blob)||blob.size!==c.bytes)throw Error('Saved audio changed.');
+  bytes+=blob.size;if(bytes>MAX)throw Error('Saved audio exceeds limit.');
+  const data=await blob.arrayBuffer(),format=meta.version===1?'wav':c.format;check(t);
+  if(formatOf(data)!==format||Math.abs(audioInfo(data,format)-c.duration)>.002||await hash(data)!==c.sha256)throw Error('Saved audio checksum failed.');
+ }
+ if(bytes!==meta.bytes)throw Error('Saved audio size changed.');check(t);return packageFile(meta,a.blobs);
 }
 async function parseFile(file,doc){
  if(!(file instanceof Blob)||file.size<14||file.size>MAX+MAX_HEADER+12)throw Error('Choose a Steward narration file under 65 MiB. MP3 files are not mapped automatically.');
  const p=await file.slice(0,12).arrayBuffer();
- if(decoder.decode(new Uint8Array(p,0,8))!=='STWAUD1\n')throw Error('Choose an exported .steward-audio file, not an EPUB, MP3 or voice-model file.');
+ const magic=decoder.decode(new Uint8Array(p,0,8));if(!['STWAUD1\n','STWAUD2\n'].includes(magic))throw Error('Choose an exported .steward-audio file, not an EPUB, MP3 or voice-model file.');
  const n=new DataView(p).getUint32(8,true);if(n<2||n>MAX_HEADER||n+12>=file.size)throw Error('Invalid narration header.');
  let m;try{m=JSON.parse(decoder.decode(await file.slice(12,12+n).arrayBuffer()));}catch{throw Error('Invalid narration manifest.');}
- if(!Array.isArray(m.chunks)||m.chunks.length>500)throw Error('Invalid narration segments.');
+ if(m.version!==(magic==='STWAUD2\n'?2:1)||!Array.isArray(m.chunks)||m.chunks.length>500)throw Error('Invalid narration segments.');
  const blobs=[];let offset=12+n;
- for(const c of m.chunks){if(!Number.isSafeInteger(c.bytes)||c.bytes<46||c.bytes>MAX||offset+c.bytes>file.size)throw Error('Invalid narration size.');blobs.push(file.slice(offset,offset+c.bytes,'audio/wav'));offset+=c.bytes;}
+ for(const c of m.chunks){if(!Number.isSafeInteger(c.bytes)||c.bytes<46||c.bytes>MAX||offset+c.bytes>file.size)throw Error('Invalid narration size.');blobs.push(file.slice(offset,offset+c.bytes,m.version===2&&c.format==='opus'?'audio/ogg; codecs=opus':'audio/wav'));offset+=c.bytes;}
  if(offset!==file.size)throw Error('Unexpected narration data.');
  const manifest=await validate(doc,m,blobs);return {manifest,blobs};
 }
@@ -220,14 +246,14 @@ async function draftLoad(job,doc,guard){
  if(row.owner!==t.owner||row.job!==job.key||row.source!==desc.source||row.voice!==job.voice||!Array.isArray(row.chunks)||row.chunks.length>expected.length)throw Error('Invalid preparation checkpoint. Cancel this task and prepare again.');
  let total=0;
  for(let i=0;i<row.chunks.length;i++){const c=row.chunks[i];if(!c||Object.keys(expected[i]).some(k=>c[k]!==expected[i][k])||!(c.blob instanceof Blob)||c.bytes!==c.blob.size)throw Error('Preparation checkpoint does not match this reading.');
-  const data=await c.blob.arrayBuffer();check(t);if(Math.abs(wavInfo(data)-c.duration)>.002||await hash(data)!==c.sha256)throw Error('Preparation checkpoint is damaged. Cancel this task and prepare again.');total+=c.bytes;
+  const data=await c.blob.arrayBuffer();check(t);if(Math.abs(audioInfo(data,formatOf(data))-c.duration)>.002||await hash(data)!==c.sha256)throw Error('Preparation checkpoint is damaged. Cancel this task and prepare again.');total+=c.bytes;
  }
  if(total!==row.bytes||total>MAX)throw Error('Invalid preparation checkpoint size.');
  check(t);return row;
 }
 async function draftAppend(draft,chunk,guard){
- const t={...token(),guard};const data=await chunk.blob.arrayBuffer(),duration=wavInfo(data),sha256=await hash(data);
- const c={start:chunk.start,end:chunk.end,segment:chunk.segment,paragraphEnd:chunk.paragraphEnd,blob:chunk.blob,duration,sha256,bytes:chunk.blob.size};
+ const t={...token(),guard},blob=await compactBlob(chunk.blob);check(t);const data=await blob.arrayBuffer(),format=formatOf(data),duration=audioInfo(data,format),sha256=await hash(data);
+ const c={start:chunk.start,end:chunk.end,segment:chunk.segment,paragraphEnd:chunk.paragraphEnd,blob,format,duration,sha256,bytes:blob.size};
  const next={...draft,owner:t.owner,bytes:draft.bytes+c.bytes,chunks:[...draft.chunks,c]};
  if(next.bytes>MAX||next.chunks.length>500||next.id!==draftKey(t,next.job,next.source))throw Error('Preparation portion exceeds its safe limit.');
  const d=await database();check(t);
@@ -249,7 +275,7 @@ async function discardDraft(id,guard){
  return new Promise((resolve,reject)=>{const tx=d.transaction('drafts','readwrite');transactions.add(tx);tx.objectStore('drafts').delete(id);tx.oncomplete=()=>{transactions.delete(tx);resolve();};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Checkpoint could not be removed.'));};});
 }
 function setLimit(mib){if(![128,256,512,1024,2048,4096].includes(Number(mib)))throw Error('Invalid storage limit.');localStorage.setItem(LIMIT_KEY,String(mib));emit();}
-window.StewardSavedAudio=Object.freeze({supported,revision:REV,hash,descriptor,pack,validate,wavInfo,parseFile,save,load,lookup,list,voices,exportFile,importFile,remove,bookSummary,removeBook,space,purgeOwner,setOwner,setLimit,limit,queueRead,queueWrite,queueRemove,draftLoad,draftAppend,discardDraft,
+window.StewardSavedAudio=Object.freeze({supported,revision:REV,hash,descriptor,pack,validate,wavInfo,parseFile,save,load,lookup,list,voices,exportFile,exportRecord,importFile,remove,bookSummary,removeBook,space,purgeOwner,setOwner,setLimit,limit,queueRead,queueWrite,queueRemove,draftLoad,draftAppend,discardDraft,
  status:()=>({available:!!owner,supported,bytes:cache.reduce((n,r)=>n+r.bytes,0),count:cache.length,limit:limit(),epoch}),
  subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);},refresh});
 window.addEventListener('steward:narration-owner',()=>void setOwner(window.__stewardNarrationOwner));

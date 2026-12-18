@@ -52,7 +52,7 @@ try{
  await a.context.setOffline(false);
  await p.evaluate(()=>StewardReaderAudio.stop());await gear(p);
  await p.screenshot({path:'test-output/saved-bible-voice-360.png',fullPage:true});
- await p.locator('#reader-bible-audio .reader-saved-card .reader-advanced > summary').click();
+ await p.locator('#reader-bible-audio [data-transfer-narration] > summary').click();
  const downloadPromise=p.waitForEvent('download');await p.locator('#reader-bible-audio [data-saved="export"]').click();const download=await downloadPromise;
  const downloaded=await download.path(),file=fs.readFileSync(downloaded);assert.equal(file.subarray(0,8).toString(),'STWAUD1\n');
  const length=file.readUInt32LE(8),manifest=JSON.parse(file.subarray(12,12+length));assert.ok(!JSON.stringify(manifest).includes('beginning'),'no source text in manifest');assert.ok(!('owner'in manifest),'no account identifiers in transfer');

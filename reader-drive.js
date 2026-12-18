@@ -1,0 +1,210 @@
+/* Experimental personal Drive archive. Explicit Drive consent + unlocked private sync only.
+ * No Firebase Storage, no public sharing, no persistent OAuth tokens. */
+(function(root){
+'use strict';
+const API='https://www.googleapis.com/drive/v3',UPLOAD='https://www.googleapis.com/upload/drive/v3/files',TYPE='steward-narration-v1',PROBE='steward-drive-probe-v1',MAX=66*1024*1024;
+const VOICES=new Set('af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis'.split(' '));
+const hex=/^[a-f0-9]{64}$/,idOK=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{8,150}$/.test(s);
+const store=()=>root.StewardSavedAudio;
+const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',typeof data==='string'?new TextEncoder().encode(data):data)),x=>x.toString(16).padStart(2,'0')).join('');
+const archiveKey=(source,voice)=>{if(!hex.test(source)||!VOICES.has(voice))throw Error('Invalid archive identity.');return digest(JSON.stringify([TYPE,source,voice]));};
+function validFile(f,type=TYPE){return idOK(f?.id)&&f.ownedByMe===true&&f.shared===false&&f.trashed===false&&f.appProperties?.stewardArchive===type&&hex.test(f.appProperties?.stewardKey||'')&&VOICES.has(f.appProperties?.voice)&&Number.isSafeInteger(Number(f.size))&&Number(f.size)>36&&Number(f.size)<=MAX;}
+// Domain-separated authenticated encryption; the key is never serialized or sent to Drive.
+function envelope(key,uid,valid){
+ const enc=new TextEncoder(),magic=enc.encode('STWDRV1\n');
+ const aad=id=>{if(!hex.test(id))throw Error('Invalid archive identity.');return enc.encode(JSON.stringify(['steward-drive-narration',1,uid,id]));};
+ const check=()=>{if(!valid())throw Error('Private sync or account changed.');};
+ return {async seal(file,id){
+  check();if(!(file instanceof Blob)||file.size<14||file.size>MAX-36)throw Error('Archive exceeds its size limit.');
+  const plain=await file.arrayBuffer(),iv=crypto.getRandomValues(new Uint8Array(12));
+  try{check();const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(id),tagLength:128},key,plain);check();return new Blob([magic,iv,cipher],{type:'application/octet-stream'});}finally{new Uint8Array(plain).fill(0);}
+ },async open(file,id){
+  check();if(!(file instanceof Blob)||file.size<50||file.size>MAX)throw Error('Invalid encrypted archive.');
+  const prefix=new Uint8Array(await file.slice(0,20).arrayBuffer());if(!magic.every((x,i)=>prefix[i]===x))throw Error('Unknown encrypted archive format.');
+  const cipher=await file.slice(20).arrayBuffer();check();
+  let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:prefix.slice(8),additionalData:aad(id),tagLength:128},key,cipher);}catch{throw Error('Drive archive authentication failed. Check the account, recovery key and file.');}
+  try{check();return new Blob([plain],{type:'application/octet-stream'});}finally{new Uint8Array(plain).fill(0);}
+ }};
+}
+function createClient(session,fetcher=root.fetch.bind(root)){
+ const signal=session.signal,fields='id,size,sha256Checksum,ownedByMe,shared,trashed,appProperties';
+ function check(){if(!session.valid()||signal?.aborted)throw Error('Drive connection or account changed.');}
+ async function request(url,opts={},allow308=false){
+  check();const u=new URL(url);
+  if(u.origin!=='https://www.googleapis.com'||!(u.pathname.startsWith('/drive/v3/')||u.pathname==='/upload/drive/v3/files'))throw Error('Unapproved Drive destination.');
+  let res;
+  try{
+   const timeout=typeof AbortSignal.timeout==='function'&&typeof AbortSignal.any==='function'?AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(opts.method==='PUT'?300000:90000)]):signal;
+   res=await fetcher(u.href,{...opts,headers:{...opts.headers,Authorization:'Bearer '+session.accessToken},signal:timeout,credentials:'omit',redirect:'error',cache:'no-store'});
+  }catch{check();throw Error('Drive could not be reached. Retry online or disconnect Drive to continue locally. Your saved audio is unchanged.');}
+  check();if(res.status===401)throw Object.assign(Error('Drive authorization expired. Connect Drive again.'),{authExpired:true});
+  if(!res.ok&&!(allow308&&res.status===308))throw Error(res.status===403?'Drive permission, API access or storage quota needs attention. Local files were kept.':res.status===429?'Drive request limit reached. Retry later; local audio is kept.':'Drive transfer failed. Local audio is kept.');
+  return res;
+ }
+ async function catalog(){
+  const rows=[];let pageToken='';const seen=new Set();
+  for(let n=0;n<30;n++){
+   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='stewardArchive' and value='"+TYPE+"' }",fields:'nextPageToken,files('+fields+')',pageSize:'100',spaces:'drive'});
+   if(pageToken)p.set('pageToken',pageToken);
+   const r=await (await request(API+'/files?'+p)).json();if(!Array.isArray(r.files))throw Error('Invalid Drive catalog.');
+   for(const f of r.files)if(validFile(f))rows.push(f);
+   if(!r.nextPageToken)return rows;
+   if(typeof r.nextPageToken!=='string'||seen.has(r.nextPageToken))throw Error('Drive catalog could not finish.');seen.add(r.nextPageToken);pageToken=r.nextPageToken;
+  }
+  throw Error('Archive catalog exceeds the supported limit.');
+ }
+ async function get(file,type=TYPE){
+  if(!validFile(file,type))throw Error('Invalid Drive archive.');
+  const r=await request(API+'/files/'+encodeURIComponent(file.id)+'?alt=media');
+  if(!r.body?.getReader)throw Error('Streaming download unavailable.');
+  const reader=r.body.getReader(),parts=[];let size=0;
+  try{for(;;){const p=await reader.read();check();if(p.done)break;size+=p.value.length;if(size>MAX||size>Number(file.size))throw Error('Drive archive exceeds its declared size.');parts.push(p.value);}}finally{try{await reader.cancel();}catch{}}
+  if(size!==Number(file.size))throw Error('Drive archive is incomplete.');
+  const blob=new Blob(parts,{type:'application/octet-stream'});
+  if(file.sha256Checksum&&await digest(await blob.arrayBuffer())!==String(file.sha256Checksum).toLowerCase())throw Error('Drive archive checksum failed.');
+  return blob;
+ }
+ async function quota(){try{const r=await (await request(API+'/about?fields=storageQuota(limit,usage)')).json();const q=r.storageQuota;return q&&q.limit!=null&&q.usage!=null&&Number.isFinite(Number(q.limit))&&Number.isFinite(Number(q.usage))?Math.max(0,Number(q.limit)-Number(q.usage)):null;}catch(e){if(e.authExpired)throw e;return null;}}
+ async function put(blob,key,voice,type=TYPE){
+  if(![TYPE,PROBE].includes(type))throw Error('Invalid archive kind.');
+  if(!(blob instanceof Blob)||blob.size<36||blob.size>MAX||!hex.test(key)||!VOICES.has(voice))throw Error('Invalid encrypted archive.');
+  const free=await quota();if(free!==null&&blob.size>free)throw Error('Not enough Google Drive storage. Existing local narration is unchanged.');
+  const props={stewardArchive:type,stewardKey:key,voice};
+  const r=await request(UPLOAD+'?uploadType=resumable&fields='+encodeURIComponent(fields),{method:'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(blob.size)},body:JSON.stringify({name:(type===PROBE?'steward-connection-test-':'steward-audio-')+key+'.steward-private',mimeType:'application/octet-stream',appProperties:props})});
+  const location=r.headers.get('Location');if(!location)throw Error('Drive did not return an upload session.');
+  const target=new URL(location);if(target.origin!=='https://www.googleapis.com'||target.pathname!=='/upload/drive/v3/files'||!target.searchParams.has('upload_id'))throw Error('Unapproved upload session.');
+  // Per-portion upload is bounded; incomplete transfers preserve local audio.
+  // A fresh retry re-lists completed files rather than overwriting an archive.
+  const result=await (await request(target.href,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:blob})).json();
+  if(!validFile(result,type)||result.appProperties.stewardKey!==key||result.appProperties.voice!==voice||Number(result.size)!==blob.size)throw Error('Drive upload could not be confirmed.');
+  const expected=await digest(await blob.arrayBuffer());
+  if(result.sha256Checksum?String(result.sha256Checksum).toLowerCase()!==expected:await digest(await (await get(result,type)).arrayBuffer())!==expected)throw Error('Drive upload integrity could not be verified.');
+  return result;
+ }
+ async function trash(file,type=TYPE){
+  if(!validFile(file,type))throw Error('Only matching Steward archives can be removed.');
+  const latest=await (await request(API+'/files/'+encodeURIComponent(file.id)+'?fields='+encodeURIComponent(fields))).json();
+  if(!validFile(latest,type)||latest.appProperties.stewardKey!==file.appProperties.stewardKey)throw Error('Drive archive changed. Refresh and confirm again.');
+  const r=await (await request(API+'/files/'+encodeURIComponent(file.id)+'?fields=id,trashed',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})})).json();
+  if(r.id!==file.id||r.trashed!==true)throw Error('Cloud deletion not confirmed.');
+ }
+ async function probe(){
+  // This is synthetic test data, not a book or recording. The user's explicit
+  // Connect & test action permits creation and trashing of just this file.
+  check();const random=crypto.getRandomValues(new Uint8Array(32));
+  const key=await digest(random),plain=new Blob(['Steward connection test ',random]);
+  const sealed=await session.seal(plain,key);
+  const file=await put(sealed,key,'am_michael',PROBE);
+  let verified=false;
+  try{
+   const read=await session.open(await get(file,PROBE),key);
+   if(await digest(await read.arrayBuffer())!==await digest(await plain.arrayBuffer()))throw Error('Drive connection test did not match.');
+   verified=true;
+  }finally{
+   // Only the exact ID returned by this test can be trashed here. If cleanup
+   // fails, do not proceed to personal data. Probe files never enter the audio catalog.
+   try{await trash(file,PROBE);}catch{throw Error('Connection test cleanup failed. No narration was uploaded. A small steward-connection-test file may remain in your Drive.');}
+  }
+  if(!verified)throw Error('Drive connection test failed. No narration was uploaded.');
+  return true;
+ }
+ return {catalog,get,put,trash,quota,probe};
+}
+let connection=null,remote=[],auto=false,active=false,paused=false,notice='',generation=0,refreshAt=0,controller=null,refreshTask=null,dirty=false,connecting=false,freeBytes=null,catalogVersion=0;
+const listeners=new Set();
+function emit(){for(const f of listeners)try{f();}catch{}root.dispatchEvent?.(new Event('steward:voices'));}
+function connected(){return !!connection&&connection.session.valid()&&!controller?.signal.aborted;}
+function status(){return {configured:root.STEWARD_DRIVE_ARCHIVE_ENABLED===true,available:!!root.StewardDriveAuth?.available(),connected:connected(),connecting,auto,active,paused,notice,freeBytes,catalogVersion,count:remote.length,bytes:remote.reduce((n,f)=>n+Number(f.size),0)};}
+function disconnect(message='Drive disconnected. Local audio and cloud archives are unchanged.'){generation++;controller?.abort();controller=null;connection=null;remote=[];freeBytes=null;catalogVersion++;auto=active=paused=dirty=connecting=false;refreshAt=0;refreshTask=null;notice=message;emit();}
+function failure(err){if(err.authExpired||!connected())disconnect(err.message);else{paused=true;notice=err.message;emit();}}
+async function refresh(force=false){
+ if(!connected())throw Error('Connect your Google Drive first.');
+ if(!force&&Date.now()-refreshAt<15000)return;
+ if(refreshTask)return refreshTask;
+ const c=connection,n=generation;
+ const p=(async()=>{const rows=await c.client.catalog(),free=await c.client.quota();if(n!==generation||!connected())throw Error('Drive connection changed.');remote=rows;freeBytes=free;catalogVersion++;refreshAt=Date.now();emit();})();
+ refreshTask=p;try{await p;}finally{if(refreshTask===p)refreshTask=null;}
+}
+async function connect(){
+ if(connecting)throw Error('Drive connection is already being checked.');
+ if(!root.STEWARD_DRIVE_ARCHIVE_ENABLED||!root.StewardDriveAuth?.available())throw Error('Drive setup requires the configured Google Drive API and unlocked private sync.');
+ disconnect('Connecting Google Drive...');const n=generation;controller=new AbortController();connecting=true;emit();
+ try{
+  const auth=await root.StewardDriveAuth.connect();if(n!==generation||!auth.valid())throw Error('Account changed.');
+  const session={...auth,signal:controller.signal},client=createClient(session);
+  notice='Testing encrypted upload, download and cleanup using a tiny synthetic file...';emit();
+  await client.probe();if(n!==generation||!auth.valid())throw Error('Drive account changed.');
+  connection={session,client};await refresh(true);if(n!==generation)throw Error('Drive connection changed.');
+  connecting=false;
+  try{auto=localStorage.getItem('steward.drive-auto.'+auth.ownerKey)==='1';}catch{}
+  notice='Drive connection test passed (encrypted upload, download and cleanup). Matching audio is fetched when needed.';emit();void pump();
+ }catch(e){if(n===generation)disconnect(e.message);throw e;}
+}
+function setAuto(v){
+ if(!connected())throw Error('Connect Drive first.');
+ localStorage.setItem('steward.drive-auto.'+connection.session.ownerKey,v?'1':'0');auto=!!v;paused=false;emit();if(auto)void pump();
+}
+async function pump(){
+ if(active){dirty=true;return;}
+ if(paused||!auto||!connected()||!store()?.status().available||root.document?.hidden)return;
+ dirty=false;active=true;const c=connection,n=generation,epoch=store().status().epoch;
+ const guard=()=>n===generation&&connected()&&auto&&store().status().epoch===epoch;
+ try{
+  await refresh();for(const row of store().list()){
+   if(root.document?.hidden){dirty=true;break;}
+   if(!guard())break;
+   const key=await archiveKey(row.source,row.voice);if(!guard())break;
+   // Never silently overwrite a remote archive. Restore always checks its authenticated content.
+   if(remote.some(f=>f.appProperties.stewardKey===key))continue;
+   notice='Archiving a saved narration portion to your private Drive...';emit();
+   const file=await store().exportRecord(row.id);if(!guard())break;
+   const sealed=await c.session.seal(file,key);if(!guard())break;
+   const saved=await c.client.put(sealed,key,row.voice);if(!guard())break;
+   remote.push(saved);if(freeBytes!==null)freeBytes=Math.max(0,freeBytes-Number(saved.size));catalogVersion++;notice='Encrypted archive uploaded and checksum verified. Local copy kept.';emit();
+  }
+ }catch(e){if(n===generation)failure(e);}finally{if(n===generation){active=false;emit();if(dirty&&!paused&&auto&&!root.document?.hidden){dirty=false;queueMicrotask(()=>void pump());}}}
+}
+async function matching(doc,voice){
+ if(!connected()||!doc||!voice)return null;
+ const n=generation,desc=await store().descriptor(doc),keys=[await archiveKey(desc.source,voice)];
+ if(doc.savedId)keys.push(await archiveKey((await store().descriptor(doc,false)).source,voice));
+ if(n!==generation||!connected())return null;
+ const rows=remote.filter(f=>keys.includes(f.appProperties.stewardKey));return rows.length?{count:rows.length,bytes:rows.reduce((s,f)=>s+Number(f.size),0)}:null;
+}
+async function restore(doc,voice,guard=()=>true,forceMiss=true){
+ if(!connected())return null;
+ const c=connection,n=generation,epoch=store().status().epoch;
+ const valid=()=>n===generation&&connected()&&store().status().epoch===epoch&&guard();
+ const desc=await store().descriptor(doc),keys=[await archiveKey(desc.source,voice)];
+ if(doc.savedId){const old=await store().descriptor(doc,false);keys.push(await archiveKey(old.source,voice));}
+ if(!valid())throw Error('Reading or account changed.');
+ try{
+  await refresh(forceMiss&&!remote.some(f=>keys.includes(f.appProperties.stewardKey)));if(!valid())throw Error('Reading or account changed.');
+  const row=remote.find(f=>keys.includes(f.appProperties.stewardKey));if(!row)return null;
+  const encrypted=await c.client.get(row);if(!valid())throw Error('Reading or account changed.');
+  const file=await c.session.open(encrypted,row.appProperties.stewardKey);if(!valid())throw Error('Reading or account changed.');
+  const prepared=await store().parseFile(file,doc);
+  if(prepared.manifest.voice!==voice||await archiveKey(prepared.manifest.source,voice)!==row.appProperties.stewardKey)throw Error('Drive archive does not match this reading and voice.');
+  return await store().importFile(file,doc,()=>true,valid);
+ }catch(e){if(n===generation&&e.authExpired)failure(e);throw e;}
+}
+async function trashReading(doc,voice,confirm){
+ if(!connected())throw Error('Connect Drive first.');
+ const c=connection,n=generation,desc=await store().descriptor(doc),keys=[await archiveKey(desc.source,voice)];
+ if(doc.savedId)keys.push(await archiveKey((await store().descriptor(doc,false)).source,voice));
+ await refresh(true);const rows=remote.filter(f=>keys.includes(f.appProperties.stewardKey));
+ if(!rows.length)return 0;if(!await confirm(rows.length,rows.reduce((s,f)=>s+Number(f.size),0)))return 0;
+ // Stop automatic archiving before deleting; otherwise a retained local copy
+ // would immediately recreate the cloud copy. No automatic cloud deletion.
+ setAuto(false);if(active)throw Error('An archive transfer is active. Retry after it finishes.');
+ let count=0;for(const row of rows){if(n!==generation||!connected())throw Error('Drive account changed.');await c.client.trash(row);remote=remote.filter(f=>f.id!==row.id);catalogVersion++;count++;}
+ notice='Moved '+count+' matching archive(s) to Drive Trash. Local narration and source text are unchanged.';emit();return count;
+}
+function voices(){return connected()?Array.from(new Set(remote.map(f=>f.appProperties.voice))).map(id=>({name:'Kokoro '+id.slice(3).replace(/^./,c=>c.toUpperCase())+' (Drive audio)',voiceURI:'kokoro:'+id,lang:id[0]==='a'?'en-US':'en-GB',localService:true,neural:true,savedOnly:true})):[];}
+root.addEventListener?.('pagehide',()=>disconnect());root.addEventListener?.('steward:narration-owner',()=>disconnect());root.addEventListener?.('storage',e=>{if(e.key==='steward.cloud.owner')disconnect();});
+root.addEventListener?.('steward:drive-auth',()=>{if(connection&&!connected())disconnect('Private sync is locked. Reconnect Drive after unlocking.');else emit();});
+root.addEventListener?.('steward:saved-audio',()=>{if(connected())void pump();else if(connection)disconnect();});
+root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden)void pump();});
+const api=Object.freeze({createClient,envelope,archiveKey,validFile,connect,disconnect,status,setAuto,matching,restore,trashReading,voices,refresh,retry:()=>{paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
+root.StewardDriveArchive=api;if(typeof module!=='undefined')module.exports=api;
+})(globalThis);

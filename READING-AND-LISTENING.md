@@ -93,3 +93,8 @@ The gear has three tabs: **Appearance** (presets plus detailed typography), **Pl
 ## v42 narration task manager
 
 Whole-book preparation is no longer tied to the reader. Once confirmed, use Close reader & continue, or navigate elsewhere in Steward. The compact Audio preparation manager displays queued, active, paused and ready tasks. Playback takes priority and the queue resumes afterward. A saved checkpoint is validated before reuse. See [Saved narration](SAVED-NARRATION.md). Browser suspension and lock-screen/closed-app execution are not guaranteed.
+
+
+## v43 preparation speed and optional Drive pilot
+
+The app-wide Audio preparation panel adds Automatic, Reliable and experimental Faster CPU modes. Saved audio adds optional native Opus compression and an explicitly connected, encrypted personal Drive archive/restore pilot. See [Saved narration](SAVED-NARRATION.md#v43-faster-preparation-compact-audio-and-private-drive-pilot-supersedes-earlier-local-only-limits). Ordinary listening is local by default. No model redownload, Firebase billing change or source-file upload is required. Drive requires actual signed-in Connect & test, the same private-sync key, and separate auto-archive consent.

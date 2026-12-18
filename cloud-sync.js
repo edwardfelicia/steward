@@ -100,6 +100,7 @@
   function rememberEncrypted(uid){try{localStorage.setItem(vaultMarker(uid),"1");}catch{}}
   function clearGenerated(){generated="";if($("vault-generated"))$("vault-generated").value="";if($("vault-saved"))$("vault-saved").checked=false;if($("vault-setup"))$("vault-setup").hidden=true;}
   function renderVault(message){
+    window.dispatchEvent?.(new Event('steward:drive-auth'));
     const el=$("vault-status");if(!el)return;
     const defaultMessage=deletedAccount?"Cloud plan deleted.":!user?"Sign in to check private sync availability.":vaultMode==="choice"?(vaultCap?"Your plan is on this device. Private sync is recommended, or choose regular sync. You can keep using Steward without deciding now.":"Your plan is saved here. Private sync availability could not be verified. Reopen online, or explicitly choose regular sync.") :vaultMode==="locked"?"Private sync is locked. Open your saved recovery key to continue syncing; your local plan stays available.":vaultMode==="unlocked"?(vaultRemembered?"Private sync is on. This browser is remembered; future opens unlock automatically.":"Private sync is on for this session. Keep your recovery key for next time."):vaultMode==="checking"?"Checking your cloud plan…":vaultCap?"Your current cloud plan is not encrypted. Protect it with a one-time setup.":"Ordinary cloud sync. Private sync setup is not activated yet.";
     el.textContent=(message||defaultMessage)+(vaultRememberWarning?" "+vaultRememberWarning:"");
@@ -432,6 +433,23 @@
       googleProvider = new authApi.GoogleAuthProvider();
       firebaseSignIn = authApi.signInWithPopup;
       firebaseSignOut = authApi.signOut;
+      // Optional Drive access is independent of normal sign-in and never enables
+      // Firebase Storage. Keep the private-sync key inside this closure.
+      const driveReady=()=>window.STEWARD_DRIVE_ARCHIVE_ENABLED===true&&!!user&&!!vaultKey&&vaultMode==='unlocked'&&!deleting&&!deletedAccount&&!vaultBusy;
+      window.StewardDriveAuth=Object.freeze({available:driveReady,async connect(){
+        if(!driveReady())throw Error('Unlock private sync first.');
+        const uid=user.uid,serial=authSerial,key=vaultKey,account=user;
+        const valid=()=>driveReady()&&current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&vaultKey===key;
+        const provider=new authApi.GoogleAuthProvider();provider.addScope('https://www.googleapis.com/auth/drive.file');
+        provider.setCustomParameters({prompt:'consent'});
+        const result=await authApi.reauthenticateWithPopup(account,provider);
+        if(!valid()||result.user.uid!==uid)throw Error('Google account changed.');
+        const accessToken=authApi.GoogleAuthProvider.credentialFromResult(result)?.accessToken;
+        if(!accessToken)throw Error('Drive consent did not provide authorization.');
+        const ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);
+        if(!valid())throw Error('Private sync or account changed.');
+        return {accessToken,ownerKey,valid,...window.StewardDriveArchive.envelope(key,uid,valid)};
+      }});
       firestore = storeApi.getFirestore(app);
       runTransaction = storeApi.runTransaction;
       getDocFromServer=storeApi.getDocFromServer;

@@ -1,6 +1,20 @@
 {
-  "version": 42,
+  "version": 43,
   "history": [
+    {
+      "version": 43,
+      "date": "2026-12-18",
+      "title": "Faster preparation, smaller narration and optional private Drive archives",
+      "changes": [
+        "Prepare whole books with bounded parallel CPU inference on capable computers, a reliable single-worker fallback, and fewer checkpoint writes. Existing voices and completed audio are preserved.",
+        "Choose compact saved narration using 48 kbps Opus on compatible browsers. Existing WAV recordings remain intact; unsupported encoders retain WAV.",
+        "Connect and test Google Drive using a tiny synthetic encrypted file. After a successful test and explicit opt-in, archive saved narration to personal Drive and download matching recordings on another connected device.",
+        "See local and Drive audio separately, with storage amounts, manual offline download and separate cloud trash controls. Full-book completion still prompts only for local audio cleanup. Drive is an opt-in pilot; no Firebase Storage or billing change."
+      ],
+      "prs": [
+        47
+      ]
+    },
     {
       "version": 42,
       "date": "2026-12-18",

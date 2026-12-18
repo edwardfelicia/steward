@@ -38,7 +38,7 @@
   const locale=v=>String(v.lang||"").replace(/_/g,"-").toLowerCase();
   function availableVoices() {
     if(!supported)return [];
-    try{return [...Array.from(synth?.getVoices?.()||[]),...(window.StewardNeuralSpeech?.voices()||[]),...(window.StewardSavedAudio?.voices()||[])].filter(v=>v.localService===true)
+    try{return [...Array.from(synth?.getVoices?.()||[]),...(window.StewardNeuralSpeech?.voices()||[]),...(window.StewardSavedAudio?.voices()||[]),...(window.StewardDriveArchive?.voices()||[])].filter(v=>v.localService===true)
       .filter((v,i,a)=>a.findIndex(x=>voiceKey(x)===voiceKey(v))===i)
       .sort((a,b)=>{
         const rank=v=>{

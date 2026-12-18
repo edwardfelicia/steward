@@ -9,3 +9,6 @@ window.STEWARD_FIREBASE_CONFIG = {
   "messagingSenderId": "938617731786",
   "appId": "1:938617731786:web:7c42b50a7332e443b29233"
 };
+
+/* Explicit pilot entry point. Every connection must pass a synthetic authenticated write/read/trash test before any personal archive operations. */
+window.STEWARD_DRIVE_ARCHIVE_ENABLED = true;
