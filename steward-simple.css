@@ -511,6 +511,7 @@
 #settings-category-grid[data-category="sync"] [data-settings-group]:not([data-settings-group~="sync"]){display:none}
 #settings-category-grid[data-category="data"] [data-settings-group]:not([data-settings-group~="data"]){display:none}
 #settings-category-grid[data-category="help"] [data-settings-group]:not([data-settings-group~="help"]){display:none}
+#settings-category-grid[data-category="books-audio"] [data-settings-group]:not([data-settings-group~="books-audio"]){display:none}
 .page-back{margin:0 0 12px;min-height:44px}
 .quiet-gear{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--paper)}
 .quiet-gear>summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:35px;display:flex;align-items:center;gap:8px}
@@ -523,3 +524,6 @@
 .private-flow-step[hidden]{display:none!important}
 .private-flow-footer{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin:14px 0}
 @media(max-width:700px){#screen-settings .settings-grid{grid-template-columns:minmax(0,1fr)}.settings-category-nav{position:static;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.settings-category-nav button{text-align:center;justify-content:center;white-space:normal}}
+
+.settings-mobile-back{display:none!important}
+@media(max-width:700px){#settings-category-grid[data-mobile-mode="detail"] .settings-category-nav{display:none}#settings-category-grid[data-mobile-mode="menu"] .settings-content{display:none}#settings-category-grid[data-mobile-mode="detail"] .settings-mobile-back{display:inline-flex!important;justify-self:start;min-height:44px}.settings-category-nav{grid-template-columns:minmax(0,1fr)}.settings-category-nav button{text-align:left;justify-content:flex-start}}

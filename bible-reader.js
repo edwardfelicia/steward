@@ -593,6 +593,21 @@
         <div class="worship-actions"><button class="btn secondary" type="button" data-bible-action="retry">Try again</button></div></div>`;
     }
   }
+  const pageResumeKey="steward.bible.context.v1";
+  const pageScope=()=>{try{return localStorage.getItem("steward.cloud.owner")||"local";}catch{return "local";}};
+  function rememberPage(){
+    if(!readerActive||bridge.activeTab?.()!=="bible")return;
+    try{sessionStorage.setItem(pageResumeKey,JSON.stringify({scope:pageScope(),independent:independentReading,ref:current.selection||chapterRef(),returnTab}));}catch{}
+  }
+  function resumePage(){
+    try{
+      const r=JSON.parse(sessionStorage.getItem(pageResumeKey)||"null");
+      if(r?.scope===pageScope()&&r.independent===false&&typeof r.ref==="string"&&r.ref.length<=120){
+        open(r.ref,{returnTab:r.returnTab});return;
+      }
+    }catch{}
+    open(null,{independent:true});
+  }
   function open(ref,options={}) {
     window.StewardReaderAudio?.stop?.();
     rememberVerse();
@@ -600,6 +615,7 @@
     renderedChapter="";
     const source=bridge.activeTab?.();
     if(source&&source!=="bible")returnTab=source;
+    else if(["worship","study","books","help","settings","today","more"].includes(options.returnTab))returnTab=options.returnTab;
     notePassageId=typeof options?.passageId==="string"?options.passageId:null;
     independentReading=options.independent===true;
     current=parseRef(independentReading?(ref||resumeIndependent()):(ref||"Mark 1"));
@@ -621,7 +637,7 @@
     }
     readerActive=true;
     bridge.showBiblePage?.();
-    textHost.scrollTop=0;
+    rememberPage();textHost.scrollTop=0;
     render();
   }
   function leavePage({discard=false}={}) {
@@ -1074,7 +1090,7 @@
     noteField.focus();noteField.dispatchEvent(new Event("input",{bubbles:true}));
   });
   textHost.addEventListener("scroll",rememberVerse,{passive:true});
-  window.addEventListener("pagehide",rememberVerse);
+  window.addEventListener("pagehide",()=>{rememberVerse();rememberPage();});
   // Changing Steward's own appearance explicitly returns the Bible to
   // matching it. A separate Bible Day/Night selection is still available.
   window.addEventListener("steward:appearance-changed",()=>setReaderThemeMode("follow"));
@@ -1092,7 +1108,7 @@
     renderSettings();
     if(readerActive)render();
   });
-  window.StewardBible=Object.freeze({open,openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
+  window.StewardBible=Object.freeze({open,resumePage,openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
     ensureWebOffline:installWebOffline,archiveCandidate,confirmBibleArchive,restoreBibleArchive,archiveLink,getImport,getPersonalFile});
   readerTools=window.StewardReaderTools?.mount({kind:"bible",root:dialog,content:textHost,
     before:noteWorkspace,appearanceHost:optionsPanel})||null;

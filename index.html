@@ -583,7 +583,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <button type="button" class="more-option" data-tab="updates"><span aria-hidden="true">↻</span>
             <span><strong>What's new</strong><small>App version, update check and release history.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="privacy"><span aria-hidden="true">◇</span><span><strong>Privacy &amp; data</strong><small>Optional usage reporting, feedback and account controls.</small></span><b aria-hidden="true">›</b></button>
-          <button type="button" class="more-option" data-tab="settings"><span aria-hidden="true">⚙</span>
+          <button type="button" class="more-option" data-tab="settings" data-settings-target="menu"><span aria-hidden="true">⚙</span>
             <span><strong>Settings</strong><small>Reading, worship, household and account preferences.</small></span><b aria-hidden="true">›</b></button>
         </div>
       </section>
@@ -751,9 +751,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-settings" class="screen" aria-labelledby="settings-title" hidden>
         <div class="page-heading"><div><div class="eyebrow dark">MAKE IT YOURS</div><h1 id="settings-title">A rhythm that fits your life.</h1><p>The plan serves your responsibilities—not the other way around.</p></div><div class="heading-icon" aria-hidden="true">✳</div></div>
         <button type="button" class="btn text page-back" data-tab="more">← Back to More</button>
-        <div class="settings-grid" id="settings-category-grid" data-category="appearance">
-          <nav class="settings-category-nav" aria-label="Settings categories"><button type="button" class="btn secondary" data-settings-category="appearance" aria-pressed="true">Appearance</button><button type="button" class="btn secondary" data-settings-category="bible" aria-pressed="false">Bible</button><button type="button" class="btn secondary" data-settings-category="worship" aria-pressed="false">Worship</button><button type="button" class="btn secondary" data-settings-category="rhythm" aria-pressed="false">Daily rhythm</button><button type="button" class="btn secondary" data-settings-category="sync" aria-pressed="false">Storage &amp; sync</button><button type="button" class="btn secondary" data-settings-category="data" aria-pressed="false">Privacy &amp; backups</button><button type="button" class="btn secondary" data-settings-category="help" aria-pressed="false">Help &amp; about</button></nav>
+        <div class="settings-grid" id="settings-category-grid" data-category="appearance" data-mobile-mode="detail">
+          <nav class="settings-category-nav" aria-label="Settings categories"><button type="button" class="btn secondary" data-settings-category="appearance" aria-pressed="true">Appearance</button><button type="button" class="btn secondary" data-settings-category="bible" aria-pressed="false">Bible</button><button type="button" class="btn secondary" data-settings-category="worship" aria-pressed="false">Worship</button><button type="button" class="btn secondary" data-settings-category="rhythm" aria-pressed="false">Daily rhythm</button><button type="button" class="btn secondary" data-settings-category="books-audio" aria-pressed="false">Books &amp; audio</button><button type="button" class="btn secondary" data-settings-category="sync" aria-pressed="false">Storage &amp; sync</button><button type="button" class="btn secondary" data-settings-category="data" aria-pressed="false">Privacy &amp; backups</button><button type="button" class="btn secondary" data-settings-category="help" aria-pressed="false">Help &amp; about</button></nav>
           <div class="settings-content">
+          <button class="btn text settings-mobile-back" type="button" data-settings-menu>← All settings</button>
           <section class="panel" data-settings-group="appearance">
             <div class="section-top"><div><h2>Personalize</h2><p>Small adjustments make daily planning more useful.</p></div></div>
             <button type="button" class="btn secondary setup-review-button" data-action="review-setup">Review my setup →</button>
@@ -778,6 +779,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             </form>
           </section>
           <div class="settings-side">
+            <section class="panel" data-settings-group="books-audio"><h2>Books &amp; audio</h2><p>Use the gear in a Bible or book reader to change its appearance, voice or playback. Manage saved files and automatic backups in Storage &amp; sync.</p><div class="data-actions"><button class="btn secondary" type="button" data-tab="books">Open books</button><button class="btn secondary" type="button" data-tab="bible">Open Bible</button><button class="btn secondary" type="button" data-tab="storage">Storage &amp; sync</button></div></section>
             <section class="panel" data-settings-group="sync"><h2>Storage &amp; sync</h2><p>One private Drive connection for books, imported Bibles and saved narration.</p><button type="button" class="btn secondary" data-tab="storage">Manage library sync</button></section>
             <section class="panel" id="bible-preferences-panel" data-settings-group="bible" aria-label="Bible translation and offline texts"></section>
             <details class="settings-advanced" id="settings-advanced" data-settings-group="worship rhythm" open>
@@ -924,17 +926,18 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   let currentKey = null;
   let activeTab = 'today';
   const NAV_KEY='steward.navigation.v1', SETTINGS_CATEGORY_KEY='steward.settings-category.v1', ACCENT_KEY='steward.accent.v1';
-  const categoryKeys=['appearance','bible','worship','rhythm','sync','data','help'];
+  const categoryKeys=['appearance','bible','worship','rhythm','books-audio','sync','data','help'];
   const accentKeys=['green','blue','slate','burgundy','sand','lavender','neutral'];
   function deviceValue(key,fallback){try{return window.localStorage.getItem(key)||fallback;}catch{return fallback;}}
   function setSettingsCategory(value){
     if(!categoryKeys.includes(value))value='appearance';
     const grid=el('settings-category-grid');if(!grid)return;
-    grid.dataset.category=value;
+    grid.dataset.category=value;grid.dataset.mobileMode="detail";
     grid.querySelectorAll('[data-settings-category]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.settingsCategory===value)));
     const disclosure=el('settings-advanced');if(disclosure)disclosure.open=true;
-    try{window.localStorage.setItem(SETTINGS_CATEGORY_KEY,value);}catch{}
+    try{window.localStorage.setItem(SETTINGS_CATEGORY_KEY,value);window.localStorage.setItem("steward.settings-mobile.v1","detail");}catch{}
   }
+  function setSettingsMenu(){const grid=el("settings-category-grid");if(grid)grid.dataset.mobileMode="menu";try{window.localStorage.setItem("steward.settings-mobile.v1","menu");}catch{}}
   function setAccent(value){
     if(!accentKeys.includes(value))value='green';
     document.documentElement.dataset.accent=value;
@@ -2130,9 +2133,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         else switchTab('books');
         return;
       }
-      const category=e.target.closest('[data-settings-category]');if(category){setSettingsCategory(category.dataset.settingsCategory);return;}
+      const category=e.target.closest('[data-settings-category]');if(category){setSettingsCategory(category.dataset.settingsCategory);if(window.matchMedia?.('(max-width:700px)').matches)el('settings-category-grid')?.querySelector('.settings-mobile-back')?.focus();return;}
+      if(e.target.closest('[data-settings-menu]')){setSettingsMenu();el('settings-category-grid')?.querySelector('[data-settings-category][aria-pressed=true]')?.focus();return;}
       const tab = e.target.closest('[data-tab]');
-      if (tab) { if(tab.dataset.settingsTarget)setSettingsCategory(tab.dataset.settingsTarget);switchTab(tab.dataset.tab); return; }
+      if (tab) { if(tab.dataset.settingsTarget==='menu')setSettingsMenu();else if(tab.dataset.settingsTarget)setSettingsCategory(tab.dataset.settingsTarget);switchTab(tab.dataset.tab); return; }
       const action = e.target.closest('[data-action]');
       if (action) handleAction(action);
     });
@@ -2286,18 +2290,20 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     notice: toast
   });
   setAccent(deviceValue(ACCENT_KEY,'green'));
+  const savedSettingsMode=deviceValue('steward.settings-mobile.v1','detail');
   setSettingsCategory(deviceValue(SETTINGS_CATEGORY_KEY,'appearance'));
+  if(savedSettingsMode==='menu')setSettingsMenu();
   if(state.profileReady)activeTab=deviceValue(NAV_KEY,'today');
   bindEvents(); renderAll();
   window.addEventListener('popstate',event=>{
     const target=event.state?.stewardTab;if(!target)return;
     if(!state.profileReady&&!['today','bible','study','updates','privacy'].includes(target))return;
-    switchTab(target,{history:false,readerEntry:true});
-    renderNavigation();
+    const disabled=(target==='worship'&&!state.worship.options.privateEnabled&&!state.worship.options.familyEnabled)||(target==='books'&&!state.settings.booksEnabled);
+    switchTab(disabled?'today':target,{history:false,readerEntry:true});
     if(target==='bible'&&activeTab==='bible')window.StewardBible?.openQuick?.();
   });
   document.addEventListener('DOMContentLoaded',()=>{
-    if(activeTab==='bible')window.StewardBible?.openQuick?.();
+    if(activeTab==='bible'){const reader=window.StewardBible;if(reader?.resumePage)reader.resumePage();else reader?.openQuick?.();}
   },{once:true});
   // QR invitations must reach Privacy even when the new device has not finished onboarding.
   if(/^#steward-pair=[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{87}$/.test(window.location.hash))switchTab("privacy");

@@ -37,7 +37,7 @@ const {chromium}=require('playwright'),http=require('node:http'),fs=require('nod
   await page.evaluate(async seed=>{
    window.STEWARD_DRIVE_ARCHIVE_ENABLED=true;window.__uid='synthetic-owner';
    const key=await crypto.subtle.importKey('raw',new Uint8Array(32).fill(seed),'AES-GCM',false,['encrypt','decrypt']);
-   window.StewardDriveAuth={available:()=>window.__uid==='synthetic-owner',async connect(){const valid=()=>window.__uid==='synthetic-owner';return {valid,accessToken:'synthetic-account-token',ownerKey:'synthetic-test-owner',...StewardDriveArchive.envelope(key,window.__uid,valid)};}};
+   window.StewardDriveAuth={available:()=>window.__uid==='synthetic-owner',previouslyVerified:()=>window.__uid==='synthetic-owner'&&localStorage.getItem('synthetic-drive-verified')==='1',async connect(){const valid=()=>window.__uid==='synthetic-owner';return {valid,verified:this.previouslyVerified(),markVerified:()=>{if(valid())localStorage.setItem('synthetic-drive-verified','1');},accessToken:'synthetic-account-token',ownerKey:'synthetic-test-owner',...StewardDriveArchive.envelope(key,window.__uid,valid)};}};
    window.StewardBufferedAudio={chunksFor:()=>[{start:0,end:4,segment:0,paragraphEnd:true}]};
    window.doc={id:'original-test',owner:'bible',title:'Synthetic reading',blocks:[{text:'Original synthetic test text.'}],words:[{},{},{},{}]};
    await StewardSavedAudio.setOwner(window.__uid);
@@ -53,6 +53,9 @@ const {chromium}=require('playwright'),http=require('node:http'),fs=require('nod
   await p.evaluate(()=>StewardSavedAudio.save({doc,voice:'am_michael',chunks:[{start:0,end:4,segment:0,paragraphEnd:true,blob:wav}]}));
   deny=true;await assert.rejects(()=>p.evaluate(()=>StewardDriveArchive.connect()),/permission|quota/);assert.equal(await p.evaluate(()=>StewardDriveArchive.status().connected),false);assert.equal(realUploads,0);deny=false;
   await p.evaluate(()=>StewardDriveArchive.connect());assert.equal(probes,1);assert.equal(realUploads,0,'connect alone must not upload narration');
+  await p.evaluate(()=>StewardDriveArchive.disconnect());assert.equal(await p.evaluate(()=>StewardDriveArchive.status().previouslyVerified),true);
+  await p.evaluate(()=>StewardDriveArchive.connect());assert.equal(probes,1,'Reconnection after verified consent does not create a second synthetic file');assert.equal(realUploads,0);
+  assert.equal(await p.evaluate(()=>Object.values(localStorage).includes('synthetic-account-token')),false,'No access token persisted');
   assert.equal(await p.evaluate(()=>StewardDriveArchive.status().auto),false);
   await p.evaluate(()=>StewardDriveArchive.setAuto(true));await p.waitForFunction(()=>StewardDriveArchive.status().count===1&&!StewardDriveArchive.status().active);
   assert.equal(realUploads,1);

@@ -143,7 +143,7 @@ async function bibleOnly(browser){
   await click(p,'#screen-more [data-share-steward]');await visible(p,"#share-steward-dialog[open]");
   assert.equal(await p.locator("#share-steward-url").inputValue(),"https://edwardfelicia.github.io/steward/");
   await click(p,"[data-close-steward-share]");
-  await click(p,'#screen-more [data-tab="settings"]');await click(p,'.setup-review-button');
+  await click(p,'#screen-more [data-tab="settings"]');await click(p,'[data-settings-category="appearance"]');await click(p,'.setup-review-button');
   await visible(p,"#setup-dialog[open] #onboard-step1");await click(p,'#setup-dialog [data-action="setup-cancel"]');
   assert.equal((await snapshot(p)).discipleship.personalCatechism.current,2);
   // Display settings are not account mutations, even when the account is signed in.
@@ -154,6 +154,8 @@ async function bibleOnly(browser){
   assert.ok(["light","dark"].includes(toggled));
   assert.equal(await p.locator("#setting-theme").inputValue(),toggled);
   await p.locator("#setting-theme").selectOption("dark");
+  await p.locator("#setting-accent").selectOption("blue");
+  assert.equal(await p.evaluate(()=>document.documentElement.dataset.accent),"blue");
   assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),"dark");
   assert.equal(await p.evaluate(()=>window.themeSyncEvents),0,"Appearance changes must not request cloud sync");
   assert.deepEqual(await snapshot(p),beforeAppearance,"Appearance changes must not mutate the account plan");
@@ -164,6 +166,11 @@ async function bibleOnly(browser){
   await p.reload({waitUntil:"domcontentloaded"});
   await p.waitForFunction(()=>Boolean(window.StewardRelease));
   assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),"dark","Device appearance survives reload");
+  assert.equal(await p.evaluate(()=>document.documentElement.dataset.accent),"blue","Accent survives refresh");
+  await visible(p,"#screen-settings");await visible(p,"#setting-accent");
+  assert.equal(await p.locator("#bible-preferences-panel").isVisible(),false,"Unselected categories stay hidden");
+  await click(p,"[data-settings-menu]");await click(p,'[data-settings-category="bible"]');await visible(p,"#bible-preferences-panel");
+  assert.equal(await p.locator("#settings-form").isVisible(),false);await fits(p,"Focused mobile settings");
   await click(p,'.main-nav [data-tab="more"]');
   await click(p,'#screen-more [data-tab="updates"]');
   await visible(p,"#screen-updates");
@@ -201,8 +208,20 @@ async function parent(browser){
   await visible(p,'[data-family-flow="start"]');await click(p,'[data-family-flow="start"]');
   await visible(p,'.family-flow-stage');assert.match(await p.locator('[aria-current="step"]').textContent(),/Hymn/);
   await click(p,'[data-family-flow="next"]');assert.match(await p.locator('[aria-current="step"]').textContent(),/Scripture/);
+  const beforeResume=await snapshot(p);await p.reload({waitUntil:"domcontentloaded"});await visible(p,"#screen-worship");await visible(p,".family-flow-stage");
+  assert.match(await p.locator('[aria-current="step"]').textContent(),/Scripture/,"Family guided step survives reload");assert.deepEqual(await snapshot(p),beforeResume,"Resuming does not complete worship");
   await click(p,'[data-family-flow="previous"]');assert.match(await p.locator('[aria-current="step"]').textContent(),/Hymn/);
-  await fits(p,"Foldable-sized family worship");assert.deepEqual(errors,[]);
+  await fits(p,"Foldable-sized family worship");
+  await click(p,"#worship-private-tab");await visible(p,"#private-reading-heading");
+  const beforePrivate=await snapshot(p);await click(p,'.private-flow-nav [data-id="prayer"]');
+  assert.equal(await p.locator("#private-reading-heading").isVisible(),false,"Guided prayer hides Scripture card");
+  await p.reload({waitUntil:"domcontentloaded"});await visible(p,".private-flow-nav");
+  assert.equal(await p.locator('.private-flow-nav [data-id="prayer"]').getAttribute("aria-pressed"),"true");
+  assert.deepEqual(await snapshot(p),beforePrivate,"Private navigation cannot record progress");
+  await click(p,'.private-flow-nav [data-id="scripture"]');await visible(p,"#private-reading-heading");
+  await click(p,'.main-nav [data-tab="more"]');await click(p,'#screen-more [data-tab="later"]');await visible(p,"#screen-later");
+  assert.equal(await p.locator("#screen-later .heading-icon").count(),0,"Decorative arrow removed");
+  await p.goBack();await visible(p,"#screen-more");assert.deepEqual(errors,[]);
   console.log("PASS: foldable-sized parenting setup with deliberate leadership and family session navigation.");
  }finally{await context.close();}
 }
@@ -380,8 +399,10 @@ async function booksMobile(browser){
       "Mark read never breaks across lines on a phone");
     assert.match(await rows.nth(1).innerText(),/When Enough Becomes a System/);
     await fits(p,"Mobile book reading sessions");
+    assert.equal(await p.locator("#books-admin-details").evaluate(node=>node.open),false,"Book administration hidden by default");
+    assert.equal(await p.locator('[data-book-action="audio-settings"]').isVisible(),false);
     await click(p,"#books-admin-details>summary");
-  await click(p,"#books-ai-import>summary");
+    await click(p,"#books-ai-import>summary");
     assert.equal(await p.locator("#books-custom-ai-details").evaluate(node=>node.open),false,
       "Optional custom AI section remains collapsed inside EPUB setup");
     assert.equal(await p.locator("#books-import-text").isVisible(),false);

@@ -48,6 +48,11 @@
   function rememberWorshipView(){try{sessionStorage.setItem("steward.worship.view",view);sessionStorage.setItem("steward.worship.privateMode",privateMode);}catch{}}
   let sundayBrowse = false;
   let opened = null; // The passage deliberately opened for study or review.
+  const openKey="steward.worship.opened.v1";
+  function scope(){try{return localStorage.getItem("steward.cloud.owner")||"local";}catch{return "local";}}
+  let restoreOpened=null;
+  try{restoreOpened=JSON.parse(sessionStorage.getItem(openKey)||"null");}catch{}
+  function rememberOpened(w){try{if(opened&&view==="private")sessionStorage.setItem(openKey,JSON.stringify({scope:scope(),day:bridge.dayKey(),plan:activePlan(w).id,id:opened.id}));else sessionStorage.removeItem(openKey);}catch{}}
   let noteFocus = null;
   let lastNoteSaved = "";
   let noteDebounce = null;
@@ -219,7 +224,6 @@
       <span>Reading ${pos.privateRead} of ${passages.length}</span>
       <span>·</span><span>${pos.privatePrepared} prepared for family</span>
     </div>
-    <details class="quiet-gear" id="private-reading-settings"><summary>Reading settings</summary><button class="btn text" type="button" data-worship-action="go-plan-settings">${escapeText(activePlan(worship()).title)} · Change reading plan →</button></details>
     <section class="worship-card main" aria-labelledby="private-reading-heading">
       <div class="worship-card-header"><div>
         <span class="worship-eyebrow">${opened ? "OPEN PASSAGE" : "NEXT PRIVATE READING"} · ${escapeText(w.options.translation || "ESV")}</span>
@@ -242,7 +246,7 @@
     </section>` : ""}
     <section class="worship-card">
       ${passageList(w)}
-      <p class="worship-checklist-note">Passage references and notes remain offline. BSB is included for offline reading. ESV, LSB and NASB use authorized online readers or an imported local copy.</p>
+      <details class="quiet-gear" id="private-reading-settings"><summary>Reading settings</summary><button class="btn text" type="button" data-worship-action="go-plan-settings">${escapeText(activePlan(worship()).title)} · Change reading plan →</button><p class="worship-checklist-note">Passage references and notes remain offline. BSB is included for offline reading. ESV, LSB and NASB use authorized online readers or an imported local copy.</p></details>
     </section>`;
   }
 
@@ -464,6 +468,7 @@
   function render() {
     const raw = worship();
     refreshPassages(raw);
+    if(restoreOpened){if(restoreOpened.scope===scope()&&restoreOpened.day===bridge.dayKey()&&restoreOpened.plan===activePlan(raw).id&&view==="private")opened=getPassage(restoreOpened.id)||null;restoreOpened=null;}
     const w=viewState(raw);
     privateTab.hidden = !w.options.privateEnabled;
     familyTab.hidden = !w.options.familyEnabled;
@@ -499,7 +504,7 @@
       }
       if(where!==null)window.scrollTo({top:where,behavior:"instant"});
     }
-    renderTodaySummary();
+    rememberWorshipView();rememberOpened(raw);renderTodaySummary();
   }
 
   function setView(nextView,preserve=false) {
@@ -579,12 +584,12 @@
     }
     if(a==="jump-passage") {
       const chosen=getPassage(byId("worship-jump")?.value);
-      if (chosen) {flushNotes();opened=chosen;render();root.scrollIntoView({block:"start"});}
+      if (chosen) {flushNotes();opened=chosen;if(view==="private")privateMode="scripture";render();root.scrollIntoView({block:"start"});}
       return;
     }
-    if(a==="open-passage"&&p) {flushNotes();opened=p;render();root.scrollIntoView({block:"start"});return;}
+    if(a==="open-passage"&&p) {flushNotes();opened=p;if(view==="private")privateMode="scripture";render();root.scrollIntoView({block:"start"});return;}
     if(a==="close-passage") {flushNotes();opened=null;render();return;}
-    if(a==="review-private"&&p){ flushNotes();view="private";opened=p;render();return; }
+    if(a==="review-private"&&p){ flushNotes();view="private";privateMode="scripture";opened=p;render();return; }
     if((a==="copy-study"||a==="copy-family")&&p){
       flushNotes();
       const good=await putClipboard(copyPrompt(p,a==="copy-family"));
