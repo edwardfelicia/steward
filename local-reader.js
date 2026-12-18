@@ -710,9 +710,10 @@
   function publicJob(j){
     if(!j)return null;
     const live=run?.job.key===j.key&&!run.stopped;
-    const ready=j.state==='ready'&&j.verifiedIds?.every(id=>store().list().some(r=>r.id===id));
+    const ids=new Set(store().list().map(r=>r.id));
+    const ready=j.state==='ready'&&j.verifiedIds?.every(id=>ids.has(id));
     return {...j,state:live?'preparing':j.state==='ready'?(ready?'ready':'paused'):j.auto?'queued':'paused',
-      message:live?run.message:j.state==='ready'&&!ready?'Some saved audio is missing. Prepare again to restore it.':j.message||'',segment:live?run.segment:j.segment||0,segments:live?run.segments:j.segments||0};
+      message:live?run.message:j.state==='ready'&&!ready?'Some saved audio is missing. Resume to restore it.':j.auto&&!canRender(j)?'Waiting for the natural voice pack. Install it in Playback.':j.message||'',segment:live?run.segment:j.segment||0,segments:live?run.segments:j.segments||0};
   }
   function queueStatus(){return {available:enabled(),jobs:jobs.map(publicJob),scanning:scanning?{bookId:scanning.bookId,title:scanning.title,message:scanning.message}:null,
     keepAwake:keepAwake(),wakeSupported:!!navigator.wakeLock?.request,wakeActive:!!wake,otherTab:!holding&&!!timer&&jobs.some(j=>j.auto&&j.state!=='ready')};}
@@ -776,6 +777,17 @@
   function pauseWhole(){const j=wholeStatus();if(j.key)return pauseJob(j.key);}
   function cancelWhole(){const j=wholeStatus();if(j.key)return cancelJob(j.key);}
   function openAudioSettings(bookId){if(active?.catalog?.bookId===String(bookId)&&active.contents)readerTools?.openSettings?.('saved');}
+  async function pauseBookQueue(bookId){
+    const id=String(bookId);if(!enabled())return;
+    if(scanning?.bookId===id){++serial;scanning=null;wholeNotify();}
+    await command(async guard=>{
+      if(run?.job.bookId===id)halt('Book file or audio changed. Resume when ready.');
+      for(const j of jobs.filter(x=>x.bookId===id&&x.state!=='ready')){
+        const next={...j,auto:false,state:'paused',message:'Book file or audio changed. Resume when ready.'};
+        await store().queueWrite(next,guard);updateLocal(next);
+      }changed();
+    });schedule();
+  }
   async function cancelBookAudio(bookId){
     const id=String(bookId);if(scanning?.bookId===id){++serial;scanning=null;}
     if(active?.catalog?.bookId===id)audio()?.stopOwner?.('book');
@@ -903,7 +915,7 @@
     const e=scope().epoch;
     try{await navigator.locks.request(lockName,{ifAvailable:true},async lock=>{
       if(!lock||!sameEpoch(e)||leaving)return;
-      holding=true;try{await refreshQueue();while(sameEpoch(e)&&!leaving&&!document.hidden&&!audioBusy()){
+      holding=true;try{await store().refresh();await refreshQueue();while(sameEpoch(e)&&!leaving&&!document.hidden&&!audioBusy()){
         const next=jobs.find(j=>j.auto&&j.state!=='ready'&&canRender(j));if(!next)break;
         await work({...next});if(run||!sameEpoch(e)||leaving||audioBusy())break;
         // A failed checkpoint must not spin indefinitely.
@@ -924,5 +936,5 @@
   // Load only after the real account scope is restored; no stale marker inference.
   if(enabled())void restoreQueue();
   window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,cancelWhole,wholeStatus,cancelBookAudio,openAudioSettings,
-    queueStatus,pauseJob,resumeJob,cancelJob,setKeepAwake,suspendQueue});
+    queueStatus,pauseJob,resumeJob,cancelJob,setKeepAwake,suspendQueue,pauseBookQueue});
 })();

@@ -12,7 +12,8 @@ const fakeEngine=`(function(){${wavFunction}
  window.__renders=0;
  const voices=[{name:'Kokoro Michael',voiceURI:'kokoro:am_michael',lang:'en-US',localService:true,neural:true}];
  window.StewardNeuralSpeech={supported:true,voices:()=>window.__noModel?[]:voices,wav,mount(){},cancel(){},dispose(){},cancelGeneration(){},
- render:async()=>{window.__renders++;if(window.__noModel||localStorage.getItem('forbid-render'))throw Error('Unexpected model use');await new Promise(r=>setTimeout(r,20));
+ createBatchRenderer(){let closed=false;return {dispose(){closed=true;},async render(...args){window.__batchRenders=(window.__batchRenders||0)+1;const result=await window.StewardNeuralSpeech.render(...args);if(closed)throw Error('cancelled batch');return result;}};},
+ render:async()=>{window.__renders++;if(window.__noModel||localStorage.getItem('forbid-render'))throw Error('Unexpected model use');await new Promise(r=>setTimeout(r,window.__renderDelay||20));
  const samples=new Float32Array(24000);for(let i=0;i<samples.length;i++)samples[i]=.02*Math.sin(i/20);return {samples,sampleRate:24000,generationMs:20,backend:'test'};}};
 })();`;
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true});
@@ -94,15 +95,32 @@ try{
  await p.locator('#reader-book-audio [data-saved="whole"]').click();
  await p.waitForFunction(()=>StewardLocalReader.wholeStatus().state==='paused');
  assert.equal(await p.evaluate(()=>__renders),beforeBatch,'already saved portion is verified without synthesis');
+ // Resume, then interrupt after the first segment of the second portion.
+ await p.evaluate(()=>{window.__renderDelay=200;const fn=()=>{const j=StewardLocalReader.queueStatus().jobs[0];if(j?.state==='preparing'&&j.segment===1&&j.segments>1){window.removeEventListener('steward:whole-audio',fn);StewardLocalReader.pauseJob(j.key);}};window.addEventListener('steward:whole-audio',fn);});
  await p.locator('#reader-book-audio [data-saved="whole"]').click();
- await p.waitForFunction(()=>StewardLocalReader.wholeStatus().state==='ready',null,{timeout:45000});
+ await p.waitForFunction(()=>{const j=StewardLocalReader.queueStatus().jobs[0];return j?.state==='paused'&&j.segment===1;});
+ const checkpoint=await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0]);assert.ok(checkpoint.segments>1);
+ const previousRenders=await p.evaluate(()=>__batchRenders);
+ // Reload with the task manually paused; progress must survive, no autoplay.
+ await p.reload();await p.waitForFunction(()=>StewardLocalReader?.queueStatus().jobs[0]?.state==='paused');
+ assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0].segment),1);
+ assert.equal(await p.evaluate(()=>window.__batchRenders||0),0);
+ await p.locator('#narration-queue > summary').click();
+ await p.locator('#narration-queue [data-queue-action="resume"]').click();
+ await p.waitForFunction(()=>StewardLocalReader.queueStatus().jobs[0]?.state==='ready',null,{timeout:45000});
+ assert.equal(await p.evaluate(()=>__batchRenders),checkpoint.segments-1,'saved segment is not regenerated after reload');
  assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),2,'all readable sections saved');
+ await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);
+ await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
  const completeRenders=await p.evaluate(()=>__renders);
  await p.locator('#reader-book-audio [data-saved="whole"]').click();
- await p.waitForFunction(()=>StewardLocalReader.wholeStatus().state==='ready',null,{timeout:45000});
+ await p.waitForFunction(()=>StewardLocalReader.queueStatus().jobs[0]?.state==='ready',null,{timeout:45000});
  assert.equal(await p.evaluate(()=>__renders),completeRenders,'checking whole-book audio reuses both portions');
  assert.equal(await p.evaluate(id=>Object.keys(StewardBridge.snapshot().books.find(b=>b.id===id).completed).length,bookId),0,'preparation does not complete reading');
  await p.screenshot({path:'test-output/whole-book-settings-360.png',fullPage:true});
+ await done(p,'book');await p.evaluate(()=>StewardLocalReader.close());
+ await p.screenshot({path:'test-output/narration-queue-360.png',fullPage:true});
+ await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
  await done(p,'book');
  await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-2'),bookId);
  await p.waitForSelector('#reader-book-audio .reader-saved-badge:not([hidden])');

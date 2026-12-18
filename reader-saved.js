@@ -150,7 +150,9 @@ async function removeBook(bookId,expectedIds,guard){
  await refresh();return result;
 }
 async function purgeOwner(uid){
- if(!supported)return;const scope=await hash('steward-narration-owner:'+String(uid||'local-guest')),d=await database();
+ if(!supported)return;const scope=await hash('steward-narration-owner:'+String(uid||'local-guest'));
+ if(owner===scope){owner=null;++ownerTask;++epoch;cache=[];for(const tx of transactions)try{tx.abort();}catch{}transactions.clear();window.StewardReaderAudio?.reset();emit();}
+ const d=await database();
  await new Promise((resolve,reject)=>{const tx=d.transaction(['meta','audio','jobs','drafts'],'readwrite'),m=tx.objectStore('meta'),q=m.index('owner').getAll(scope);q.onsuccess=()=>{for(const r of q.result){m.delete(r.id);tx.objectStore('audio').delete(r.id);}};
   for(const name of ['jobs','drafts']){const st=tx.objectStore(name),req=st.index('owner').getAllKeys(scope);req.onsuccess=()=>{for(const id of req.result)st.delete(id);};}
   tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Local saved audio could not be removed. Use Delete saved audio on this device.'));});await refresh();
