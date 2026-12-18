@@ -802,9 +802,9 @@
       if(whole===run&&id===wholeSerial){run.state='paused';run.rendering=false;update(e.message+' Completed recordings are kept. Resume to retry.');}
     }
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseWhole('Preparation paused when Steward was hidden. Resume with the app open.');});
-  window.addEventListener('pagehide',()=>pauseWhole());
-  window.addEventListener('steward:narration-owner',()=>{pauseWhole('Account changed. Saved portions remain scoped to the original account.');whole=null;wholeNotify();});
-  window.addEventListener('steward:saved-audio',()=>{if(whole&&['scanning','preparing'].includes(whole.state)&&!window.StewardSavedAudio.status().available)pauseWhole('Account changed.');});
+  document.addEventListener?.('visibilitychange',()=>{if(document.hidden)pauseWhole('Preparation paused when Steward was hidden. Resume with the app open.');});
+  window.addEventListener?.('pagehide',()=>pauseWhole());
+  window.addEventListener?.('steward:narration-owner',()=>{pauseWhole('Account changed. Saved portions remain scoped to the original account.');whole=null;wholeNotify();});
+  window.addEventListener?.('steward:saved-audio',()=>{if(whole&&['scanning','preparing'].includes(whole.state)&&!window.StewardSavedAudio.status().available)pauseWhole('Account changed.');});
   window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,cancelWhole,wholeStatus,cancelBookAudio,openAudioSettings});
 })();
