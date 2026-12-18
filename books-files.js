@@ -1,4 +1,5 @@
-/* Device-only book files. Reading plans sync; copyrighted book bytes never do. */
+/* Local EPUB/PDF files with explicitly authorized, encrypted personal Drive archives.
+   File bytes never enter the synced plan or Firestore. */
 (function stewardBookFiles(){
   "use strict";
   const root=document.getElementById("books-root");
@@ -30,9 +31,81 @@
       });
     }finally{db.close();}
   }
-  const get=id=>transact("readonly",store=>store.get(id));
-  const remove=async id=>{await window.StewardLocalReader?.pauseBookQueue?.(id);return transact("readwrite",store=>store.delete(id));};
-  const put=item=>transact("readwrite",store=>store.put(item));
+  let accountEpoch=0,readSerial=0;
+  const accountToken=()=>({epoch:accountEpoch,uid:window.__stewardNarrationOwner});
+  const sameAccount=t=>t.epoch===accountEpoch&&t.uid===window.__stewardNarrationOwner;
+  const check=t=>{if(!sameAccount(t))throw Error("Account changed. Book file action cancelled.");};
+  const accountChanged=()=>{accountEpoch++;readSerial++;};
+  window.addEventListener('steward:narration-owner',accountChanged);
+  window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner')accountChanged();});
+  async function ownerKey(t=accountToken()){
+    const key=t.uid&&window.StewardBookPackage?await window.StewardBookPackage.hash('steward-drive-consent:'+t.uid):'';
+    check(t);return key;
+  }
+  const rawGet=id=>transact("readonly",store=>store.get(id));
+  async function get(id){
+    const t=accountToken(),r=await rawGet(id);check(t);
+    if(!r?.driveOwner)return r;
+    return r.driveOwner===await ownerKey(t)?r:null;
+  }
+  // Atomic read/modify/write. Guard before the write and abort pending
+  // transactions when the account changes. Never replace another owner's row.
+  async function modifyFile(id,guard,change){
+    const db=await openDb();
+    try{return await new Promise((resolve,reject)=>{
+      if(!guard()){reject(Error("Book or account changed."));return;}
+      const tx=db.transaction(STORE,"readwrite"),st=tx.objectStore(STORE);
+      const cancel=()=>{try{tx.abort();}catch{}};
+      const crossTab=e=>{if(e.key==='steward.cloud.owner')cancel();};
+      window.addEventListener('steward:narration-owner',cancel);window.addEventListener('storage',crossTab);
+      let reason=null,result=null;
+      const done=()=>{window.removeEventListener('steward:narration-owner',cancel);window.removeEventListener('storage',crossTab);};
+      const q=st.get(id);
+      q.onsuccess=()=>{try{if(!guard())throw Error("Book or account changed.");const next=change(q.result||null);if(next===null)st.delete(id);else if(next!==undefined)st.put(next);result=next;}catch(e){reason=e;cancel();}};
+      tx.oncomplete=()=>{done();resolve(result);};
+      tx.onabort=tx.onerror=()=>{done();reject(reason||tx.error||Error("Book storage action cancelled."));};
+    });}finally{db.close();}
+  }
+  const put=item=>transact("readwrite",store=>store.put(item)); // legacy internal fixture/cache entry
+  async function remove(id){
+    const t=accountToken(),key=await ownerKey(t);await window.StewardLocalReader?.pauseBookQueue?.(id);check(t);
+    return modifyFile(id,()=>sameAccount(t),r=>{if(r?.driveOwner&&r.driveOwner!==key)throw Error("This file belongs to a different signed-in account.");return null;});
+  }
+  const bookById=id=>bridge.snapshot().books.find(b=>b.id===id);
+  async function archiveCandidate(id,key,allowLegacy){
+    const t=accountToken();if(!key||key!==await ownerKey(t)||!bookById(id))throw Error("Book account changed.");
+    const r=await get(id);check(t);
+    if(!r||(!r.driveOwner&&!allowLegacy))return null;
+    return r;
+  }
+  async function confirmArchive(id,record,meta,key,guard){
+    const t=accountToken();if(key!==await ownerKey(t)||!guard())throw Error("Book or account changed.");
+    await modifyFile(id,()=>sameAccount(t)&&guard(),r=>{
+      if(!r||r.storedAt!==record.storedAt||r.kind!==record.kind||r.size!==record.size||r.name!==record.name||r.fileDigest!==record.fileDigest||r.driveOwner&&r.driveOwner!==key)throw Error("Local attachment changed. Backup kept, but not linked.");
+      return {...r,driveOwner:key,fileDigest:meta.digest};
+    });
+    if(!guard()||!sameAccount(t))throw Error("Book changed before the backup could be linked.");
+    let linked=false;
+    const ok=bridge.updateBooks(all=>{const b=all.find(b=>b.id===id);if(window.StewardBookPackage.matches(b,meta)){b.driveFileDigest=meta.digest;linked=true;}});
+    if(!ok||!linked)throw Error("Archive saved, but the plan could not be updated. Retry Backup & verify.");
+    window.StewardBooks?.render?.();refreshControls();return true;
+  }
+  async function restoreArchive(id,parsed,key,guard){
+    const t=accountToken();if(key!==await ownerKey(t)||!guard())throw Error("Book or account changed.");
+    const m=parsed.meta,book=bookById(id);
+    if(!book?.driveFileDigest||!window.StewardBookPackage.matches(book,m))throw Error("The synced book edition changed.");
+    const file=new File([parsed.blob],m.name,{type:parsed.blob.type});
+    const outline=m.kind==="epub"?await analyzeEpub(file):null;check(t);
+    if(m.kind==="epub"&&outline?.id!==m.outlineId)throw Error("Downloaded EPUB outline does not match the existing plan.");
+    if(!guard())throw Error("Book or account changed before download could be saved.");
+    const record={id,kind:m.kind,name:m.name,size:m.size,blob:file,outline,storedAt:new Date().toISOString(),driveOwner:key,fileDigest:m.digest};
+    await modifyFile(id,()=>sameAccount(t)&&guard(),existing=>{
+      if(existing)throw Error("A device copy already exists. It was not overwritten.");
+      return record;
+    });
+    check(t);if(!guard())throw Error("Book changed after download; no reading progress was modified.");
+    window.StewardBooks?.render?.();refreshControls();return record;
+  }
   const notice=message=>bridge.notice?.(message);
   async function analyzeEpub(file){
     if(!window.StewardLocalReader?.inspectEpub)
@@ -40,7 +113,7 @@
     return window.StewardLocalReader.inspectEpub(file);
   }
   async function getOutline(id){
-    const record=await get(id);
+    const t=accountToken(),record=await get(id);
     if(!record||record.kind!=="epub")return null;
     if(record.outline?.id&&record.outline?.units?.length&&record.outline?.sections?.length)
       return record.outline;
@@ -49,15 +122,15 @@
     const outline=await analyzeEpub(record.blob);
     if(record.outline?.id&&record.outline.id!==outline.id)
       throw Error("This EPUB outline changed. Reattach the original book before replacing its plan.");
-    await put({...record,outline});
+    check(t);await modifyFile(id,()=>sameAccount(t),r=>{if(!r||r.storedAt!==record.storedAt||r.name!==record.name||r.size!==record.size)throw Error('Book attachment changed.');return {...r,outline};});
     return outline;
   }
   function renderControls(book){
     return `<details class="books-detail-toggle books-file-details" id="books-file-details">
       <summary>${book.type==="physical"?"Optional digital copy":"Your offline book file"} · manage</summary>
-      <p class="books-hint">Upload a lawfully acquired, DRM-free EPUB or PDF to read offline inside Steward. Files remain only on this device. Plans and notes sync; files do not.</p>
+      <p class="books-hint">Attach a lawfully acquired, DRM-free EPUB or PDF for offline reading. Files stay local by default. Optional private Google Drive backups use your existing encrypted sync key, not Firebase Storage.</p>
       <div class="worship-actions">
-        <label class="btn secondary books-file-button">Upload EPUB or PDF
+        <label class="btn secondary books-file-button">Choose EPUB or PDF
           <input id="books-digital-upload" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" data-id="${esc(book.id)}">
         </label>
         <button class="btn primary" type="button" data-file-action="open" data-id="${esc(book.id)}">Continue scheduled reading</button>
@@ -65,12 +138,29 @@
         <button class="btn text" type="button" data-file-action="remove" data-id="${esc(book.id)}">Remove device copy</button>
       </div>
       <p class="books-hint">Last attached file size: ${book.mediaSize?(book.mediaSize/1048576).toFixed(1)+" MB":"none recorded"}.
-        File bytes do not sync. On a different phone or computer you must upload your own lawful copy again.
-        Browser storage may be cleared, so keep your original file backed up.</p>
+        Your file picker may show Google Drive or other installed file providers. Browser storage may be cleared; keep your original backed up.</p>
+      <details class="books-detail-toggle" id="book-drive-details">
+        <summary>Private Google Drive book files</summary>
+        <p class="books-hint" data-book-drive-status role="status">Connect your Drive to check private archives.</p>
+        <div class="worship-actions">
+          <button class="btn secondary" type="button" data-file-action="drive-connect" data-id="${esc(book.id)}">Connect &amp; test Drive</button>
+          <button class="btn text" type="button" data-file-action="drive-disconnect" data-id="${esc(book.id)}" hidden>Disconnect Drive</button>
+        </div>
+        <label><input type="checkbox" data-book-drive-auto disabled> Automatically back up my attached books</label>
+        <p class="books-hint">New files attached while signed in and previously verified files are backed up after opt-in. Use Backup &amp; verify for each older attachment once. Only use lawful private copies. Other devices fetch the matching file when you open a reading. Existing device copies are never replaced automatically.</p>
+        <div class="worship-actions">
+          <button class="btn secondary" type="button" data-file-action="drive-backup" data-id="${esc(book.id)}" disabled>Backup &amp; verify this book</button>
+          <button class="btn secondary" type="button" data-file-action="drive-download" data-id="${esc(book.id)}" disabled>Download from Drive</button>
+          <button class="btn text" type="button" data-file-action="drive-trash" data-id="${esc(book.id)}" disabled>Trash this book's Drive archive</button>
+          <button class="btn text" type="button" data-file-action="drive-retry" data-id="${esc(book.id)}" hidden>Retry book backups</button>
+        </div>
+        <p class="books-hint" data-book-drive-file-status>Book files, narration and reading progress have separate cleanup controls.</p>
+      </details>
     </details>`;
   }
   async function saveFile(input,bookId,knownOutline=null){
     if(!input||!bookId)return;
+    const t=accountToken(),key=await ownerKey(t);
     const name=String(input.name||"");
     const kind=/\.epub$/i.test(name)?"epub":/\.pdf$/i.test(name)?"pdf":null;
     if(!kind)throw Error("Choose a .epub or .pdf file.");
@@ -83,20 +173,31 @@
     const original=bridge.snapshot().books.find(book=>book.id===bookId);
     if(!original)throw Error("Book was removed before import.");
     const outline=kind==="epub"?(knownOutline||await analyzeEpub(input)):null;
-    await window.StewardLocalReader?.pauseBookQueue?.(bookId);
-    await put({id:bookId,kind,name,size:input.size,blob:input,outline,
-      storedAt:new Date().toISOString()});
+    check(t);
+    // Ordinary offline imports still work when WebCrypto is unavailable.
+    const digest=window.crypto?.subtle&&window.StewardBookPackage?await window.StewardBookPackage.hash(await input.arrayBuffer()):"";
+    check(t);
+    if(original.driveFileDigest&&digest!==original.driveFileDigest&&!window.confirm("This differs from the previously archived edition. Attach the new file? The previous Drive archive, reading plan and progress will be kept; backup the new edition separately."))return;
+    await window.StewardLocalReader?.pauseBookQueue?.(bookId);check(t);
+    if(!bookById(bookId))throw Error("Book was removed before import.");
+    await modifyFile(bookId,()=>sameAccount(t)&&!!bookById(bookId),r=>{
+      if(r?.driveOwner&&r.driveOwner!==key)throw Error("This device has another account's file. It was not replaced.");
+      return {id:bookId,kind,name,size:input.size,blob:input,outline,storedAt:new Date().toISOString(),driveOwner:key,fileDigest:digest};
+    });
+    check(t);
     const saved=bridge.updateBooks(all=>{
       const entry=all.find(b=>b.id===bookId);
       if(!entry)return;
       entry.type=kind;
       entry.mediaSize=input.size;
       entry.epubOutlineId=outline?.id||"";
+      if(entry.driveFileDigest!==digest)entry.driveFileDigest="";
       entry.lastPosition="";
       entry.updatedAt=new Date().toISOString();
     });
     if(!saved)notice("File saved locally, but synced metadata did not save. Export a backup.");
-    window.StewardBooks?.render?.();
+    window.StewardBooks?.render?.();refreshControls();
+    if(saved)window.dispatchEvent(new Event('steward:book-file-saved'));
     if(outline){
       if(!original.plan?.sessions?.length){
         try{
@@ -110,21 +211,33 @@
     }else notice("PDF file saved locally. Your existing reading plan is available.");
   }
   async function readBook(id,sessionId=null){
-    const book=bridge.snapshot().books.find(b=>b.id===id);
-    if(!book)return;
+    const t=accountToken(),read=++readSerial;
+    const valid=()=>sameAccount(t)&&read===readSerial&&!!bookById(id);
+    let book=bookById(id);if(!book)return;
     const schedule=window.StewardBookSchedule;
     const entry=(!sessionId&&schedule)?
       (schedule.dueSession(book,bridge.dayKey?.()||"",true)||
         schedule.nextSession(book,bridge.dayKey?.()||"")):null;
-    const session=book.plan.sessions.find(s=>s.id===(sessionId||entry?.session?.id));
+    let session=book.plan.sessions.find(s=>s.id===(sessionId||entry?.session?.id));
     if(!session){
       notice("Set up a reading plan first. Steward opens only the session you planned.");return;
     }
-    const record=await get(id);
+    let record=await get(id);if(!valid())return;
+    if(!record&&book.driveFileDigest&&window.StewardDriveArchive?.status().connected){
+      notice("Downloading the matching encrypted book from Google Drive…");
+      record=await window.StewardDriveArchive.restoreBook(id,valid);if(!valid())return;
+      book=bookById(id);session=book.plan.sessions.find(s=>s.id===session.id);if(!session)return;
+    }
     if(!record){
-      notice("This device needs its own EPUB/PDF copy. Upload the book in Books; the plan and progress are already saved.");
-      document.getElementById("books-digital-upload")?.focus();
+      notice(book.driveFileDigest?"Connect Drive and download the matching archived book, or attach your original file.":"This device needs an EPUB/PDF copy. Attach the original file or back it up on your other device first.");
+      document.getElementById("books-file-details")?.setAttribute("open","");
+      document.getElementById("book-drive-details")?.setAttribute("open","");
       return;
+    }
+    if(book.driveFileDigest){
+      const digest=record.fileDigest||await window.StewardBookPackage.hash(await record.blob.arrayBuffer());
+      if(!valid())return;
+      if(digest!==book.driveFileDigest){notice("Local file differs from the synced archived edition. Export your device copy if needed, then remove it and download the matching book. Nothing was replaced.");return;}
     }
     if(!window.StewardLocalReader?.openFile)throw Error("Local book reader is not available.");
     const original=book.sessionProgress?.[session.id]||{};
@@ -137,6 +250,7 @@
       }
     }
     const outline=record.kind==="epub"?(record.outline||await getOutline(id)):null;
+    if(!valid())return;
     await window.StewardLocalReader.openFile(record.blob,{
       title:book.title,bookId:id,fileName:record.name,kind:record.kind,outline,
       session,progress:original,
@@ -155,6 +269,11 @@
     setTimeout(()=>URL.revokeObjectURL(url),15000);
   }
   root.addEventListener("change",async event=>{
+    if(event.target.matches?.('[data-book-drive-auto]')){
+      const box=event.target,drive=window.StewardDriveArchive;
+      if(box.checked&&!window.confirm('Automatically encrypt and back up your lawful attached EPUB/PDF files to personal Drive? This includes new signed-in attachments and previously verified files. Older local files need individual Backup & verify. Original files stay on your device. This uses your Drive quota, not Firebase Storage.')){box.checked=false;return;}
+      try{drive.setBookAuto(box.checked);}catch(e){notice(e.message);refreshControls();}return;
+    }
     if(!["books-digital-upload","books-quick-epub-upload"].includes(event.target.id))return;
     const input=event.target,file=input.files?.[0],id=input.dataset.id;input.value="";
     if(!file)return;
@@ -179,20 +298,54 @@
     if(!button)return;
     const action=button.dataset.fileAction,id=button.dataset.id;
     try{
+      const drive=window.StewardDriveArchive;
       if(action==="open")await readBook(id);
-      else if(action==="export")await exportFile(id);
+      else if(action==="drive-connect"){
+        if(!window.confirm('Connect your Google Drive with limited file access? Steward will upload, read, verify and trash a tiny synthetic encrypted test file. No personal book or narration is used for the test.'))return;
+        await drive.connect();
+      }else if(action==="drive-disconnect")drive.disconnect();
+      else if(action==="drive-retry")drive.retryBooks();
+      else if(action==="drive-backup"){
+        if(!window.confirm('Back up and verify this exact EPUB/PDF using your unlocked private-sync key and personal Drive? Only use a lawful private copy. The original stays local.'))return;
+        await drive.backupBook(id);notice('Encrypted book backup verified. Allow the reading plan to sync before opening it on another device.');
+      }else if(action==="drive-download"){
+        if(await get(id)){notice('A device copy already exists. It was not replaced.');return;}
+        const r=await drive.restoreBook(id);notice(r?'Book downloaded and verified for offline reading.':'No matching verified archive. Back up the exact file on your other device first.');
+      }else if(action==="drive-trash"){
+        await drive.trashBook(id,(count,bytes)=>window.confirm('Move '+count+' matching encrypted book archive(s) ('+(bytes/1048576).toFixed(1)+' MiB) to Drive Trash? This turns off automatic book backup on this device. Your local book, audio and progress stay.'));
+      }else if(action==="export")await exportFile(id);
       else if(action==="remove"){
-        if(!window.confirm("Delete this device's EPUB/PDF? Your book plan and notes will stay."))return;
+        if(!window.confirm("Delete this device's EPUB/PDF? Your book plan, notes, audio and existing Drive archives will stay. Verify your backup before deleting your only copy."))return;
         await remove(id);
         bridge.updateBooks(all=>{
           const book=all.find(b=>b.id===id);
-          if(book)book.mediaSize=0;
+          if(book&&!book.driveFileDigest)book.mediaSize=0;
         });
-        notice("Device copy removed. Reading plan preserved.");
+        notice("Device copy removed. Reading plan and existing Drive archives preserved.");refreshControls();
       }
-    }catch(e){notice("Book reader: "+e.message);}
+    }catch(e){notice("Book reader: "+e.message);}finally{refreshControls();}
   });
-  window.StewardBookFiles=Object.freeze({get,remove,put,renderControls,readBook,
-    getOutline,saveFile});
-  window.StewardBooks?.render?.();
+  let controlRun=0;
+  async function refreshControls(){
+    const n=++controlRun,panel=root.querySelector?.('#book-drive-details');if(!panel)return;
+    const getButton=action=>panel.querySelector('[data-file-action="'+action+'"]'),connect=getButton('drive-connect'),id=connect?.dataset.id;
+    const s=window.StewardDriveArchive?.status(),book=bookById(id);if(!s||!book)return;
+    const status=panel.querySelector('[data-book-drive-status]'),box=panel.querySelector('[data-book-drive-auto]'),fileStatus=panel.querySelector('[data-book-drive-file-status]');
+    const busy=s.bookBusy||s.active||s.connecting;
+    status.textContent=(s.bookNotice||s.notice||'Sign in, unlock private sync, and connect Drive.')+(s.connected?' '+s.bookCount+' archived book file(s), '+(s.bookBytes/1048576).toFixed(1)+' MiB.'+(s.freeBytes!==null?' Drive available: '+(s.freeBytes/1048576).toFixed(1)+' MiB.':''):'');
+    connect.hidden=s.connected;connect.disabled=!s.configured||!s.available||s.connecting;connect.textContent=s.connecting?'Testing Drive…':'Connect & test Drive';
+    getButton('drive-disconnect').hidden=!s.connected&&!s.connecting;
+    getButton('drive-retry').hidden=!s.connected||!s.bookPaused;box.checked=!!s.bookAuto;box.disabled=!s.connected;
+    getButton('drive-backup').disabled=true;getButton('drive-download').disabled=true;getButton('drive-trash').disabled=!s.connected||!book.driveFileDigest||busy;
+    try{
+      const r=await get(id);if(n!==controlRun||!panel.isConnected)return;
+      getButton('drive-backup').disabled=!s.connected||!r||busy;
+      getButton('drive-download').disabled=!s.connected||!!r||!book.driveFileDigest;
+      fileStatus.textContent=(r?'Device copy available. ':'No device copy. ')+(book.driveFileDigest?'Synced edition fingerprint recorded. Check Drive before removing your only copy.':'No linked Drive backup yet.')+(r&&!r.driveOwner?' Older attachment: use Backup & verify once.':'');
+    }catch{if(n===controlRun&&panel.isConnected)fileStatus.textContent='Local file status is unavailable.';}
+  }
+  window.StewardBookFiles=Object.freeze({get,remove,put,renderControls,readBook,getOutline,saveFile,archiveCandidate,confirmArchive,restoreArchive,refreshControls});
+  window.StewardDriveArchive?.subscribe(refreshControls);
+  window.addEventListener('steward:books-updated',()=>void refreshControls());
+  window.StewardBooks?.render?.();refreshControls();
 })();

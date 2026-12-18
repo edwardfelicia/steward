@@ -466,6 +466,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     }
     lastRenderedBookId=activeId;
     if(scroll!==null)window.scrollTo({top:scroll,behavior:"instant"});
+    window.StewardBookFiles?.refreshControls?.();
   }
   function modify(fn){
     const okay=bridge.updateBooks(fn);
@@ -627,7 +628,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       render();notice(kind==="mark"?"Reading marked. You can undo it.":"Reading checkmark removed.");
       if(changed&&kind==="mark")void window.StewardSavedAudioUI?.promptCompletedBook?.(book,books().find(b=>b.id===book.id));
     }else if(kind==="delete"){
-      if(!window.confirm("Remove this book and its reading history? Export your backup first if needed."))return;
+      if(!window.confirm("Remove this book and its reading history? Existing Google Drive archives are not removed. Export your backup first if needed."))return;
       try{await window.StewardLocalReader?.cancelBookAudio?.(book.id);}catch(e){notice(e.message);return;}
       modify(all=>{const index=all.findIndex(x=>x.id===book.id);if(index>=0)all.splice(index,1);});
       Promise.resolve(window.StewardBookFiles?.remove?.(book.id)).catch(()=>{});

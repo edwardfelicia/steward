@@ -230,6 +230,10 @@ async function backupBookCore(id,ctx,allowLegacy=false,automatic=false){
  if(!book)return null;
  const record=await bookStore().archiveCandidate(id,c.session.ownerKey,allowLegacy);check();
  if(!record)return null;
+ if(automatic&&record.fileDigest&&book.driveFileDigest===record.fileDigest){
+  const prior=await pkg().key(id,record.fileDigest,record.kind);check();
+  if(bookRemote.some(f=>f.appProperties.stewardKey===prior&&f.appProperties.fileKind===record.kind))return true;
+ }
  const prepared=await pkg().pack(book,record);check();
  const m=prepared.meta,key=await pkg().key(id,m.digest,m.kind);check();
  const current=()=>{const b=bookById(id);return valid()&&(!automatic||bookAuto)&&b&&pkg().matches(b,m);};
@@ -313,7 +317,7 @@ root.addEventListener?.('pagehide',()=>disconnect());root.addEventListener?.('st
 root.addEventListener?.('steward:drive-auth',()=>{if(connection&&!connected())disconnect('Private sync is locked. Reconnect Drive after unlocking.');else emit();});
 root.addEventListener?.('steward:saved-audio',()=>{if(connected())void pump();else if(connection)disconnect();});
 root.addEventListener?.('steward:book-file-saved',()=>void pumpBooks());
-root.addEventListener?.('steward:books-updated',()=>void pumpBooks());
+
 root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden){void pumpBooks();void pump();}});
 const api=Object.freeze({createClient,envelope,archiveKey,validFile,connect,disconnect,status,setAuto,setBookAuto,backupBook,restoreBook,trashBook,retryBooks:()=>{bookPaused=false;void pumpBooks();},matching,restore,trashReading,voices,refresh,retry:()=>{paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
 root.StewardDriveArchive=api;if(typeof module!=='undefined')module.exports=api;
