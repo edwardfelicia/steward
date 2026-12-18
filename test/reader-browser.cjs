@@ -26,6 +26,7 @@ try{for(const width of [360,780,1280]){
  assert.ok(Math.abs((await page.locator('#bible-text').boundingBox()).height-bibleGeometry.height)<2,'settings overlay must not shrink reading viewport');
  assert.equal(await page.locator('[data-bible-action="reading-options"]').getAttribute('aria-expanded'),'true');
  await page.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').click();
+ await page.locator('#reader-bible-audio .reader-more-voices > summary').click();
  await page.locator('#reader-bible-audio [data-ra-filter]').selectOption('en-AU');
  assert.match(await page.locator('#reader-bible-audio [data-ra-pref="voice"]').innerText(),/AU Test/);assert.doesNotMatch(await page.locator('#reader-bible-audio [data-ra-pref="voice"]').innerText(),/Cloud Test/);
  await page.locator('#reader-bible-audio [data-ra-pref="voice"]').selectOption('AU Test|en-AU');await page.locator('#reader-bible-audio [data-ra-pref="skip"]').selectOption('15');
@@ -53,7 +54,16 @@ try{for(const width of [360,780,1280]){
  assert.equal(await page.locator('#reader-book-settings').isVisible(),false);
  assert.equal(await page.locator('#steward-file-reader').isVisible(),true,'Escape closes settings only');
  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.readerAction),'appearance');
- await page.locator('[data-reader-action="appearance"]').click();await page.screenshot({path:'test-output/book-appearance-'+width+'.png',fullPage:true});
+ await page.locator('[data-reader-action="appearance"]').click();
+ await page.locator('#reader-book-settings [data-reader-settings-tab="appearance"]').click();
+ assert.equal(await page.locator('#reader-book-settings [data-reader-settings-tab]').count(),3,'three focused reader settings tabs');
+ assert.equal(await page.locator('#reader-book-settings .reader-advanced [data-rp="letter"]').isVisible(),false,'advanced typography starts collapsed');
+ await page.locator('#reader-book-settings [data-rp-preset="comfortable"]').click();
+ assert.equal(await page.evaluate(()=>StewardReaderTools.appearance('book').size),22);
+ assert.equal(await page.evaluate(()=>StewardReaderTools.appearance('book').theme),'dark','preset preserves theme');
+ assert.equal(await page.evaluate(()=>StewardReaderTools.appearance('book').font),'sans','preset preserves typeface');
+ assert.equal(await page.evaluate(()=>StewardReaderTools.appearance('bible').size),30,'book preset does not affect Bible');
+ await page.screenshot({path:'test-output/book-appearance-'+width+'.png',fullPage:true});
  await page.locator('#reader-book-settings [data-reader-settings-close]').click();
  await page.locator('[data-reader-action="close"]').click();assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().owner),'');
  assert.equal(errors.length,0,errors.join('\n'));

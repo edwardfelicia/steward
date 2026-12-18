@@ -1,6 +1,18 @@
 {
-  "version": 40,
+  "version": 41,
   "history": [
+    {
+      "version": 41,
+      "date": "2026-12-18",
+      "title": "Simpler reader settings and whole-book saved narration",
+      "changes": [
+        "Use three focused settings tabs for appearance, playback and saved audio; quick typography presets and collapsed advanced controls retain customization.",
+        "Prepare all readable sections of a locally imported EPUB, with storage estimates, pause/resume, reuse and explicit confirmation.",
+        "Prompt after confirmed full-book reading completion to keep or delete that book's saved narration. Manual cleanup preserves source files, progress and voices.",
+        "Choose larger saved-audio allowances when needed; storage limits, local-only audio, integrity checks and account scoping remain."
+      ],
+      "prs": []
+    },
     {
       "version": 40,
       "date": "2026-12-18",

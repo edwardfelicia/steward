@@ -72,10 +72,10 @@
       <details class="reader-audio-options">
         <summary>Voice &amp; playback settings</summary>
         <div class="reader-settings-scroll">
-          <p class="reader-help">Automatic recommends Michael, a natural American male voice, after the pack is installed. Your explicit choice always wins. No cloud voice fallback.</p>
+          <p class="reader-help">Choose your voice, pace and skip interval. Automatic prefers Michael (US male) when natural voices are installed; use More voices and downloads to set up the pack.</p>
           <div class="reader-preparation-card">
             <strong>Smoother natural listening</strong>
-            <p class="reader-help">Listen prepares audio ahead. For a slower phone, prepare the current reading first, then tap Listen. Audio is temporary unless you explicitly save it below. Saved narration can be reused after reopening the reading.</p>
+            <p class="reader-help">Listen prepares audio ahead. For a slower phone, prepare the current reading first, then tap Listen. Audio is temporary unless you use Prepare & save. Saved narration can be reused after reopening the reading.</p>
             <div class="reader-secondary-actions"><button type="button" data-ra="prepare">Prepare this reading</button><button type="button" data-ra="cancel-prepare" hidden>Cancel preparation</button></div>
             <progress data-ra-prepared-progress max="100" value="0" hidden aria-label="Preparing this reading"></progress>
             <p data-ra-buffer-status class="reader-help" role="status" aria-live="polite"></p>
@@ -135,6 +135,18 @@
       ${kind==='bible'?'<label>Verse layout<select data-rp="layout" aria-label="Bible verse layout"><option value="verses">One verse per line</option><option value="continuous">Continuous text</option></select></label>':'<label class="reader-check"><input type="checkbox" data-rp="indent"> Indent paragraphs</label>'}
       <div class="reader-secondary-actions reader-setting-wide"><button type="button" data-rp-action="reset">Reset appearance</button><button type="button" data-rp-action="both">Use appearance in both readers</button></div>
       <p class="reader-help reader-setting-wide">Saved on this device, separately for Bible and books. Margins adapt to small screens. Left alignment is usually easier on phones. Fixed-layout PDFs use their viewer's own zoom; these text controls apply to Bible and EPUB text.</p>`;
+    const presets=document.createElement('div');presets.className='reader-preset-row reader-setting-wide';
+    presets.innerHTML='<strong>Quick reading presets</strong><div class="reader-secondary-actions"><button type="button" data-rp-preset="comfortable">Comfortable</button><button type="button" data-rp-preset="compact">Compact</button><button type="button" data-rp-preset="large">Large text</button></div><p class="reader-help">One tap adjusts size, spacing and margins. Your theme and typeface stay the same.</p>';
+    appearanceFields.prepend(presets);
+    const moreAppearance=document.createElement('details');moreAppearance.className='reader-setting-wide reader-advanced';
+    moreAppearance.innerHTML='<summary>Advanced typography</summary><div class="reader-settings-grid"></div>';
+    for(const key of ['width','letter','word','align','indent']){const item=appearanceFields.querySelector('[data-rp="'+key+'"]')?.closest('label');if(item)moreAppearance.lastElementChild.append(item);}
+    appearanceFields.append(moreAppearance);
+    appearanceFields.addEventListener('click',event=>{
+      const name=event.target.closest('[data-rp-preset]')?.dataset.rpPreset;
+      const choices={comfortable:{size:22,line:1.8,margin:16,gap:kind==='bible'?.45:1.1},compact:{size:19,line:1.5,margin:10,gap:.4},large:{size:28,line:2,margin:12,gap:kind==='bible'?.6:1.2}};
+      if(choices[name])setAppearance(kind,choices[name]);
+    });
     appearanceHost.appendChild(appearanceFields);appearanceHost.classList.add('reader-appearance-host');
     const size=kind==='bible'?root.querySelector('#bible-font-size'):appearanceFields.querySelector('[data-rp="size"]');
     const line=kind==='bible'?root.querySelector('#bible-line-spacing'):appearanceFields.querySelector('[data-rp="line"]');
@@ -310,10 +322,23 @@
     const sheet=document.createElement('dialog');sheet.id=prefix+'-settings';sheet.className='reader-settings-dialog';
     sheet.setAttribute('aria-labelledby',prefix+'-settings-title');
     sheet.innerHTML='<header class="reader-settings-heading"><h2 id="'+prefix+'-settings-title">Reader settings</h2><button type="button" data-reader-settings-close autofocus>Done</button></header>'+
-      '<div class="reader-settings-switch" role="group" aria-label="Reader settings category"><button type="button" data-reader-settings-tab="appearance" aria-pressed="true">Appearance</button><button type="button" data-reader-settings-tab="voice" aria-pressed="false">Voice &amp; playback</button></div><div class="reader-settings-body"></div>';
+      '<div class="reader-settings-switch" role="group" aria-label="Reader settings category"><button type="button" data-reader-settings-tab="appearance" aria-pressed="true">Appearance</button><button type="button" data-reader-settings-tab="voice" aria-pressed="false">Playback</button><button type="button" data-reader-settings-tab="saved" aria-pressed="false">Saved audio</button></div><div class="reader-settings-body"></div>';
     controls.appendChild(sheet);
     const sheetBody=sheet.querySelector('.reader-settings-body');
-    sheetBody.append(appearanceHost,settings);
+    const savedPanel=document.createElement('section');savedPanel.id=prefix+'-saved-settings';savedPanel.className='reader-saved-panel';savedPanel.hidden=true;
+    const scroll=settings.querySelector('.reader-settings-scroll'),grid=scroll.querySelector('.reader-settings-grid');
+    const card=scroll.querySelector('.reader-saved-card'),prepCard=scroll.querySelector('.reader-preparation-card');
+    if(card)savedPanel.append(card);if(prepCard)savedPanel.append(prepCard);
+    const voiceDetails=document.createElement('details');voiceDetails.className='reader-advanced reader-more-voices';voiceDetails.innerHTML='<summary>More voices and downloads</summary><div class="reader-settings-grid"></div>';
+    const voiceGrid=voiceDetails.lastElementChild;
+    for(const selector of ['[data-ra-filter]','[data-ra-search]']){const field=grid.querySelector(selector)?.closest('label');if(field)voiceGrid.append(field);}
+    const count=grid.querySelector('[data-ra-voice-count]');if(count)voiceGrid.append(count);
+    const pack=scroll.querySelector('.reader-neural-card');if(pack)voiceDetails.append(pack);
+    const advanced=document.createElement('details');advanced.className='reader-advanced';advanced.innerHTML='<summary>Advanced playback controls</summary><div class="reader-settings-grid"></div><div class="reader-secondary-actions"></div>';
+    for(const key of ['pitch','pauseMs','highlight','remember','backend']){const field=grid.querySelector('[data-ra-pref="'+key+'"]')?.closest('label');if(field)advanced.children[1].append(field);}
+    for(const key of ['previous','next','restart','selection','reset','follow','voices']){const node=button(key);if(node)(key==='voices'?voiceDetails:advanced.lastElementChild).append(node);}
+    scroll.append(voiceDetails,advanced);
+    sheetBody.append(appearanceHost,settings,savedPanel);
     settings.id=prefix+'-voice-settings';settings.open=true;settings.hidden=true;
     appearanceHost.hidden=false;
     settings.querySelector('.reader-settings-scroll').prepend(progress);
@@ -333,11 +358,11 @@
     }
     let activeSettings='appearance';
     function selectSettings(section){
-      activeSettings=section==='voice'?'voice':'appearance';
-      appearanceHost.hidden=activeSettings!=='appearance';settings.hidden=activeSettings!=='voice';settings.open=true;
+      activeSettings=['appearance','voice','saved'].includes(section)?section:'appearance';
+      appearanceHost.hidden=activeSettings!=='appearance';settings.hidden=activeSettings!=='voice';savedPanel.hidden=activeSettings!=='saved';settings.open=true;
       for(const tab of sheet.querySelectorAll('[data-reader-settings-tab]')){
         tab.setAttribute('aria-pressed',String(tab.dataset.readerSettingsTab===activeSettings));
-        tab.setAttribute('aria-controls',tab.dataset.readerSettingsTab==='voice'?settings.id:appearanceHost.id);
+        tab.setAttribute('aria-controls',tab.dataset.readerSettingsTab==='voice'?settings.id:tab.dataset.readerSettingsTab==='saved'?savedPanel.id:appearanceHost.id);
       }
       sheetBody.scrollTop=0;voices(true);refreshAppearance();
     }

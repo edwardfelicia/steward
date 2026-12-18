@@ -83,3 +83,8 @@ Technical sources: [Kokoro voice catalogue](https://huggingface.co/hexgrad/Kokor
 ## v40 saved narration
 
 v40 adds opt-in saved audio and private desktop-to-phone narration files. See [Saved narration guide](SAVED-NARRATION.md). Earlier descriptions of temporary audio still apply to ordinary Listen and Prepare; only the explicit Prepare & save action persists audio.
+
+
+## v41 reader setup
+
+The gear has three tabs: **Appearance** (presets plus detailed typography), **Playback** (voice, style, speed, volume, skips, sleep and follow; advanced settings and downloads collapsed), and **Saved audio** (prepare, save, transfer and storage). Preferences remain device-local; presets are optional and do not change the current theme or font. Michael remains the automatic US male recommendation. No voice pack redownload is required. For EPUB-wide preparation and completion cleanup, see [Saved narration](SAVED-NARRATION.md).

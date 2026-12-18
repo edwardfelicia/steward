@@ -3,7 +3,7 @@
 (function(){
 'use strict';
 const DB='steward.saved-audio.v1',REV='kokoro-468588286ebb2dd77c25b9771e5d165896538cce-chunks680-v1';
-const MAX=64*1024*1024,MAX_HEADER=131072,MAX_RECORDS=40,LIMIT_KEY='steward.saved-audio.limit.v1';
+const MAX=64*1024*1024,MAX_HEADER=131072,MAX_RECORDS=2000,LIMIT_KEY='steward.saved-audio.limit.v1';
 const VOICES=new Set('af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis'.split(' '));
 const supported=Boolean(window.indexedDB&&window.crypto?.subtle&&window.Blob);
 let owner=null,epoch=0,cache=[],dbPromise=null,ownerTask=0;
@@ -11,7 +11,7 @@ const transactions=new Set(),listeners=new Set(),encoder=new TextEncoder(),decod
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async b=>hex(await crypto.subtle.digest('SHA-256',typeof b==='string'?encoder.encode(b):b));
 const clean=(v,n=180)=>String(v||'').replace(/[\x00-\x1f]/g,' ').slice(0,n);
-function limit(){let n;try{n=Number(localStorage.getItem(LIMIT_KEY));}catch{}return ([128,256,512].includes(n)?n:256)*1024*1024;}
+function limit(){let n;try{n=Number(localStorage.getItem(LIMIT_KEY));}catch{}return ([128,256,512,1024,2048,4096].includes(n)?n:256)*1024*1024;}
 function emit(){for(const fn of listeners){try{fn();}catch{}}window.dispatchEvent(new Event('steward:saved-audio'));window.dispatchEvent(new Event('steward:voices'));}
 function token(){if(!supported)throw Error('Saved narration is unavailable in this browser. Temporary listening still works.');if(!owner)throw Error('Sign in to access saved narration for this account, or finish starting Steward.');return {owner,epoch};}
 function valid(t){return t.owner===owner&&t.epoch===epoch;}
@@ -43,15 +43,15 @@ async function setOwner(uid){
 }
 function list(){return cache.map(({id,label,voice,bytes,createdAt,source,kind,context})=>({id,label,voice,bytes,createdAt,source,kind,context}));}
 function voices(){return Array.from(new Set(cache.map(r=>r.voice))).map(id=>({name:'Kokoro '+id.slice(3).replace(/^./,c=>c.toUpperCase())+' (saved audio)',voiceURI:'kokoro:'+id,lang:id[0]==='a'?'en-US':'en-GB',localService:true,neural:true,savedOnly:true}));}
-async function descriptor(doc){
+async function descriptor(doc,canonical=true){
  if(!doc||doc.preview||!['bible','book'].includes(doc.owner)||!doc.blocks?.length||doc.words.length>3600)throw Error('Save a displayed Bible passage or EPUB portion of up to 3,600 words.');
  const content=doc.blocks.map(b=>String(b.text).replace(/\s+/g,' ').trim());
  // Bind the exact source/translation/edition/portion AND normalized text, not a short non-secret hash.
- const source=await hash(JSON.stringify([REV,doc.owner,String(doc.id),content]));
+ const source=await hash(JSON.stringify([REV,doc.owner,String(canonical&&doc.owner==='book'&&doc.savedId?doc.savedId:doc.id),content]));
  return {source,kind:doc.owner,label:clean(doc.title||doc.id),context:doc.catalog?{bookId:clean(doc.catalog.bookId,120),sessionId:clean(doc.catalog.sessionId,120),outlineId:clean(doc.catalog.outlineId,120)}:null};
 }
 const key=(o,source,voice)=>o+':'+source+':'+voice;
-async function lookup(doc,voice){const t=token(),desc=await descriptor(doc);check(t);return cache.find(r=>r.id===key(t.owner,desc.source,voice))||null;}
+async function lookup(doc,voice){const t=token(),desc=await descriptor(doc);check(t);let found=cache.find(r=>r.id===key(t.owner,desc.source,voice));if(!found&&doc.savedId){const legacy=await descriptor(doc,false);check(t);found=cache.find(r=>r.id===key(t.owner,legacy.source,voice));}return found||null;}
 function layout(doc){return window.StewardBufferedAudio.chunksFor(doc).map(c=>({start:c.start,end:c.end,segment:c.segment,paragraphEnd:c.paragraphEnd}));}
 function wavInfo(buffer){
  if(buffer.byteLength<46||buffer.byteLength>MAX)throw Error('Invalid narration audio size.');
@@ -61,7 +61,8 @@ function wavInfo(buffer){
  return bytes/(rate*2);
 }
 async function validate(doc,manifest,blobs){
- const desc=await descriptor(doc),expected=layout(doc);
+ let desc=await descriptor(doc);const expected=layout(doc);
+ if(doc.savedId&&manifest?.source!==desc.source)desc=await descriptor(doc,false);
  if(!manifest||manifest.version!==1||manifest.revision!==REV||manifest.source!==desc.source||manifest.kind!==desc.kind||!VOICES.has(manifest.voice)||!Array.isArray(manifest.chunks)||expected.length!==manifest.chunks.length||blobs.length!==expected.length||!expected.length||expected.length>500)throw Error('This narration does not match the current reading, edition, translation, or supported version.');
  let total=0;
  for(let i=0;i<expected.length;i++){
@@ -93,7 +94,7 @@ async function commit(doc,manifest,blobs,t){
   q.onsuccess=()=>{try{
    check(t);const rows=q.result||[],others=rows.filter(r=>r.id!==id);
    if(others.reduce((n,r)=>n+r.bytes,0)+record.bytes>limit())throw Error('Saved audio storage limit reached. Delete saved narration or increase its limit. No existing audio was removed.');
-   if(others.filter(r=>r.owner===t.owner).length>=MAX_RECORDS)throw Error('Keep up to 40 saved readings per account. Delete an older recording first.');
+   if(others.filter(r=>r.owner===t.owner).length>=MAX_RECORDS)throw Error('Keep up to 2,000 saved portions per account. Delete an older recording first.');
    m.put(record);tx.objectStore('audio').put({id,blobs});
   }catch(e){error=e;tx.abort();}};
   tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve();}catch(e){reject(e);}};
@@ -113,6 +114,35 @@ async function load(doc,voice){
 async function remove(id){const t=token();if(!cache.some(r=>r.id===id))throw Error('Recording not found for this account.');
  const d=await database();check(t);await new Promise((resolve,reject)=>{const tx=d.transaction(['meta','audio'],'readwrite');transactions.add(tx);tx.objectStore('meta').delete(id);tx.objectStore('audio').delete(id);
  tx.oncomplete=()=>{transactions.delete(tx);resolve();};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Recording could not be removed.'));};});await refresh();}
+function bookSummary(bookId){
+ const records=cache.filter(r=>r.kind==='book'&&r.context?.bookId===String(bookId));
+ return {ids:records.map(r=>r.id),count:records.length,bytes:records.reduce((n,r)=>n+r.bytes,0),voices:[...new Set(records.map(r=>r.voice))]};
+}
+async function space(){
+ const t=token(),d=await database();check(t);
+ const used=await new Promise((resolve,reject)=>{
+  const tx=d.transaction('meta','readonly'),q=tx.objectStore('meta').getAll();transactions.add(tx);
+  tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve((q.result||[]).reduce((n,r)=>n+r.bytes,0));}catch(e){reject(e);}};
+  tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Cannot check saved audio space.'));};
+ });
+ let browser=null;try{const e=await navigator.storage?.estimate?.();if(Number.isFinite(e?.quota)&&Number.isFinite(e?.usage))browser=Math.max(0,e.quota-e.usage);}catch{}
+ check(t);return {used,limit:limit(),available:Math.max(0,Math.min(limit()-used,browser??Infinity)),browser};
+}
+async function removeBook(bookId,expectedIds,guard){
+ const t={...token(),guard};if(!bookId||!Array.isArray(expectedIds)||!expectedIds.length)throw Error('No confirmed book audio to delete.');
+ const d=await database();check(t);
+ const result=await new Promise((resolve,reject)=>{
+  const tx=d.transaction(['meta','audio'],'readwrite'),m=tx.objectStore('meta'),q=m.index('owner').getAll(t.owner);transactions.add(tx);
+  let out=null,error=null;
+  q.onsuccess=()=>{try{check(t);const rows=q.result.filter(r=>r.kind==='book'&&r.context?.bookId===String(bookId));
+   if(JSON.stringify(rows.map(r=>r.id).sort())!==JSON.stringify([...expectedIds].sort()))throw Error('Saved narration changed. Review the amount and confirm deletion again.');
+   out={count:rows.length,bytes:rows.reduce((n,r)=>n+r.bytes,0)};for(const r of rows){m.delete(r.id);tx.objectStore('audio').delete(r.id);}
+  }catch(e){error=e;tx.abort();}};
+  tx.oncomplete=()=>{transactions.delete(tx);resolve(out);};
+  tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(error||Error('Book narration was not deleted.'));};
+ });
+ await refresh();return result;
+}
 async function purgeOwner(uid){
  if(!supported)return;const scope=await hash('steward-narration-owner:'+String(uid||'local-guest')),d=await database();
  await new Promise((resolve,reject)=>{const tx=d.transaction(['meta','audio'],'readwrite'),m=tx.objectStore('meta'),q=m.index('owner').getAll(scope);q.onsuccess=()=>{for(const r of q.result){m.delete(r.id);tx.objectStore('audio').delete(r.id);}};tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Local saved audio could not be removed. Use Delete saved audio on this device.'));});await refresh();
@@ -143,8 +173,8 @@ async function importFile(file,doc,confirm,guard){
  if(!await confirm(p.manifest))return null;check(t);
  return commit(doc,p.manifest,p.blobs,t);
 }
-function setLimit(mib){if(![128,256,512].includes(Number(mib)))throw Error('Invalid storage limit.');localStorage.setItem(LIMIT_KEY,String(mib));emit();}
-window.StewardSavedAudio=Object.freeze({supported,revision:REV,hash,descriptor,pack,validate,wavInfo,parseFile,save,load,lookup,list,voices,exportFile,importFile,remove,purgeOwner,setOwner,setLimit,limit,
+function setLimit(mib){if(![128,256,512,1024,2048,4096].includes(Number(mib)))throw Error('Invalid storage limit.');localStorage.setItem(LIMIT_KEY,String(mib));emit();}
+window.StewardSavedAudio=Object.freeze({supported,revision:REV,hash,descriptor,pack,validate,wavInfo,parseFile,save,load,lookup,list,voices,exportFile,importFile,remove,bookSummary,removeBook,space,purgeOwner,setOwner,setLimit,limit,
  status:()=>({available:!!owner,supported,bytes:cache.reduce((n,r)=>n+r.bytes,0),count:cache.length,limit:limit(),epoch}),
  subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);},refresh});
 window.addEventListener('steward:narration-owner',()=>void setOwner(window.__stewardNarrationOwner));
