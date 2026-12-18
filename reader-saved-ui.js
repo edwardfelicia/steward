@@ -9,7 +9,7 @@ function mount({controls,kind,getSource}){
  const audio=window.StewardReaderAudio,buffer=window.StewardBufferedAudio;
  const target=controls.querySelector('.reader-settings-scroll');if(!target)return null;
  const host=document.createElement('section');host.className='reader-saved-card';host.setAttribute('aria-label','Saved narration');
- host.innerHTML='<h3>Save narration for later</h3><p class="reader-help">Prepare once, then listen without generating it again. Saved audio stays on this device.</p>'+
+ host.innerHTML='<h3>Save narration for later</h3><label class="reader-help"><input type="checkbox" data-saved-compact> Compact saved narration (experimental Opus)</label><p class="reader-help" data-saved-compact-status></p><p class="reader-help">Prepare once, then listen without generating it again. Saved audio stays on this device.</p>'+
  (kind==='book'?'<div data-whole-card hidden class="reader-whole-card"><strong>Whole book</strong><p class="reader-help">Prepare every readable EPUB section, not only your planned reading. Steward checks storage first and saves each generated segment. Close the reader or continue using Steward while it prepares.</p><div class="reader-secondary-actions"><button type="button" data-saved="whole">Prepare whole book</button><button type="button" data-saved="whole-pause" hidden>Pause preparation</button><button type="button" data-saved="whole-cancel" hidden>Cancel preparation</button><button type="button" data-saved="whole-minimize" hidden>Close reader &amp; continue</button></div><progress data-whole-progress max="100" value="0" hidden aria-label="Whole book preparation progress"></progress><p data-whole-status class="reader-help" role="status" aria-live="polite"></p><button type="button" data-saved="delete-book" hidden>Delete this book’s saved audio</button></div>':'')+
  '<strong>Current reading</strong>'+
  '<div class="reader-secondary-actions"><button type="button" data-saved="save">Prepare &amp; save on this device</button><button type="button" data-saved="cancel" hidden>Cancel save</button></div><details class="reader-advanced"><summary>Transfer narration between devices</summary><div class="reader-secondary-actions"><button type="button" data-saved="export" disabled>Export saved narration</button><button type="button" data-saved="import">Import narration file</button></div></details>'+
@@ -20,6 +20,11 @@ function mount({controls,kind,getSource}){
  const badge=document.createElement('span');badge.className='reader-saved-badge';badge.hidden=true;badge.textContent='Audio ready';
  controls.querySelector('.reader-audio-bar').after(badge);
  const $=s=>host.querySelector(s),button=k=>$('[data-saved="'+k+'"]');
+ const compact=$('[data-saved-compact]'),compactApi=window.StewardCompactAudio;
+ compact.checked=!!compactApi?.enabled();compact.disabled=true;
+ compactApi?.supported().then(ok=>{compact.disabled=!ok;$('[data-saved-compact-status]').textContent=ok?'New recordings can use 48 kbps Opus when supported. Existing WAV is untouched. Unsupported segments retain WAV.':'This browser cannot encode/play the compact format; saving uses WAV.';});
+ compact.addEventListener('change',()=>{if(compact.checked&&!window.confirm('Save new narration in smaller, lossy Opus audio when supported? Existing WAV recordings remain unchanged. Use a modern browser on the receiving device.')){compact.checked=false;return;}try{compactApi.setEnabled(compact.checked);}catch{compact.checked=false;}});
+ window.addEventListener('steward:compact-mode',()=>{compact.checked=!!compactApi?.enabled();});
  let revision=0,lookupRun=0,record=null,doc=null,voice='',pending=null,busy=false,ownerEpoch=store.status().epoch;
  let oldVoice=audio.snapshot().voice?.key||'',writing=false,startingSave=false,visibleCount=30;
  const message=text=>{$('[data-saved-status]').textContent=text;};
