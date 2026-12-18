@@ -791,7 +791,7 @@
       if(active!==local||!dialog.open)return false;
       const source=readerTools.sourceForPlay(),a=window.StewardReaderAudio;if(!source||!a.snapshot().prefs.autoNext)return false;
       const doc=a.prepare(source),record=await window.StewardSavedAudio.lookup(doc,voice);
-      if(active!==local||!dialog.open||!a.snapshot().prefs.autoNext||a.snapshot().owner)return false;
+      if(active!==local||!dialog.open||!a.snapshot().prefs.autoNext||a.snapshot().owner||!a.snapshot().voice?.key.startsWith('kokoro:'+voice+'|'))return false;
       if(!record){window.StewardActivity?.post("next-audio:"+doc.key,"Next section needs audio","Prepare or download the next section before continuing. Reading checkmarks are unchanged.","books");return false;}
       a.play(source);return true;
     }catch{return false;}

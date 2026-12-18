@@ -4,7 +4,7 @@
 'use strict';
 const $=id=>document.getElementById(id),NS='steward.activity.v1.',PREF='steward.activity.system.v1',METER='steward.drive.defer-metered.v1';
 const actions={updates:'Review update',storage:'Review sync',books:'Open books',activity:'View activity',privacy:'Review private sync',today:'Continue reading'};
-let scope='',serial=0,previousDrive=null,previousVoice=null,lastRender=0,scheduled=false,publicRows=[],rows=[],tasks=new Map(),sequence=0;
+let scope='',serial=0,previousDrive=null,previousVoice=null,lastRender=0,scheduled=false,publicRows=[],rows=[],tasks=new Map(),sequence=0,archiveStart=null,inboxSignature='';
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
 const write=(key,v)=>{try{localStorage.setItem(key,JSON.stringify(v));return true;}catch{return false;}};
 function cleanList(value){return Array.isArray(value)?value.filter(x=>x&&typeof x.id==='string'&&x.id.length<=180&&typeof x.title==='string'&&typeof x.body==='string'&&Object.hasOwn(actions,x.action)&&Number.isFinite(x.at)).slice(0,60):[];}
@@ -57,9 +57,9 @@ function queueNotice(){
 }
 function driveNotice(){
  const d=window.StewardDriveArchive?.status?.();if(!d)return;
- const p=previousDrive;previousDrive=d;
+ const p=previousDrive;previousDrive=d;if(d.active&&!p?.active)archiveStart=d.count;
  if(scope&&p?.connected&&!d.connected&&/expir|locked|attention|failed/i.test(d.notice))post('drive-attention:'+Math.floor(Date.now()/3600000),'Drive needs attention','Reconnect or unlock private sync to continue transfers. Local copies are kept.','storage');
- if(scope&&p?.active&&!d.active&&d.connected&&!d.paused&&d.count>p.count)post('audio-archive:'+Math.floor(Date.now()/3600000),'Narration archive updated','Verified saved audio is available in your private Drive.','storage',false,true);
+ if(scope&&p?.active&&!d.active){if(d.connected&&!d.paused&&archiveStart!==null&&d.count>archiveStart){const q=window.StewardLocalReader?.queueStatus?.();if(!q?.jobs.some(j=>['preparing','queued'].includes(j.state)))post('audio-archive:'+Math.floor(Date.now()/3600000),'Narration archive updated','Verified saved audio is available in your private Drive.','storage');}archiveStart=null;}
  if(scope&&d.connected&&(d.paused||d.bookPaused)&&!(p?.paused||p?.bookPaused))post('drive-paused:'+Math.floor(Date.now()/3600000),'Drive transfer needs attention','Check storage, connection or permissions. Your local files are kept.','storage');
  schedule();
 }
@@ -96,12 +96,13 @@ function render(){
  if(navigator.setAppBadge){try{void (count?navigator.setAppBadge(count):navigator.clearAppBadge?.())?.catch(()=>{});}catch{}}
  placeQueue();if(!$('screen-storage').hidden)renderStorage();
  if($('screen-activity').hidden)return;
- const inbox=$('activity-inbox');inbox.replaceChildren();
+ const inbox=$('activity-inbox'),signature=JSON.stringify(items);if(signature!==inboxSignature){inboxSignature=signature;inbox.replaceChildren();
  if(!items.length)inbox.append(node('p','You are all caught up.','field-hint'));
  for(const row of items){
   const article=node('article',undefined,'activity-item'+(row.read?'':' unread')),body=node('div');
   body.append(node('strong',row.title),node('p',row.body),node('time',new Date(row.at).toLocaleString()));
   const btn=node('button',actions[row.action],'btn secondary');btn.type='button';btn.onclick=()=>{mark(row.id);document.querySelector('[data-tab="'+row.action+'"]')?.click();};article.append(body,btn);inbox.append(article);
+ }
  }
  const live=$('activity-live');live.replaceChildren();const entries=[...tasks.values()],d=previousDrive,v=previousVoice;
  if(d?.active)entries.push({label:'Archiving saved narration to Drive'});
@@ -138,7 +139,7 @@ $('storage-compact').onchange=async e=>{
  c.setEnabled?.(e.target.checked);renderStorage();
 };
 window.addEventListener('steward:narration-owner',()=>void account());
-window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner')void account();else if(e.key?.startsWith(NS))schedule();});
+window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner'){++serial;scope='';rows=[];tasks.clear();previousDrive=previousVoice=null;schedule();}else if(e.key?.startsWith(NS))schedule();});
 window.addEventListener('steward:whole-audio',queueNotice);
 window.addEventListener('steward:voices',voiceNotice);
 window.addEventListener('steward:saved-audio',schedule);

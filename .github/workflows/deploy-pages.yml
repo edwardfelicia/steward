@@ -33,6 +33,7 @@ jobs:
           node test/reader.cjs
           node test/reader-audio.cjs
           node test/reader-buffered.cjs
+          node test/reader-pocket.cjs
           node test/reader-prep.cjs
           node test/reader-drive.cjs
           node test/book-drive-package.cjs

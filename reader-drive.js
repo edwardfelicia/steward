@@ -57,12 +57,12 @@ function createClient(session,fetcher=root.fetch.bind(root)){
   }
   throw Error('Archive catalog exceeds the supported limit.');
  }
- async function get(file,type=TYPE){
+ async function get(file,type=TYPE,onProgress=()=>{}){
   if(!validFile(file,type))throw Error('Invalid Drive archive.');
   const r=await request(API+'/files/'+encodeURIComponent(file.id)+'?alt=media');
   if(!r.body?.getReader)throw Error('Streaming download unavailable.');
   const reader=r.body.getReader(),parts=[];let size=0;
-  try{for(;;){const p=await reader.read();check();if(p.done)break;size+=p.value.length;if(size>MAX||size>Number(file.size))throw Error('Drive archive exceeds its declared size.');parts.push(p.value);}}finally{try{await reader.cancel();}catch{}}
+  try{for(;;){const p=await reader.read();check();if(p.done)break;size+=p.value.length;if(size>MAX||size>Number(file.size))throw Error('Drive archive exceeds its declared size.');parts.push(p.value);onProgress(size/Number(file.size)*100);}}finally{try{await reader.cancel();}catch{}}
   if(size!==Number(file.size))throw Error('Drive archive is incomplete.');
   const blob=new Blob(parts,{type:'application/octet-stream'});
   if(file.sha256Checksum&&await digest(await blob.arrayBuffer())!==String(file.sha256Checksum).toLowerCase())throw Error('Drive archive checksum failed.');
@@ -198,15 +198,18 @@ async function restore(doc,voice,guard=()=>true,forceMiss=true){
  const desc=await store().descriptor(doc),keys=[await archiveKey(desc.source,voice)];
  if(doc.savedId){const old=await store().descriptor(doc,false);keys.push(await archiveKey(old.source,voice));}
  if(!valid())throw Error('Reading or account changed.');
+ const activity=root.StewardActivity;let task=null;
  try{
   await refresh(forceMiss&&!remote.some(f=>keys.includes(f.appProperties.stewardKey)));if(!valid())throw Error('Reading or account changed.');
   const row=remote.find(f=>keys.includes(f.appProperties.stewardKey));if(!row)return null;
-  const encrypted=await c.client.get(row);if(!valid())throw Error('Reading or account changed.');
+  if(forceMiss)task=activity?.start('Downloading saved narration','activity');
+  const encrypted=await c.client.get(row,TYPE,p=>activity?.progress(task,p));if(!valid())throw Error('Reading or account changed.');
   const file=await c.session.open(encrypted,row.appProperties.stewardKey);if(!valid())throw Error('Reading or account changed.');
   const prepared=await store().parseFile(file,doc);
   if(prepared.manifest.voice!==voice||await archiveKey(prepared.manifest.source,voice)!==row.appProperties.stewardKey)throw Error('Drive archive does not match this reading and voice.');
-  return await store().importFile(file,doc,()=>true,valid);
- }catch(e){if(n===generation&&e.authExpired)failure(e);throw e;}
+  const restored=await store().importFile(file,doc,()=>true,valid);
+  activity?.finish(task,'Narration downloaded','Verified audio is available offline.','activity','audio-download:'+row.appProperties.stewardKey);return restored;
+ }catch(e){activity?.finish(task,'Narration download needs attention','Try again when connected. Local audio is kept.','storage');if(n===generation&&e.authExpired)failure(e);throw e;}
 }
 async function trashReading(doc,voice,confirm){
  if(!connected())throw Error('Connect Drive first.');
@@ -306,18 +309,19 @@ async function restoreBook(id,guard=()=>true){
  const ctx=bookContext(),{c,check,valid}=ctx,book=bookById(id);
  if(!book?.driveFileDigest)return null;
  const current=()=>{const b=bookById(id);return valid()&&guard()&&b&&b.driveFileDigest===book.driveFileDigest&&b.type===book.type&&b.mediaSize===book.mediaSize&&b.epubOutlineId===book.epubOutlineId;};
- if(await bookStore().get(id))return null;check();
+ if(await bookStore().get(id))return null;check();const activity=root.StewardActivity;let task=null;
  try{
   await refresh(true);check();const key=await pkg().key(id,book.driveFileDigest,book.type);check();
   const row=bookRemote.find(f=>f.appProperties.stewardKey===key&&f.appProperties.fileKind===book.type);
   if(!row)return null;
   if(!current())throw Error('Book or account changed.');
-  const plain=await c.session.open(await c.client.get(row,BOOK),key,BOOK);check();
+  task=activity?.start('Downloading original book','books');
+  const plain=await c.session.open(await c.client.get(row,BOOK,p=>activity?.progress(task,p)),key,BOOK);check();
   const parsed=await pkg().parse(plain,book,book.driveFileDigest);check();
   if(!current())throw Error('Book or account changed.');
   const restored=await bookStore().restoreArchive(id,parsed,c.session.ownerKey,current);check();
-  bookNotice='Book downloaded and verified for offline reading.';emit();return restored;
- }catch(err){if(err.authExpired)bookError(err,ctx.n);throw err;}
+  bookNotice='Book downloaded and verified for offline reading.';activity?.finish(task);emit();return restored;
+ }catch(err){activity?.finish(task,'Book download needs attention','Reconnect or attach the original file. Existing files are kept.','books');if(err.authExpired)bookError(err,ctx.n);throw err;}
 }
 async function trashBook(id,confirm){
  const ctx=bookContext(),book=bookById(id);if(!book?.driveFileDigest)return 0;

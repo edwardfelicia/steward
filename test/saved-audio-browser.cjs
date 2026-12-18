@@ -49,6 +49,11 @@ try{
  await a.context.setOffline(true);
  await p.locator('#reader-bible-audio [data-ra="play"]').click();await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.saved&&StewardReaderAudio.snapshot().state==='playing');
  assert.equal(await p.evaluate(()=>__renders),0,'offline saved replay after reload must not rerun model');
+ await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.pocket&&StewardReaderAudio.snapshot().state==='playing');
+ await p.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+ assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().state),'playing','fully prepared pocket track must not pause merely when hidden');
+ await p.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+ assert.equal(await p.evaluate(()=>navigator.mediaSession?.metadata?.title),'Steward reading','generic media metadata');
  await a.context.setOffline(false);
  await p.evaluate(()=>StewardReaderAudio.stop());await gear(p);
  await p.screenshot({path:'test-output/saved-bible-voice-360.png',fullPage:true});

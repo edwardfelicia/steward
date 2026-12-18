@@ -6,7 +6,7 @@ const {chromium}=require('playwright'),http=require('node:http'),assert=require(
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--autoplay-policy=no-user-gesture-required']});
  try{
   const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port);
-  await page.addScriptTag({path:path.resolve('reader-compact.js')});await page.addScriptTag({path:path.resolve('reader-saved.js')});
+  await page.addScriptTag({path:path.resolve('reader-compact.js')});await page.addScriptTag({path:path.resolve('reader-saved.js')});await page.addScriptTag({path:path.resolve('reader-pocket.js')});
   const result=await page.evaluate(async()=>{
    const c=StewardCompactAudio,s=StewardSavedAudio;
    if(!await c.supported())throw Error('Chrome codec support: '+JSON.stringify({encoder:!!window.AudioEncoder,data:!!window.AudioData,play:new Audio().canPlayType(c.MIME),config:window.AudioEncoder?await AudioEncoder.isConfigSupported({codec:'opus',sampleRate:48000,numberOfChannels:1,bitrate:48000,opus:{format:'opus',frameDuration:20000,complexity:5,signal:'voice',application:'audio'}}):null}));
@@ -21,6 +21,9 @@ const {chromium}=require('playwright'),http=require('node:http'),assert=require(
    let dot=0,aa=0,bb=0;const samples=decoded.getChannelData(0);
    for(let i=0;i<Math.min(samples.length,frames);i++){const a=v.getInt16(44+i*2,true)/32768,b=samples[i];dot+=a*b;aa+=a*a;bb+=b*b;}
    const correlation=dot/Math.sqrt(aa*bb);
+   const joined=await StewardPocket.build([{blob:wav,duration:frames/rate,paragraphEnd:true},{blob:compressed,duration,paragraphEnd:true}],200);
+   const joinedDecoded=await new OfflineAudioContext(1,rate*6,rate).decodeAudioData(await joined.blob.arrayBuffer());
+   if(Math.abs(joinedDecoded.duration-(2*frames/rate+.2))>.05)throw Error('Mixed Opus/WAV pocket duration is wrong.');
    const corrupt=new Uint8Array(await compressed.arrayBuffer());corrupt[corrupt.length-1]^=1;
    let rejected=false;try{c.info(corrupt.buffer);}catch{rejected=true;}
    window.StewardBufferedAudio={chunksFor:()=>[{start:0,end:4,segment:0,paragraphEnd:true}]};
