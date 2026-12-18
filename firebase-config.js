@@ -10,5 +10,5 @@ window.STEWARD_FIREBASE_CONFIG = {
   "appId": "1:938617731786:web:7c42b50a7332e443b29233"
 };
 
-/* Enable only after Drive API + narrow OAuth consent and signed-in round-trip verification. */
-window.STEWARD_DRIVE_ARCHIVE_ENABLED = false;
+/* Explicit pilot entry point. Every connection must pass a synthetic authenticated write/read/trash test before any personal archive operations. */
+window.STEWARD_DRIVE_ARCHIVE_ENABLED = true;
