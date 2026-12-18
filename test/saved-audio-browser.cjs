@@ -133,7 +133,8 @@ try{
  assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),2,'all readable sections saved');
  await p.locator('#activity-bell').click();await p.waitForFunction(()=>document.querySelector('#activity-inbox').textContent.includes('Book narration is ready'));
  assert.equal(await p.locator('#activity-queue #narration-queue').count(),1,'one preparation manager moves into Activity');
- await p.locator('.main-nav [data-tab="books"]').click();
+ // The guest fixture has not enabled Books in primary navigation. Return through the visible Activity link.
+ await p.locator('#screen-activity [data-tab="more"]').click();
  await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);
  await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
  const completeRenders=await p.evaluate(()=>__renders);
