@@ -47,11 +47,10 @@ jobs:
           git push origin HEAD:feat/read-aloud-v37-20261218
       - name: Package source for independent local QA
         if: always()
-        run: |
-          tar --exclude=.git --exclude='*/node_modules' --exclude=reader-qa.tar.gz -czf reader-qa.tar.gz .
+        run: tar --exclude=.git --exclude='*/node_modules' --exclude=reader-qa.tar.gz -czf "$RUNNER_TEMP/reader-qa.tar.gz" .
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: reader-v37-qa
-          path: reader-qa.tar.gz
+          path: ${{ runner.temp }}/reader-qa.tar.gz
           retention-days: 2

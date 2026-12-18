@@ -1,17 +1,13 @@
-// Build a pinned, self-hosted runtime. Models are downloaded by the owner only after consent.
+// Build a pinned, self-hosted runtime. Models download only after owner consent.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {createRequire} from 'node:module';
-const require=createRequire(import.meta.url),root=process.cwd();
-const pkg=path.join(root,'tools/reader-neural');
+const root=process.cwd(),pkg=path.join(root,'tools/reader-neural');
 const {build}=await import(path.join(pkg,'node_modules/esbuild/lib/main.js'));
 const out=path.join(root,'vendor/kokoro');await fs.mkdir(out,{recursive:true});
 await fs.writeFile(path.join(pkg,'entry.mjs'),'export { KokoroTTS } from "kokoro-js";\nexport { env as hfEnv } from "@huggingface/transformers";\n');
 await build({entryPoints:[path.join(pkg,'entry.mjs')],outfile:path.join(out,'runtime.js'),bundle:true,minify:true,format:'esm',platform:'browser',target:['es2022'],legalComments:'linked'});
-const resolve=createRequire(path.join(pkg,'package.json'));
-const ort=path.dirname(resolve.resolve('onnxruntime-web/package.json'));
-const dist=path.join(ort,'dist');
+const ort=path.join(pkg,'node_modules/onnxruntime-web'),dist=path.join(ort,'dist');
 for(const name of await fs.readdir(dist))if(/^ort-wasm.*\.(wasm|mjs)$/.test(name))await fs.copyFile(path.join(dist,name),path.join(out,name));
 const licenseInfo=[];
 for(const name of ['kokoro-js','@huggingface/transformers','phonemizer','onnxruntime-web','onnxruntime-common']){
@@ -20,7 +16,7 @@ for(const name of ['kokoro-js','@huggingface/transformers','phonemizer','onnxrun
  for(const f of await fs.readdir(directory))if(/^(LICEN[CS]E|NOTICE|COPYING)/i.test(f))await fs.copyFile(path.join(directory,f),path.join(out,name.replaceAll('/','-')+'-'+f));
 }
 await fs.writeFile(path.join(out,'THIRD-PARTY.json'),JSON.stringify(licenseInfo,null,2)+'\n');
-const files=[];const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+const files=[],sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 for(const name of await fs.readdir(out)){
  if(name==='manifest.json')continue;const data=await fs.readFile(path.join(out,name));
  const mime=/\.wasm$/.test(name)?'application/wasm':/\.(mjs|js)$/.test(name)?'text/javascript':/\.json$/.test(name)?'application/json':'text/plain';
