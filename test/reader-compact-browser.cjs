@@ -3,13 +3,13 @@ const {chromium}=require('playwright'),http=require('node:http'),assert=require(
 (async()=>{
  const server=http.createServer((req,res)=>res.end('<!doctype html><title>Compact audio test</title>'));
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
+ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--autoplay-policy=no-user-gesture-required']});
  try{
   const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port);
   await page.addScriptTag({path:path.resolve('reader-compact.js')});await page.addScriptTag({path:path.resolve('reader-saved.js')});
   const result=await page.evaluate(async()=>{
    const c=StewardCompactAudio,s=StewardSavedAudio;
-   if(!await c.supported())throw Error('Pinned Chromium does not expose native Opus encoding and playback.');
+   if(!await c.supported())throw Error('Chrome codec support: '+JSON.stringify({encoder:!!window.AudioEncoder,data:!!window.AudioData,play:new Audio().canPlayType(c.MIME),config:window.AudioEncoder?await AudioEncoder.isConfigSupported({codec:'opus',sampleRate:24000,numberOfChannels:1,bitrate:48000,opus:{format:'ogg',frameDuration:20000,complexity:5,signal:'voice',application:'audio'}}):null}));
    const rate=24000,frames=51289,buf=new ArrayBuffer(44+2*frames),v=new DataView(buf);
    const put=(at,t)=>[...t].forEach((x,i)=>v.setUint8(at+i,x.charCodeAt(0)));
    put(0,'RIFF');v.setUint32(4,buf.byteLength-8,true);put(8,'WAVE');put(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,2*rate,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,'data');v.setUint32(40,2*frames,true);
