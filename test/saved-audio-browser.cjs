@@ -45,8 +45,10 @@ try{
  await p.evaluate(()=>{StewardReaderAudio.stop();localStorage.setItem('forbid-render','1');});
  await p.reload();await p.waitForFunction(()=>StewardSavedAudio?.list().length===1);await bible(p);
  await p.waitForSelector('#reader-bible-audio .reader-saved-badge:not([hidden])');
- await p.locator('#reader-bible-audio [data-ra="play"]').click();await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.saved);
- assert.equal(await p.evaluate(()=>__renders),0,'reload must not rerun model');
+ await a.context.setOffline(true);
+ await p.locator('#reader-bible-audio [data-ra="play"]').click();await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.saved&&StewardReaderAudio.snapshot().state==='playing');
+ assert.equal(await p.evaluate(()=>__renders),0,'offline saved replay after reload must not rerun model');
+ await a.context.setOffline(false);
  await p.evaluate(()=>StewardReaderAudio.stop());await gear(p);
  await p.screenshot({path:'test-output/saved-bible-voice-360.png',fullPage:true});
  const downloadPromise=p.waitForEvent('download');await p.locator('#reader-bible-audio [data-saved="export"]').click();const download=await downloadPromise;
@@ -69,7 +71,9 @@ try{
  await done(q);await bible(q);await q.locator('#reader-bible-audio [data-ra="play"]').click();await q.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.saved);
  const guardResult=await q.evaluate(async()=>{const prepared=StewardBufferedAudio.preparedData();let keep=true;const action=StewardSavedAudio.save(prepared,()=>keep);keep=false;try{await action;return 'bad';}catch{return 'cancelled';}});
  assert.equal(guardResult,'cancelled');assert.equal(await q.evaluate(()=>StewardSavedAudio.list().length),1);
- await q.evaluate(()=>StewardReaderAudio.stop());await gear(q);await q.locator('#reader-bible-audio [data-saved-delete]').click();
+ await q.evaluate(()=>StewardReaderAudio.stop());await gear(q);
+ await q.locator('#reader-bible-audio [data-saved-library] > summary').click();
+ await q.locator('#reader-bible-audio [data-saved-delete]').click();
  await q.waitForFunction(()=>StewardSavedAudio.list().length===0);assert.equal(await q.evaluate(()=>StewardSavedAudio.status().bytes),0);
  await p.evaluate(()=>localStorage.removeItem('forbid-render'));await done(p);
  await p.evaluate(data=>StewardLocalReader.openFile(new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],'original-test.epub',{type:'application/epub+zip'}),{kind:'epub',title:'Original test',fileId:'original-test',bookId:'test-book',session:{id:'test-session',label:'Original section',epubStart:1,epubEnd:1}}),epub);
@@ -79,6 +83,6 @@ try{
  await done(p,'book');await p.screenshot({path:'test-output/saved-book-reading-360.png',fullPage:true});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no mobile horizontal overflow');
  assert.equal(a.errors.length,0,a.errors.join('\n'));assert.equal(b.errors.length,0,b.errors.join('\n'));
- console.log('Saved narration PASS: opt-in save, no autoplay, reopen/reload reuse, source/voice integrity, private transfer, fresh no-model playback, corrupt/wrong-source rejection, owner isolation, cancelled save, deletion and EPUB controls.');
+ console.log('Saved narration PASS: opt-in save, no autoplay, reopen/reload reuse, offline replay, source/voice integrity, private transfer, fresh no-model playback, corrupt/wrong-source rejection, owner isolation, cancelled save, deletion and EPUB controls.');
 }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});
