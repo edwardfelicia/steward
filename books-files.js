@@ -137,7 +137,7 @@
     }
     const outline=record.kind==="epub"?(record.outline||await getOutline(id)):null;
     await window.StewardLocalReader.openFile(record.blob,{
-      title:book.title,fileName:record.name,kind:record.kind,outline,
+      title:book.title,bookId:id,fileName:record.name,kind:record.kind,outline,
       session,progress:original,
       onProgress:details=>window.StewardBooks?.saveSessionProgress?.(id,session.id,details),
       onComplete:()=>window.StewardBooks?.completeSession?.(id,session.id),

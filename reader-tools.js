@@ -54,6 +54,7 @@
   function mount({kind,root,content,before,appearanceHost=null}) {
     if(!root||!content)return null;
     const prefix='reader-'+kind;
+    let savedUI=null;
     let source=null,unavailable='Open a readable passage to listen.',pdf=false,voiceSignature='',selectedText='';
     const controls=document.createElement('section');controls.className='reader-tools';controls.id=prefix+'-audio';
     controls.setAttribute('aria-label',kind==='bible'?'Bible Read Aloud':'Book Read Aloud');
@@ -74,7 +75,7 @@
           <p class="reader-help">Automatic recommends Michael, a natural American male voice, after the pack is installed. Your explicit choice always wins. No cloud voice fallback.</p>
           <div class="reader-preparation-card">
             <strong>Smoother natural listening</strong>
-            <p class="reader-help">Listen prepares audio ahead. For a slower phone, prepare the current reading first, then tap Listen. Audio is temporary, stays on this device, and is cleared when you leave this reading.</p>
+            <p class="reader-help">Listen prepares audio ahead. For a slower phone, prepare the current reading first, then tap Listen. Audio is temporary unless you explicitly save it below. Saved narration can be reused after reopening the reading.</p>
             <div class="reader-secondary-actions"><button type="button" data-ra="prepare">Prepare this reading</button><button type="button" data-ra="cancel-prepare" hidden>Cancel preparation</button></div>
             <progress data-ra-prepared-progress max="100" value="0" hidden aria-label="Preparing this reading"></progress>
             <p data-ra-buffer-status class="reader-help" role="status" aria-live="polite"></p>
@@ -262,7 +263,7 @@
       if(key){audio.setPreferences({[key]:input.type==='checkbox'?input.checked:['voice','style','backend'].includes(key)?input.value:Number(input.value)});return;}
       if(input===filter){voices(true);return;}
       if(input===seek){if(audio.snapshot().owner===kind)audio.seekPercent(Number(input.value));return;}
-      if(input.hasAttribute('data-ra-scope')){audio.stopOwner(kind);update(audio.snapshot());}
+      if(input.hasAttribute('data-ra-scope')){audio.stopOwner(kind);update(audio.snapshot());savedUI?.refresh();}
     });
     controls.addEventListener('input',event=>{
       if(event.target===search){voices(true);return;}
@@ -289,16 +290,17 @@
         root.querySelector('[aria-controls="'+appearanceHost.id+'"]')?.setAttribute('aria-expanded',String(!appearanceHost.hidden));},
       clear:(reason='Open a readable passage to listen.',format='text')=>{
         closeSettings(false);selectedText='';
-        audio.stopOwner(kind);source=null;unavailable=reason;pdf=format==='pdf';refreshAppearance();update(audio.snapshot());
+        audio.stopOwner(kind);source=null;unavailable=reason;pdf=format==='pdf';refreshAppearance();update(audio.snapshot());savedUI?.refresh();
       },
       setContent:data=>{
         content.dataset.narrationScroll='false';
         selectedText='';audio.stopOwner(kind);source={...data,blocks:(data.blocks||[]).filter(b=>String(b.text||'').trim())};pdf=false;
         const hasSelection=source.blocks.some(b=>b.selected);query('[data-ra-scope-label]').hidden=!hasSelection;
-        query('[data-ra-scope]').value=hasSelection?'passage':'all';refreshAppearance();update(audio.snapshot());
+        query('[data-ra-scope]').value=hasSelection?'passage':'all';refreshAppearance();update(audio.snapshot());savedUI?.refresh();
       }
     };
     window.StewardNeuralSpeech?.mount(controls);
+    savedUI=window.StewardSavedAudioUI?.mount({controls,kind,getSource:sourceForPlay});
     for(const name of ['wheel','touchstart','pointerdown','keydown'])content.addEventListener(name,()=>{
       content.dataset.narrationScroll='false';audio.userScrolled();
     },{passive:true});

@@ -6,7 +6,7 @@
   const synth=window.speechSynthesis;
   const buffered=window.StewardBufferedAudio;
   let usingBuffered=false,bufferInfo=null,followSuppressed=false,lit=null;
-  const supported=Boolean((synth&&window.SpeechSynthesisUtterance)||window.StewardNeuralSpeech?.supported);
+  const supported=Boolean((synth&&window.SpeechSynthesisUtterance)||window.StewardNeuralSpeech?.supported||buffered);
   const presets=Object.freeze({
     natural:{rate:1,pitch:1,pauseMs:200},
     calm:{rate:.85,pitch:.95,pauseMs:450},
@@ -38,7 +38,7 @@
   const locale=v=>String(v.lang||"").replace(/_/g,"-").toLowerCase();
   function availableVoices() {
     if(!supported)return [];
-    try{return [...Array.from(synth?.getVoices?.()||[]),...(window.StewardNeuralSpeech?.voices()||[])].filter(v=>v.localService===true)
+    try{return [...Array.from(synth?.getVoices?.()||[]),...(window.StewardNeuralSpeech?.voices()||[]),...(window.StewardSavedAudio?.voices()||[])].filter(v=>v.localService===true)
       .filter((v,i,a)=>a.findIndex(x=>voiceKey(x)===voiceKey(v))===i)
       .sort((a,b)=>{
         const rank=v=>{
