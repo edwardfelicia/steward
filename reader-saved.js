@@ -19,8 +19,12 @@ function check(t){if(!valid(t)||(t.guard&&!t.guard()))throw Error('Account or re
 function database(){
  if(dbPromise)return dbPromise;
  dbPromise=new Promise((resolve,reject)=>{
-  const q=indexedDB.open(DB,1);
-  q.onupgradeneeded=()=>{const d=q.result;d.createObjectStore('meta',{keyPath:'id'}).createIndex('owner','owner');d.createObjectStore('audio',{keyPath:'id'});};
+  const q=indexedDB.open(DB,2);
+  q.onupgradeneeded=()=>{const d=q.result;
+  if(!d.objectStoreNames.contains('meta'))d.createObjectStore('meta',{keyPath:'id'}).createIndex('owner','owner');
+  if(!d.objectStoreNames.contains('audio'))d.createObjectStore('audio',{keyPath:'id'});
+  for(const name of ['jobs','drafts'])if(!d.objectStoreNames.contains(name))d.createObjectStore(name,{keyPath:'id'}).createIndex('owner','owner');
+ };
   q.onsuccess=()=>{q.result.onversionchange=()=>{q.result.close();dbPromise=null;};resolve(q.result);};
   q.onerror=()=>{dbPromise=null;reject(Error('Saved narration storage could not open. Check browser storage permissions.'));};
   q.onblocked=()=>{dbPromise=null;reject(Error('Close other Steward tabs and try storage again.'));};
@@ -89,20 +93,22 @@ async function commit(doc,manifest,blobs,t){
  const d=await database();check(t);
  const id=key(t.owner,safe.source,safe.voice),record={...safe,id,owner:t.owner,createdAt:Date.now()};
  try{await new Promise((resolve,reject)=>{
-  const tx=d.transaction(['meta','audio'],'readwrite');transactions.add(tx);
-  const m=tx.objectStore('meta'),q=m.getAll();let error=null;
-  q.onsuccess=()=>{try{
+  const tx=d.transaction(['meta','audio','drafts'],'readwrite');transactions.add(tx);
+  const m=tx.objectStore('meta'),drafts=tx.objectStore('drafts'),q=m.getAll(),r=drafts.getAll();let error=null;
+  function write(){if(q.readyState!=='done'||r.readyState!=='done')return;try{
    check(t);const rows=q.result||[],others=rows.filter(r=>r.id!==id);
-   if(others.reduce((n,r)=>n+r.bytes,0)+record.bytes>limit())throw Error('Saved audio storage limit reached. Delete saved narration or increase its limit. No existing audio was removed.');
+   if(others.reduce((n,r)=>n+r.bytes,0)+(r.result||[]).filter(x=>x.id!==t.draftId).reduce((n,x)=>n+x.bytes,0)+record.bytes>limit())throw Error('Saved audio storage limit reached. Delete saved narration or increase its limit. No existing audio was removed.');
    if(others.filter(r=>r.owner===t.owner).length>=MAX_RECORDS)throw Error('Keep up to 2,000 saved portions per account. Delete an older recording first.');
+   if(t.draftId){const draft=r.result.find(x=>x.id===t.draftId);if(!draft||draft.owner!==t.owner||draft.source!==safe.source||draft.voice!==safe.voice)throw Error('Preparation checkpoint changed. Retry.');drafts.delete(t.draftId);}
    m.put(record);tx.objectStore('audio').put({id,blobs});
-  }catch(e){error=e;tx.abort();}};
+  }catch(e){error=e;tx.abort();}}
+  q.onsuccess=r.onsuccess=write;
   tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve();}catch(e){reject(e);}};
   tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(error||Error(tx.error?.name==='QuotaExceededError'?'The browser has no room for this recording. Free storage, then retry; your existing audio is unchanged.':'Narration was not saved. Existing recordings were kept.'));};
  });}catch(e){throw e;}
  await refresh();return record;
 }
-async function save(prepared,guard){const t={...token(),guard},p=await pack(prepared);check(t);return commit(prepared.doc,p.manifest,p.blobs,t);}
+async function save(prepared,guard,draftId=null){const t={...token(),guard,draftId},p=await pack(prepared);check(t);return commit(prepared.doc,p.manifest,p.blobs,t);}
 async function load(doc,voice){
  const t=token(),meta=await lookup(doc,voice);if(!meta)return null;
  const d=await database();check(t);
@@ -121,8 +127,8 @@ function bookSummary(bookId){
 async function space(){
  const t=token(),d=await database();check(t);
  const used=await new Promise((resolve,reject)=>{
-  const tx=d.transaction('meta','readonly'),q=tx.objectStore('meta').getAll();transactions.add(tx);
-  tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve((q.result||[]).reduce((n,r)=>n+r.bytes,0));}catch(e){reject(e);}};
+  const tx=d.transaction(['meta','drafts'],'readonly'),q=tx.objectStore('meta').getAll(),r=tx.objectStore('drafts').getAll();transactions.add(tx);
+  tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve([...(q.result||[]),...(r.result||[])].reduce((n,r)=>n+r.bytes,0));}catch(e){reject(e);}};
   tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Cannot check saved audio space.'));};
  });
  let browser=null;try{const e=await navigator.storage?.estimate?.();if(Number.isFinite(e?.quota)&&Number.isFinite(e?.usage))browser=Math.max(0,e.quota-e.usage);}catch{}
@@ -145,7 +151,9 @@ async function removeBook(bookId,expectedIds,guard){
 }
 async function purgeOwner(uid){
  if(!supported)return;const scope=await hash('steward-narration-owner:'+String(uid||'local-guest')),d=await database();
- await new Promise((resolve,reject)=>{const tx=d.transaction(['meta','audio'],'readwrite'),m=tx.objectStore('meta'),q=m.index('owner').getAll(scope);q.onsuccess=()=>{for(const r of q.result){m.delete(r.id);tx.objectStore('audio').delete(r.id);}};tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Local saved audio could not be removed. Use Delete saved audio on this device.'));});await refresh();
+ await new Promise((resolve,reject)=>{const tx=d.transaction(['meta','audio','jobs','drafts'],'readwrite'),m=tx.objectStore('meta'),q=m.index('owner').getAll(scope);q.onsuccess=()=>{for(const r of q.result){m.delete(r.id);tx.objectStore('audio').delete(r.id);}};
+  for(const name of ['jobs','drafts']){const st=tx.objectStore(name),req=st.index('owner').getAllKeys(scope);req.onsuccess=()=>{for(const id of req.result)st.delete(id);};}
+  tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Local saved audio could not be removed. Use Delete saved audio on this device.'));});await refresh();
 }
 async function exportFile(doc,voice){
  const r=await load(doc,voice);if(!r)throw Error('Save this reading first.');
@@ -173,8 +181,73 @@ async function importFile(file,doc,confirm,guard){
  if(!await confirm(p.manifest))return null;check(t);
  return commit(doc,p.manifest,p.blobs,t);
 }
+// Queue metadata and partial audio are private, account-scoped and never part of sync.
+const jobKey=(t,id)=>t.owner+':job:'+id;
+const draftKey=(t,id,source)=>t.owner+':draft:'+id+':'+source;
+async function queueRead(){
+ const t=token(),d=await database();check(t);
+ return new Promise((resolve,reject)=>{const tx=d.transaction('jobs','readonly'),q=tx.objectStore('jobs').index('owner').getAll(t.owner);transactions.add(tx);
+  tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve(q.result.map(({owner,id,...j})=>j).sort((a,b)=>a.createdAt-b.createdAt));}catch(e){reject(e);}};
+  tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Narration queue could not be read.'));};
+ });
+}
+async function queueWrite(job,guard){
+ const t={...token(),guard};if(!job||!/^[a-f0-9]{64}$/.test(job.key)||!VOICES.has(job.voice)||!job.bookId)throw Error('Invalid narration task.');
+ const d=await database();check(t);
+ return new Promise((resolve,reject)=>{const tx=d.transaction('jobs','readwrite');transactions.add(tx);const st=tx.objectStore('jobs'),q=st.index('owner').getAllKeys(t.owner);
+  q.onsuccess=()=>{try{check(t);const id=jobKey(t,job.key);if(!q.result.includes(id)&&q.result.length>=35)throw Error('Keep up to 35 narration tasks. Dismiss a finished task first.');st.put({...job,id,owner:t.owner});}catch(e){tx.abort();}};
+  tx.oncomplete=()=>{transactions.delete(tx);resolve();};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Narration task could not be saved. Existing audio is kept.'));};
+ });
+}
+async function queueRemove(keys,guard){
+ const t={...token(),guard},d=await database();check(t);const chosen=new Set(keys);
+ return new Promise((resolve,reject)=>{const tx=d.transaction(['jobs','drafts'],'readwrite');transactions.add(tx);
+  const jobs=tx.objectStore('jobs'),drafts=tx.objectStore('drafts'),q=jobs.index('owner').getAll(t.owner),r=drafts.index('owner').getAll(t.owner);
+  let bytes=0;function write(){if(q.readyState!=='done'||r.readyState!=='done')return;try{check(t);for(const j of q.result)if(chosen.has(j.key))jobs.delete(j.id);for(const row of r.result)if(chosen.has(row.job)){bytes+=row.bytes;drafts.delete(row.id);}}catch{tx.abort();}}
+  q.onsuccess=r.onsuccess=write;
+  tx.oncomplete=()=>{transactions.delete(tx);resolve(bytes);};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Narration task could not be cancelled.'));};
+ });
+}
+async function draftLoad(job,doc,guard){
+ const t={...token(),guard},desc=await descriptor(doc),id=draftKey(t,job.key,desc.source),d=await database();check(t);
+ const row=await new Promise((resolve,reject)=>{const tx=d.transaction('drafts','readonly'),q=tx.objectStore('drafts').get(id);transactions.add(tx);
+  tx.oncomplete=()=>{transactions.delete(tx);resolve(q.result||null);};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Preparation checkpoint could not be read.'));};
+ });
+ check(t);const expected=layout(doc);
+ if(!row)return {id,source:desc.source,voice:job.voice,job:job.key,bookId:job.bookId,bytes:0,chunks:[]};
+ if(row.owner!==t.owner||row.job!==job.key||row.source!==desc.source||row.voice!==job.voice||!Array.isArray(row.chunks)||row.chunks.length>expected.length)throw Error('Invalid preparation checkpoint. Cancel this task and prepare again.');
+ let total=0;
+ for(let i=0;i<row.chunks.length;i++){const c=row.chunks[i];if(!c||Object.keys(expected[i]).some(k=>c[k]!==expected[i][k])||!(c.blob instanceof Blob)||c.bytes!==c.blob.size)throw Error('Preparation checkpoint does not match this reading.');
+  const data=await c.blob.arrayBuffer();check(t);if(Math.abs(wavInfo(data)-c.duration)>.002||await hash(data)!==c.sha256)throw Error('Preparation checkpoint is damaged. Cancel this task and prepare again.');total+=c.bytes;
+ }
+ if(total!==row.bytes||total>MAX)throw Error('Invalid preparation checkpoint size.');
+ check(t);return row;
+}
+async function draftAppend(draft,chunk,guard){
+ const t={...token(),guard};const data=await chunk.blob.arrayBuffer(),duration=wavInfo(data),sha256=await hash(data);
+ const c={start:chunk.start,end:chunk.end,segment:chunk.segment,paragraphEnd:chunk.paragraphEnd,blob:chunk.blob,duration,sha256,bytes:chunk.blob.size};
+ const next={...draft,owner:t.owner,bytes:draft.bytes+c.bytes,chunks:[...draft.chunks,c]};
+ if(next.bytes>MAX||next.chunks.length>500||next.id!==draftKey(t,next.job,next.source))throw Error('Preparation portion exceeds its safe limit.');
+ const d=await database();check(t);
+ return new Promise((resolve,reject)=>{const tx=d.transaction(['meta','drafts','jobs'],'readwrite');transactions.add(tx);
+  const m=tx.objectStore('meta').getAll(),st=tx.objectStore('drafts'),q=st.getAll(),j=tx.objectStore('jobs').get(jobKey(t,next.job));let error=null;
+  function write(){if([m,q,j].some(x=>x.readyState!=='done'))return;try{
+   check(t);if(!j.result||j.result.owner!==t.owner||!j.result.auto)throw Error('Preparation was paused or cancelled.');
+   const previous=q.result.find(r=>r.id===next.id);
+   if((previous?.chunks.length||0)!==draft.chunks.length)throw Error('Preparation checkpoint changed. Resume the task.');
+   if(m.result.reduce((n,r)=>n+r.bytes,0)+q.result.filter(r=>r.id!==next.id).reduce((n,r)=>n+r.bytes,0)+next.bytes>limit())throw Error('Saved audio storage limit reached. Increase the allowance or delete audio; completed work is kept.');
+   st.put(next);
+  }catch(e){error=e;tx.abort();}}
+  m.onsuccess=q.onsuccess=j.onsuccess=write;
+  tx.oncomplete=()=>{transactions.delete(tx);resolve(next);};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(error||Error('Audio checkpoint could not be saved; check available browser storage. Completed work is kept.'));};
+ });
+}
+async function discardDraft(id,guard){
+ const t={...token(),guard},d=await database();check(t);if(!id.startsWith(t.owner+':draft:'))throw Error('Invalid checkpoint.');
+ return new Promise((resolve,reject)=>{const tx=d.transaction('drafts','readwrite');transactions.add(tx);tx.objectStore('drafts').delete(id);tx.oncomplete=()=>{transactions.delete(tx);resolve();};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Checkpoint could not be removed.'));};});
+}
 function setLimit(mib){if(![128,256,512,1024,2048,4096].includes(Number(mib)))throw Error('Invalid storage limit.');localStorage.setItem(LIMIT_KEY,String(mib));emit();}
-window.StewardSavedAudio=Object.freeze({supported,revision:REV,hash,descriptor,pack,validate,wavInfo,parseFile,save,load,lookup,list,voices,exportFile,importFile,remove,bookSummary,removeBook,space,purgeOwner,setOwner,setLimit,limit,
+window.StewardSavedAudio=Object.freeze({supported,revision:REV,hash,descriptor,pack,validate,wavInfo,parseFile,save,load,lookup,list,voices,exportFile,importFile,remove,bookSummary,removeBook,space,purgeOwner,setOwner,setLimit,limit,queueRead,queueWrite,queueRemove,draftLoad,draftAppend,discardDraft,
  status:()=>({available:!!owner,supported,bytes:cache.reduce((n,r)=>n+r.bytes,0),count:cache.length,limit:limit(),epoch}),
  subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);},refresh});
 window.addEventListener('steward:narration-owner',()=>void setOwner(window.__stewardNarrationOwner));

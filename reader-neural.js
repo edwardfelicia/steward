@@ -54,6 +54,21 @@ function request(type,fields={}){
 }
 function render(text,voice,backend='cpu'){return request('speak',{text,voice,rate:1,backend});}
 function warmup(backend='cpu'){return request('ready',{backend});}
+// A queue worker has its own lifecycle. Reader resets must not cancel its work.
+function createBatchRenderer(){
+ if(!installed||!supported)throw Error('Install the natural voice pack before preparing narration.');
+ let closed=false,seq=0,current=null;
+ const w=new Worker(new URL('reader-neural-worker.js',ROOT),{type:'module'});
+ function dispose(reason='Preparation interrupted.'){
+  if(closed)return;closed=true;w.terminate();if(current){clearTimeout(current.timer);current.reject(Error(reason));current=null;}
+ }
+ w.onmessage=e=>{const d=e.data;if(!current||d.id!==current.id||d.epoch!==0)return;const task=current;current=null;clearTimeout(task.timer);if(d.type==='error')task.reject(Error(d.message));else task.resolve(d);};
+ w.onerror=()=>dispose('Natural narration worker stopped. Resume to retry.');
+ return {dispose,render(text,voice,backend='cpu'){
+  if(closed||current||!installed)return Promise.reject(Error('Narration preparation is unavailable.'));
+  return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>dispose('Natural speech took too long. Resume to retry.'),120000);current={id,timer,resolve,reject};try{w.postMessage({type:'speak',id,epoch:0,text,voice,rate:1,backend});}catch(e){dispose(e.message);}});
+ }};
+}
 // Compatibility for unbuffered callers; the main reader uses the buffered queue.
 function speak(u){
   cancel();current=u;const token=serial;
@@ -70,6 +85,7 @@ function speak(u){
 const hex=data=>Array.from(new Uint8Array(data),b=>b.toString(16).padStart(2,'0')).join('');
 async function install(){
   if(installing||!supported)return;
+  window.StewardLocalReader?.suspendQueue?.();
   installing=true;installed=false;save(false);progress=0;notice='Preparing the natural voice download...';aborter=new AbortController();update();
   try{
     const response=await fetch(MANIFEST,{cache:'no-cache',signal:aborter.signal,credentials:'omit'});
@@ -104,7 +120,7 @@ async function install(){
   finally{installing=false;aborter=null;update();}
 }
 async function remove(){
-  aborter?.abort();dispose();installed=false;save(false);await caches.delete(CACHE);notice='Natural voice pack removed from this device.';window.StewardReaderAudio?.reset();window.StewardReaderAudio?.setPreferences({voice:''});update();
+  window.StewardLocalReader?.suspendQueue?.();aborter?.abort();dispose();installed=false;save(false);await caches.delete(CACHE);notice='Natural voice pack removed from this device.';window.StewardReaderAudio?.reset();window.StewardReaderAudio?.setPreferences({voice:''});update();
 }
 function mount(controls){
   const target=controls.querySelector('.reader-settings-scroll');if(!target)return;
@@ -124,6 +140,6 @@ function mount(controls){
 // A marker is not proof of a complete pack; verify cached entries before offering voices.
 if(supported&&stored())(async()=>{try{const cache=await caches.open(CACHE),r=await cache.match(MANIFEST);if(r){const m=await r.json();let complete=m.version===1;for(const f of m.files||[]){if(!await cache.match(new URL(f.url,ROOT).href)){complete=false;break;}}installed=complete;}}
   catch{}finally{if(!installed)save(false);update();}})();
-window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,speak,render,warmup,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
+window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,speak,render,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
   status:()=>({installed,installing,progress,notice})});
 })();

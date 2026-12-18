@@ -1,6 +1,18 @@
 {
-  "version": 41,
+  "version": 42,
   "history": [
+    {
+      "version": 42,
+      "date": "2026-12-18",
+      "title": "Keep preparing narration outside the reader",
+      "changes": [
+        "Queue whole-book narration tasks and keep them running while navigating Steward or closing the reader.",
+        "Save individual generated segments on this device; resume confirmed unfinished jobs after reopening, without repeating saved work.",
+        "Use a compact app-wide progress manager with pause, resume, cancel, minimize and optional screen wake lock. Playback takes priority.",
+        "Browser or Android suspension can interrupt background processing; no guarantee of generation while the app is closed. Account scope, storage limits, explicit cleanup and existing audio are preserved."
+      ],
+      "prs": []
+    },
     {
       "version": 41,
       "date": "2026-12-18",
