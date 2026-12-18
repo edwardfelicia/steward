@@ -86,6 +86,8 @@ function renderStorage(){
  $('storage-retry').hidden=!d.connected||!(d.paused||d.bookPaused);
  $('storage-books').checked=d.bookAuto&&d.bibleAuto;$('storage-books').indeterminate=!!d.bookAuto!==!!d.bibleAuto;$('storage-audio').checked=d.auto;
  $('storage-books').disabled=!d.connected||d.bookBusy;$('storage-audio').disabled=!d.connected;$('storage-library').disabled=!d.connected||d.bookBusy||d.active||d.picking;
+ $('storage-remember-session').checked=d.rememberSession;$('storage-remember-session').disabled=!d.canRememberSession||d.connecting;
+ $('storage-remember-hint').textContent=d.canRememberSession?'Optional: keep a short-lived encrypted access token in this tab to restore after refresh. Google may still require a reconnect when it expires.':'This option requires private sync to be unlocked and this device remembered.';
  $('storage-unmetered').checked=read(METER,true)!==false;
  if(s)$('storage-local-status').textContent=s.count+' saved audio portions · '+mib(s.bytes)+' / '+mib(s.limit);
  const compact=window.StewardCompactAudio;
@@ -130,6 +132,7 @@ $('storage-connect').onclick=async()=>{
  try{await window.StewardDriveArchive.connect();}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
 };
 $('storage-disconnect').onclick=()=>window.StewardDriveArchive.disconnect();
+$('storage-remember-session').onchange=async e=>{try{await window.StewardDriveArchive.setRememberSession(e.target.checked);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();};
 $('storage-retry').onclick=()=>{window.StewardDriveArchive.retryBooks();window.StewardDriveArchive.retry();};
 function approveLibrary(entries,enableAuto){
  return new Promise(resolve=>{

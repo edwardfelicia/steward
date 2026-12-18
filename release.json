@@ -1,6 +1,19 @@
 {
-  "version": 50,
+  "version": 51,
   "history": [
+    {
+      "version": 51,
+      "date": "2026-12-19",
+      "title": "One settings home, reliable updates and trusted Drive sessions",
+      "priority": "normal",
+      "changes": [
+        "Simplify More to Saved for Later, Personal Study and Settings. Put shared help, release history and public sharing in Help & about; keep the notification bell and essential footer shortcuts.",
+        "Show account and Drive settings together. Remove duplicate global connection, automatic-backup and audio storage controls from individual readers while retaining per-file actions.",
+        "Recognize when a hard refresh opens a newer web page but the selected offline version is still older. Explicitly confirm installation, show progress and errors, and provide a final Reload Steward button.",
+        "Optional trusted-tab Drive authorization survives ordinary refresh while valid, encrypted with the private-sync key. Only available after explicit opt-in on a remembered private device; no plaintext token or OAuth refresh token is stored. Reconnect after expiry or closing the tab."
+      ],
+      "prs": []
+    },
     {
       "version": 50,
       "date": "2026-12-19",

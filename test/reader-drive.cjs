@@ -6,6 +6,22 @@ const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,hea
 (async()=>{
  const key=await d.archiveKey('a'.repeat(64),'am_michael'),secret=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
  let valid=true;
+ // Opt-in tab authorization is encrypted, scoped, non-renewable on reload,
+ // and cannot be read after expiry, locking, or a different account/key.
+ let now=1000000;const kv=new Map(),storage={getItem:k=>kv.get(k)??null,setItem:(k,v)=>kv.set(k,v),removeItem:k=>kv.delete(k)};
+ const tab=d.tabAuthorization(secret,'synthetic-owner',()=>valid,storage,()=>now),expiry=now+60000;
+ assert.equal(await tab.write('synthetic-tab-token',expiry),true);
+ const saved=[...kv.values()][0];assert.ok(!saved.includes('synthetic-tab-token'));
+ assert.deepEqual(await d.tabAuthorization(secret,'synthetic-owner',()=>valid,storage,()=>now).read(),{accessToken:'synthetic-tab-token',expiresAt:expiry});
+ valid=false;assert.equal(await tab.read(),null);assert.equal(await tab.write('other',expiry),false);valid=true;
+ const other=d.tabAuthorization(secret,'different-owner',()=>true,storage,()=>now);
+ assert.equal(await other.read(),null);assert.equal(kv.size,0);
+ await tab.write('synthetic-tab-token',expiry);
+ const wrongKey=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ assert.equal(await d.tabAuthorization(wrongKey,'synthetic-owner',()=>true,storage,()=>now).read(),null);
+ await tab.write('synthetic-tab-token',expiry);now=expiry;assert.equal(await tab.read(),null);assert.equal(kv.size,0);
+ assert.equal(await tab.write('new-token',now+d.tabAuthorizationLifetime+1),false);
+ await tab.write('new-token',now+1000);tab.clear();assert.equal(kv.size,0);
  const session={valid:()=>valid,accessToken:'synthetic-test-token',...d.envelope(secret,'synthetic-owner',()=>valid)};
  const plaintext=new Blob(['original synthetic audio package']);
  const encrypted=await session.seal(plaintext,key);
