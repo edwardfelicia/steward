@@ -5,6 +5,7 @@
   const root=document.getElementById("books-root");
   if(!root||!bridge?.updateBooks)return;
   let selectedId=null;
+  try{selectedId=sessionStorage.getItem("steward.books.selected.v1")||null;}catch{}
   let preview=null;
   let preparedPrompt=null;
   let lastRenderedBookId=null;
@@ -278,12 +279,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         <span class="eyebrow dark">${esc(book.type==="physical"?"PRINTED BOOK":book.type.toUpperCase()+" BOOK")}</span>
         <h2>${esc(book.title)}</h2>
         <p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
-      </div><button type="button" class="btn text" data-book-action="delete">Remove book</button></div>
+      </div></div>
       <div class="books-overall-progress">
         <div class="books-overall-caption"><span>${esc(readingStatus(book))}${book.currentPage?" · Page "+book.currentPage:""}</span><strong>${overall}%</strong></div>
         <div class="books-meter books-overall-meter" role="progressbar" aria-label="Overall book reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overall}"><span style="width:${overall}%"></span></div>
       </div>
-      ${book.type==="epub"?`<div class="worship-actions books-reading-actions"><button type="button" class="btn secondary" data-book-action="audio-settings">Audio settings</button><button type="button" class="btn secondary" data-book-action="manage-audio">Manage saved audio</button></div>`:""}
+
       ${current?`<div class="books-current" id="books-current-session">
         <div class="books-session-eyebrow">${due?(entry.carried?"CARRIED FORWARD · STILL YOUR NEXT READING":"SCHEDULED FOR TODAY"):
           "COMING UP · "+esc(readableDate(entry.date))}</div>
@@ -320,6 +321,27 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       all.length?`<div class="books-current"><strong>Plan complete.</strong>
         <p>Your checkmarks are saved. Revisit your sessions anytime.</p></div>`:
       `<div class="books-current"><strong>No plan yet.</strong><p>Add a session or import a plan once.</p></div>`}
+      <details class="books-detail-toggle" id="books-sessions-details"><summary>Reading sessions (${done}/${all.length})</summary>
+        <div class="books-sessions">${(schedule?.planDates(book,today)||[]).map(entry=>{
+          const item=entry.session,marked=Boolean(book.completed[item.id]);
+          return `<div class="books-session ${marked?"books-session-done":""}">
+            <span class="books-session-title">${marked?"✓":"○"} ${esc(item.label)}</span>
+            <small class="books-session-date">${esc(entry.date)}<span data-saved-book="${esc(book.id)}" data-saved-session="${esc(item.id)}" data-saved-outline="${esc(book.epubOutlineId||'')}" class="books-saved-audio" hidden></span></small>
+            <button type="button" class="btn text books-session-action" data-book-action="${marked?"undo":"mark"}"
+              data-session="${esc(item.id)}">${marked?"Undo":"Mark read"}</button>
+          </div>`;
+        }).join("")||"<p>No reading sessions yet.</p>"}</div>
+      </details>
+      <details class="books-detail-toggle" id="books-notes-details"><summary>Personal notes</summary>
+        <form id="books-progress-form" class="books-stack">
+          <label>Book page reached <input type="number" name="page" min="0" max="100000" value="${book.currentPage||0}"></label>
+          <label>Private note <textarea name="note" maxlength="2000" rows="3">${esc(book.note)}</textarea></label>
+          <button class="btn secondary" type="submit">Save my note</button>
+        </form>
+      </details>
+      <details class="quiet-gear" id="books-admin-details" ${!all.length||preparedPrompt?.bookId===book.id||preview?.bookId===book.id?"open":""}><summary>Book settings</summary>
+      ${book.type==="epub"?`<div class="worship-actions books-reading-actions"><button type="button" class="btn secondary" data-book-action="audio-settings">Audio settings</button><button type="button" class="btn secondary" data-book-action="manage-audio">Manage saved audio</button></div>`:""}
+      <button type="button" class="btn text" data-book-action="delete">Remove book</button>
       <details class="books-detail-toggle" id="books-schedule-details">
         <summary>Reading days and schedule · ${esc((book.startDate||today))}
           · ${[...days].filter(n=>n!==0).length} days/week</summary>
@@ -332,17 +354,6 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
             Unfinished readings continue to appear until complete. Adjust this schedule once; it applies to the entire book.</p>
           <button class="btn secondary" type="submit">Save reading schedule</button>
         </form>
-      </details>
-      <details class="books-detail-toggle" id="books-sessions-details"><summary>Reading sessions (${done}/${all.length})</summary>
-        <div class="books-sessions">${(schedule?.planDates(book,today)||[]).map(entry=>{
-          const item=entry.session,marked=Boolean(book.completed[item.id]);
-          return `<div class="books-session ${marked?"books-session-done":""}">
-            <span class="books-session-title">${marked?"✓":"○"} ${esc(item.label)}</span>
-            <small class="books-session-date">${esc(entry.date)}<span data-saved-book="${esc(book.id)}" data-saved-session="${esc(item.id)}" data-saved-outline="${esc(book.epubOutlineId||'')}" class="books-saved-audio" hidden></span></small>
-            <button type="button" class="btn text books-session-action" data-book-action="${marked?"undo":"mark"}"
-              data-session="${esc(item.id)}">${marked?"Undo":"Mark read"}</button>
-          </div>`;
-        }).join("")||"<p>No reading sessions yet.</p>"}</div>
       </details>
       ${all.length&&book.type!=="physical"&&!(book.type==="epub"&&book.plan.outlineId)?`<details class="books-detail-toggle" id="books-digital-ranges">
         <summary>Match PDF pages or EPUB sections to your plan · set up once</summary>
@@ -372,13 +383,6 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <label>EPUB section from (if known)<input type="number" name="epubFrom" min="1" max="1500"></label>
           <label>EPUB section to (if known)<input type="number" name="epubTo" min="1" max="1500"></label>
           <button class="btn secondary" type="submit">Add session</button>
-        </form>
-      </details>
-      <details class="books-detail-toggle" id="books-notes-details"><summary>Personal notes</summary>
-        <form id="books-progress-form" class="books-stack">
-          <label>Book page reached <input type="number" name="page" min="0" max="100000" value="${book.currentPage||0}"></label>
-          <label>Private note <textarea name="note" maxlength="2000" rows="3">${esc(book.note)}</textarea></label>
-          <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
       <details class="books-detail-toggle" id="books-ai-import" ${preparedPrompt?.bookId===book.id||preview?.bookId===book.id?"open":""}>
@@ -412,6 +416,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         </details>
       </details>
       ${window.StewardBookFiles?.renderControls?.(book)||""}
+      </details>
     </section>`;
   }
   function previewHtml(item){
@@ -434,7 +439,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
       <div class="books-quick-epub">
         <div><strong>${list.length?"Add another book":"Add an EPUB or PDF"}</strong>
-          <p>Choose a local file or select from Google Drive. EPUB chapter plans are built on your device.</p></div>
+          <p>Choose a local file or Google Drive.</p></div>
         <div class="books-add-source">
           <label class="btn primary books-file-button">Local file
             <input id="books-quick-epub-upload" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
@@ -444,7 +449,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       </div>
       <div class="books-pills">${list.map(b=>`<button class="books-pill ${b.id===selectedId?"chosen":""}"
         type="button" data-book-action="select" data-id="${esc(b.id)}">${esc(b.title)}<small>${esc(readingStatus(b))}</small></button>`).join("")||"<p>No books added yet.</p>"}</div>
-      <details class="books-detail-toggle" id="books-add-details" ${!list.length?"open":""}><summary>+ Add book</summary>
+      <details class="books-detail-toggle" id="books-add-details" ${!list.length?"open":""}><summary>+ Add a physical book or set up manually</summary>
         <form id="books-add-form" class="books-stack">
           <label>Title<input type="text" name="title" maxlength="180" required placeholder="Book title"></label>
           <label>Author<input type="text" name="author" maxlength="150"></label>
@@ -468,6 +473,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       if(opened.has(node.id)&&(sameBook||node.id==="books-add-details"&&list.length))node.open=true;
     }
     lastRenderedBookId=activeId;
+    try{if(activeId)sessionStorage.setItem("steward.books.selected.v1",activeId);else sessionStorage.removeItem("steward.books.selected.v1");}catch{}
     if(scroll!==null)window.scrollTo({top:scroll,behavior:"instant"});
     window.StewardBookFiles?.refreshControls?.();
   }
@@ -851,7 +857,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   root.addEventListener("change",fileChanged);
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
-  window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
+  window.StewardBooks=Object.freeze({closeAdmin:()=>{const d=root.querySelector?.("#books-admin-details");if(d)d.open=false;},render,aiPrompt,parseImport,openFromToday,
     createFromEpub,createFromPdf,cancelNewEpub,showAutomaticEpubPlan,showEpubPrompt,
     saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();

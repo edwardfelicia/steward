@@ -473,3 +473,57 @@
 #screen-privacy .pair-code{display:inline-block;margin-left:6px;padding:8px 12px;border-radius:8px;background:var(--paper);color:var(--ink);border:1px solid var(--line-strong);font:bold 17px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.07em}
 #screen-privacy .pair-panel #pair-status{padding:10px 12px;border-radius:8px;background:var(--paper);border:1px solid var(--line);color:var(--muted);font-weight:600}
 @media(max-width:430px){#screen-privacy .pair-panel{padding:14px}#screen-privacy .pair-code{margin:8px 0 0;font-size:16px}}
+
+/* v47: quiet contextual controls and focused settings. */
+:root{--app-primary:#2f664a;--app-primary-hover:#27543e;--app-hero:#234634}
+:root[data-accent="blue"]{--accent:#225b8b;--accent-dark:#1c456c;--soft:#e4edf6;--soft-2:#f1f5fa;--app-primary:#225b8b;--app-primary-hover:#1c456c;--app-hero:#214b73}
+:root[data-accent="blue"][data-theme="dark"]{--accent:#8fc5f2;--accent-dark:#c5e2fa;--soft:#233c50;--soft-2:#1d3043}
+@media(prefers-color-scheme:dark){:root[data-accent="blue"]:not([data-theme]){--accent:#8fc5f2;--accent-dark:#c5e2fa;--soft:#233c50;--soft-2:#1d3043}}
+:root[data-accent="slate"]{--accent:#475569;--accent-dark:#334155;--soft:#e6ebf0;--soft-2:#f2f5f7;--app-primary:#475569;--app-primary-hover:#334155;--app-hero:#38475a}
+:root[data-accent="slate"][data-theme="dark"]{--accent:#b7c7d8;--accent-dark:#e0e8f1;--soft:#303b4a;--soft-2:#26303d}
+@media(prefers-color-scheme:dark){:root[data-accent="slate"]:not([data-theme]){--accent:#b7c7d8;--accent-dark:#e0e8f1;--soft:#303b4a;--soft-2:#26303d}}
+:root[data-accent="burgundy"]{--accent:#8a3655;--accent-dark:#6b2640;--soft:#f5e8ed;--soft-2:#faf3f6;--app-primary:#8a3655;--app-primary-hover:#6b2640;--app-hero:#71304a}
+:root[data-accent="burgundy"][data-theme="dark"]{--accent:#ed9dbb;--accent-dark:#f6cddd;--soft:#492b39;--soft-2:#39232d}
+@media(prefers-color-scheme:dark){:root[data-accent="burgundy"]:not([data-theme]){--accent:#ed9dbb;--accent-dark:#f6cddd;--soft:#492b39;--soft-2:#39232d}}
+:root[data-accent="sand"]{--accent:#805627;--accent-dark:#62421f;--soft:#f4e9d8;--soft-2:#fbf5eb;--app-primary:#805627;--app-primary-hover:#62421f;--app-hero:#704d26}
+:root[data-accent="sand"][data-theme="dark"]{--accent:#e4bb84;--accent-dark:#f7dcb9;--soft:#493824;--soft-2:#382d20}
+@media(prefers-color-scheme:dark){:root[data-accent="sand"]:not([data-theme]){--accent:#e4bb84;--accent-dark:#f7dcb9;--soft:#493824;--soft-2:#382d20}}
+:root[data-accent="lavender"]{--accent:#6950a0;--accent-dark:#513b82;--soft:#eee8f8;--soft-2:#f7f3fc;--app-primary:#6950a0;--app-primary-hover:#513b82;--app-hero:#584285}
+:root[data-accent="lavender"][data-theme="dark"]{--accent:#c5aaf5;--accent-dark:#e4d5ff;--soft:#3e3156;--soft-2:#312840}
+@media(prefers-color-scheme:dark){:root[data-accent="lavender"]:not([data-theme]){--accent:#c5aaf5;--accent-dark:#e4d5ff;--soft:#3e3156;--soft-2:#312840}}
+:root[data-accent="neutral"]{--accent:#4b5563;--accent-dark:#374151;--soft:#ebedf0;--soft-2:#f5f6f7;--app-primary:#4b5563;--app-primary-hover:#374151;--app-hero:#3e4653}
+:root[data-accent="neutral"][data-theme="dark"]{--accent:#bbc5d3;--accent-dark:#e6eaf0;--soft:#303844;--soft-2:#262d36}
+@media(prefers-color-scheme:dark){:root[data-accent="neutral"]:not([data-theme]){--accent:#bbc5d3;--accent-dark:#e6eaf0;--soft:#303844;--soft-2:#262d36}}
+.btn.primary,.header-signin{background:var(--app-primary);color:white}.btn.primary:hover{background:var(--app-primary-hover)}.hero{background:var(--app-hero)}.routine-toggle[aria-pressed="true"] .routine-checkbox,.check-circle[aria-pressed="true"]{background:var(--app-primary);border-color:var(--app-primary)}.setup-choice input,.switch-row input,input[type=checkbox],input[type=radio]{accent-color:var(--app-primary)}
+#screen-settings .settings-grid{display:grid;grid-template-columns:minmax(170px,235px) minmax(0,1fr);gap:18px;align-items:start}
+.settings-category-nav{display:grid;gap:7px;position:sticky;top:12px}
+.settings-category-nav button{text-align:left;justify-content:flex-start;min-height:44px}
+.settings-category-nav button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent-dark)}
+.settings-content{min-width:0;display:grid;gap:14px}
+#screen-settings .settings-side{display:contents}
+#screen-settings .settings-advanced{border:0;background:none;padding:0;box-shadow:none;margin:0}
+#screen-settings .settings-advanced>summary{display:none}
+#screen-settings .settings-advanced-inner{margin:0;gap:14px}
+#settings-category-grid[data-category="appearance"] [data-settings-group]:not([data-settings-group~="appearance"]){display:none}
+#settings-category-grid[data-category="bible"] [data-settings-group]:not([data-settings-group~="bible"]){display:none}
+#settings-category-grid[data-category="worship"] [data-settings-group]:not([data-settings-group~="worship"]){display:none}
+#settings-category-grid[data-category="rhythm"] [data-settings-group]:not([data-settings-group~="rhythm"]){display:none}
+#settings-category-grid[data-category="sync"] [data-settings-group]:not([data-settings-group~="sync"]){display:none}
+#settings-category-grid[data-category="data"] [data-settings-group]:not([data-settings-group~="data"]){display:none}
+#settings-category-grid[data-category="help"] [data-settings-group]:not([data-settings-group~="help"]){display:none}
+#settings-category-grid[data-category="books-audio"] [data-settings-group]:not([data-settings-group~="books-audio"]){display:none}
+.page-back{margin:0 0 12px;min-height:44px}
+.quiet-gear{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--paper)}
+.quiet-gear>summary{cursor:pointer;font-weight:700;color:var(--accent);min-height:35px;display:flex;align-items:center;gap:8px}
+.quiet-gear>summary::before{content:"⚙";font-size:17px}
+.quiet-gear[open]>summary{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px}
+.quiet-gear>summary:focus-visible,.private-flow-nav button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.private-flow-nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}
+.private-flow-nav button{min-height:44px}
+.private-flow-nav button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent-dark)}
+.private-flow-step[hidden]{display:none!important}
+.private-flow-footer{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin:14px 0}
+@media(max-width:700px){#screen-settings .settings-grid{grid-template-columns:minmax(0,1fr)}.settings-category-nav{position:static;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.settings-category-nav button{text-align:center;justify-content:center;white-space:normal}}
+
+.settings-mobile-back{display:none!important}
+@media(max-width:700px){#settings-category-grid[data-mobile-mode="detail"] .settings-category-nav{display:none}#settings-category-grid[data-mobile-mode="menu"] .settings-content{display:none}#settings-category-grid[data-mobile-mode="detail"] .settings-mobile-back{display:inline-flex!important;justify-self:start;min-height:44px}.settings-category-nav{grid-template-columns:minmax(0,1fr)}.settings-category-nav button{text-align:left;justify-content:flex-start}}

@@ -437,7 +437,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button type="button" class="header-signin" id="header-google-signin" aria-label="Sign in with Google to sync your Steward plan" hidden>
           <span class="google-letter" aria-hidden="true">G</span><span>Sign in to sync</span>
         </button>
-        <button type="button" class="header-account" id="header-cloud-account" data-tab="settings" aria-label="Open account and sync settings" hidden>
+        <button type="button" class="header-account" id="header-cloud-account" data-tab="settings" data-settings-target="sync" aria-label="Open account and sync settings" hidden>
           <span class="header-cloud-dot" aria-hidden="true"></span><span id="header-account-label">My account</span>
         </button>
       </div>
@@ -490,8 +490,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <h1 id="worship-title">Worship, without the busywork.</h1>
           <p id="worship-subtitle">Continue where you left off.</p>
         </div>
-        <details class="term-help worship-term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What do these worship terms mean?</summary>
-          <div class="term-definitions"><p><strong>Private worship:</strong> Personal time with God through Bible reading, prayer and reflection.</p>
+        <details class="term-help worship-term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Help with worship</summary>
+          <div class="term-definitions"><p><strong>Start here:</strong> Set aside a few unhurried minutes. Read a short passage, ask what it teaches about God and what faithful response looks like, then pray. If you are new to prayer, speak simply to God through Christ; thanksgiving, confession and requests are natural places to begin (Matthew 6:9–13).</p><p><strong>With your family:</strong> Gather, read or sing something you can manage, explain one main idea in ordinary words, ask a simple question and pray together (Deuteronomy 6:6–7; Colossians 3:16). Adapt to your household; you do not need to finish every step. Ask your local church for guidance.</p><button class="btn secondary" type="button" data-tab="help">More help &amp; getting started →</button><p><strong>Private worship:</strong> Personal time with God through Bible reading, prayer and reflection.</p>
           <p><strong>Family worship:</strong> Reading Scripture, singing, discussing and praying together at home.</p>
           <p><strong>Hymn:</strong> A song of praise to God. <strong>Catechism:</strong> Christian teaching in questions and answers.</p>
           <p><strong>Confession of faith:</strong> An organized summary of biblical doctrines. Steward includes the 1689 Baptist Confession for optional study.</p>
@@ -583,7 +583,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <button type="button" class="more-option" data-tab="updates"><span aria-hidden="true">↻</span>
             <span><strong>What's new</strong><small>App version, update check and release history.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="privacy"><span aria-hidden="true">◇</span><span><strong>Privacy &amp; data</strong><small>Optional usage reporting, feedback and account controls.</small></span><b aria-hidden="true">›</b></button>
-          <button type="button" class="more-option" data-tab="settings"><span aria-hidden="true">⚙</span>
+          <button type="button" class="more-option" data-tab="settings" data-settings-target="menu"><span aria-hidden="true">⚙</span>
             <span><strong>Settings</strong><small>Reading, worship, household and account preferences.</small></span><b aria-hidden="true">›</b></button>
         </div>
       </section>
@@ -664,13 +664,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </section>
       <section id="screen-storage" class="screen" aria-labelledby="storage-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">YOUR FILES · YOUR CHOICE</span><h1 id="storage-title">Storage &amp; sync</h1><p>Keep books and narration private across devices.</p></div></div>
-        <section class="panel"><h2>Private Google Drive</h2><p id="storage-drive-status" role="status">Sign in and unlock private sync to connect.</p><div class="data-actions"><button class="btn primary" id="storage-connect" type="button">Connect &amp; test Drive</button><button class="btn secondary" id="storage-disconnect" type="button" hidden>Disconnect</button><button class="btn text" id="storage-retry" type="button" hidden>Retry transfers</button></div><label><input type="checkbox" id="storage-books" disabled> Automatically back up my books and imported Bibles</label><button class="btn secondary" type="button" id="storage-library" disabled>Back up my entire library</button><div id="storage-library-issues" class="field-hint" role="status" hidden></div><label><input type="checkbox" id="storage-audio" disabled> Automatically archive saved narration</label><label><input type="checkbox" id="storage-unmetered" checked> Ask before downloading missing books and Bibles, and defer automatic uploads on detected mobile data or data-saving mode</label><p class="field-hint">Review all existing attached books and personal Bible imports together once. New signed-in files back up automatically after opt-in. Opening a missing linked reading fetches it when connected. BSB and WEB use their public offline packs. Only supported browsers report network type. No Firebase Storage billing. Reconnect after expiry or reopening.</p></section>
+        <section class="panel"><h2>Private Google Drive</h2><p id="storage-drive-status" role="status">Sign in and unlock private sync to connect.</p><div class="data-actions"><button class="btn primary" id="storage-connect" type="button">Connect &amp; test Drive</button><button class="btn secondary" id="storage-disconnect" type="button" hidden>Disconnect</button><button class="btn text" id="storage-retry" type="button" hidden>Retry transfers</button></div><label><input type="checkbox" id="storage-books" disabled> Automatically back up my books and imported Bibles</label><button class="btn secondary" type="button" id="storage-library" disabled>Back up my entire library</button><div id="storage-library-issues" class="field-hint" role="status" hidden></div><label><input type="checkbox" id="storage-audio" disabled> Automatically archive saved narration</label><label><input type="checkbox" id="storage-unmetered" checked> Ask before downloading missing books and Bibles, and defer automatic uploads on detected mobile data or data-saving mode</label><p class="field-hint">Review all existing attached books and personal Bible imports together once. New signed-in files back up automatically after opt-in. Opening a missing linked reading fetches it when connected. BSB and WEB use their public offline packs. Only supported browsers report network type. No Firebase Storage billing. A returning connection remembers successful setup. Google may still require a short reconnect after reopening or token expiry. For Picker key errors, the Google Cloud browser key must allow this website and https://docs.google.com/* plus Google Picker API.</p></section>
         <section class="panel"><h2>On this device</h2><p id="storage-local-status" role="status"></p><label><input type="checkbox" id="storage-compact"> Compact newly saved narration (compatible browsers)</label><p class="field-hint">Existing files are not converted or deleted. Manage individual copies in Books or reader settings.</p><button class="btn secondary" data-tab="books" type="button">Manage books</button></section><button type="button" class="btn text" data-tab="more">← Back to More</button>
       </section>
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v46</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v47</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Update now</button><button type="button" class="btn text" id="release-later" hidden>Remind me later</button></div>
           <p class="ds-hint">The version shown is the page loaded on this device. Review the release notes before installing. Normal updates require your approval. Pause active tasks and save edits before updating.</p>
         </section>
@@ -727,7 +727,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
       <section id="screen-later" class="screen" aria-labelledby="later-title" hidden>
-        <div class="page-heading"><div><div class="eyebrow dark">SPACE FOR LATER</div><h1 id="later-title">Park it. Keep your peace.</h1><p>Capture a responsibility without letting it take over today.</p></div><div class="heading-icon" aria-hidden="true">↗</div></div>
+        <div class="page-heading"><div><div class="eyebrow dark">SPACE FOR LATER</div><h1 id="later-title">Park it. Keep your peace.</h1><p>Capture a responsibility without letting it take over today.</p></div></div><button type="button" class="btn text page-back" data-tab="more">← Back to More</button>
         <div class="split-stack">
           <section class="panel add-panel" aria-label="Capture an idea">
             <div class="section-top"><div><h2>Clear your mind</h2><p>One line is enough. You can decide when it matters.</p></div></div>
@@ -750,8 +750,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
 
       <section id="screen-settings" class="screen" aria-labelledby="settings-title" hidden>
         <div class="page-heading"><div><div class="eyebrow dark">MAKE IT YOURS</div><h1 id="settings-title">A rhythm that fits your life.</h1><p>The plan serves your responsibilities—not the other way around.</p></div><div class="heading-icon" aria-hidden="true">✳</div></div>
-        <div class="settings-grid">
-          <section class="panel">
+        <button type="button" class="btn text page-back" data-tab="more">← Back to More</button>
+        <div class="settings-grid" id="settings-category-grid" data-category="appearance" data-mobile-mode="detail">
+          <nav class="settings-category-nav" aria-label="Settings categories"><button type="button" class="btn secondary" data-settings-category="appearance" aria-pressed="true">Appearance</button><button type="button" class="btn secondary" data-settings-category="bible" aria-pressed="false">Bible</button><button type="button" class="btn secondary" data-settings-category="worship" aria-pressed="false">Worship</button><button type="button" class="btn secondary" data-settings-category="rhythm" aria-pressed="false">Daily rhythm</button><button type="button" class="btn secondary" data-settings-category="books-audio" aria-pressed="false">Books &amp; audio</button><button type="button" class="btn secondary" data-settings-category="sync" aria-pressed="false">Storage &amp; sync</button><button type="button" class="btn secondary" data-settings-category="data" aria-pressed="false">Privacy &amp; backups</button><button type="button" class="btn secondary" data-settings-category="help" aria-pressed="false">Help &amp; about</button></nav>
+          <div class="settings-content">
+          <button class="btn text settings-mobile-back" type="button" data-settings-menu>← All settings</button>
+          <section class="panel" data-settings-group="appearance">
             <div class="section-top"><div><h2>Personalize</h2><p>Small adjustments make daily planning more useful.</p></div></div>
             <button type="button" class="btn secondary setup-review-button" data-action="review-setup">Review my setup →</button>
             <form id="settings-form" class="settings-form">
@@ -759,7 +763,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <input id="setting-name" name="name" maxlength="50" placeholder="Your name" />
               <label for="setting-theme">Appearance (this device only)</label>
               <select id="setting-theme" name="theme"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
-              <p class="field-hint">Light and dark mode change immediately, without syncing your plan.</p>
+              <label for="setting-accent">Accent color (this device only)</label>
+              <select id="setting-accent"><option value="green">Forest green</option><option value="blue">Ocean blue</option><option value="slate">Slate</option><option value="burgundy">Burgundy</option><option value="sand">Warm sand</option><option value="lavender">Lavender</option><option value="neutral">Neutral</option></select>
+              <p class="field-hint">Appearance and accent change immediately, without syncing your plan.</p>
               <details class="settings-extra" id="learning-interests-details">
                 <summary>Learning interests · optional</summary>
                 <label for="setting-interests">What would you like to learn?</label>
@@ -773,18 +779,19 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             </form>
           </section>
           <div class="settings-side">
-            <section class="panel"><h2>Storage &amp; sync</h2><p>One private Drive connection for books, imported Bibles and saved narration.</p><button type="button" class="btn secondary" data-tab="storage">Manage library sync</button></section>
-            <section class="panel" id="bible-preferences-panel" aria-label="Bible translation and offline texts"></section>
-            <details class="settings-advanced" id="settings-advanced">
+            <section class="panel" data-settings-group="books-audio"><h2>Books &amp; audio</h2><p>Use the gear in a Bible or book reader to change its appearance, voice or playback. Manage saved files and automatic backups in Storage &amp; sync.</p><div class="data-actions"><button class="btn secondary" type="button" data-tab="books">Open books</button><button class="btn secondary" type="button" data-tab="bible">Open Bible</button><button class="btn secondary" type="button" data-tab="storage">Storage &amp; sync</button></div></section>
+            <section class="panel" data-settings-group="sync"><h2>Storage &amp; sync</h2><p>One private Drive connection for books, imported Bibles and saved narration.</p><button type="button" class="btn secondary" data-tab="storage">Manage library sync</button></section>
+            <section class="panel" id="bible-preferences-panel" data-settings-group="bible" aria-label="Bible translation and offline texts"></section>
+            <details class="settings-advanced" id="settings-advanced" data-settings-group="worship rhythm" open>
               <summary>More preferences <span>Plans, study sections & work schedule</span></summary>
               <div class="settings-advanced-inner">
-            <section class="panel" id="worship-preferences-panel" aria-label="Personal and family worship preferences"></section>
-            <details class="term-help settings-term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What is discipleship?</summary><p>Discipleship means learning to follow Jesus Christ and growing in faith and obedience. Prayer lists, hymns, catechism questions and confession study are optional ways to support that growth.</p></details>
-            <section class="panel" id="discipleship-settings-panel" aria-label="Optional discipleship modules"></section>
-            <section class="panel" id="work-protection-panel" aria-label="Protect work hours and responsibilities"></section>
+            <section class="panel" id="worship-preferences-panel" data-settings-group="worship" aria-label="Personal and family worship preferences"></section>
+            <details class="term-help settings-term-help" data-settings-group="worship"><summary><span class="term-help-icon" aria-hidden="true">?</span>What is discipleship?</summary><p>Discipleship means learning to follow Jesus Christ and growing in faith and obedience. Prayer lists, hymns, catechism questions and confession study are optional ways to support that growth.</p></details>
+            <section class="panel" id="discipleship-settings-panel" data-settings-group="worship" aria-label="Optional discipleship modules"></section>
+            <section class="panel" id="work-protection-panel" data-settings-group="rhythm" aria-label="Protect work hours and responsibilities"></section>
               </div>
             </details>
-            <section class="panel" id="cloud-panel" aria-label="Cloud synchronization">
+            <section class="panel" id="cloud-panel" data-settings-group="sync" aria-label="Cloud synchronization">
               <div class="section-top"><div><h2>Sync across devices</h2><p>One Google sign-in, the same plan everywhere.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">☁</span><div><strong id="cloud-heading">Local mode</strong><p id="cloud-status" role="status">Checking cloud availability…</p></div></div>
               <div class="data-actions">
@@ -802,12 +809,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
                 <button type="button" class="btn secondary" id="cloud-keep-local">Keep this device's copy</button>
               </div>
             </section>
-            <section class="panel" id="install-panel" aria-label="Home screen installation" hidden>
+            <section class="panel" id="install-panel" data-settings-group="help" aria-label="Home screen installation" hidden>
               <div class="section-top"><div><h2>One-tap access</h2><p>Open Steward from your home screen, without an address bar.</p></div></div>
               <button type="button" class="btn secondary" id="install-from-settings">Add to home screen</button>
               <p class="footnote">Your plans stay in Steward. Sign in with Google to keep them synced across devices.</p>
             </section>
-            <section class="panel">
+            <section class="panel" data-settings-group="data">
               <div class="section-top"><div><h2>Your data, your control</h2><p>Use Export to keep a personal backup, even when cloud sync is enabled.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">⌁</span><div><strong>Local backup</strong><p>Plans continue saving in this browser. When signed in, changes can sync to your other devices. Clearing browser data can remove any unsynced changes.</p></div></div>
               <div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export backup</button><button type="button" class="btn secondary" data-action="import">Import backup</button></div>
@@ -817,12 +824,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <p class="field-hint">This does not remove imported files or device-only Bible and appearance preferences. Clear site data in your browser to remove those too.</p>
               <button type="button" class="btn text" data-tab="privacy">Privacy, reporting and account deletion →</button>
             </section>
-            <section class="panel about-card"><div class="eyebrow dark">THE GUIDING PRINCIPLE</div><h2>Faithful, not frantic.</h2><p>Private and family worship are meaningful in their own right, not productivity achievements. The app respects the Lord's Day and your freedom of conscience. An unfinished task is information, not a verdict.</p><p class="about-foot">Inspired by 1689 LBCF 21–22 · Start small · Adapt with grace</p></section>
+            <section class="panel about-card" data-settings-group="help"><div class="data-actions"><button class="btn secondary" type="button" data-tab="help">Help &amp; getting started</button><button class="btn secondary" type="button" data-tab="updates">What’s new</button></div><div class="eyebrow dark">THE GUIDING PRINCIPLE</div><h2>Faithful, not frantic.</h2><p>Private and family worship are meaningful in their own right, not productivity achievements. The app respects the Lord's Day and your freedom of conscience. An unfinished task is information, not a verdict.</p><p class="about-foot">Inspired by 1689 LBCF 21–22 · Start small · Adapt with grace</p></section>
+          </div>
           </div>
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="46" title="View app version and release history">Steward · v46</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="47" title="View app version and release history">Steward · v47</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
 
   <dialog id="share-steward-dialog" class="modal share-steward-dialog" aria-labelledby="share-steward-title">
@@ -917,6 +925,25 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   const el = (id) => document.getElementById(id);
   let currentKey = null;
   let activeTab = 'today';
+  const NAV_KEY='steward.navigation.v1', SETTINGS_CATEGORY_KEY='steward.settings-category.v1', ACCENT_KEY='steward.accent.v1';
+  const categoryKeys=['appearance','bible','worship','rhythm','books-audio','sync','data','help'];
+  const accentKeys=['green','blue','slate','burgundy','sand','lavender','neutral'];
+  function deviceValue(key,fallback){try{return window.localStorage.getItem(key)||fallback;}catch{return fallback;}}
+  function setSettingsCategory(value){
+    if(!categoryKeys.includes(value))value='appearance';
+    const grid=el('settings-category-grid');if(!grid)return;
+    grid.dataset.category=value;grid.dataset.mobileMode="detail";
+    grid.querySelectorAll('[data-settings-category]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.settingsCategory===value)));
+    const disclosure=el('settings-advanced');if(disclosure)disclosure.open=true;
+    try{window.localStorage.setItem(SETTINGS_CATEGORY_KEY,value);window.localStorage.setItem("steward.settings-mobile.v1","detail");}catch{}
+  }
+  function setSettingsMenu(){const grid=el("settings-category-grid");if(grid)grid.dataset.mobileMode="menu";try{window.localStorage.setItem("steward.settings-mobile.v1","menu");}catch{}}
+  function setAccent(value){
+    if(!accentKeys.includes(value))value='green';
+    document.documentElement.dataset.accent=value;
+    const control=el('setting-accent');if(control)control.value=value;
+    try{window.localStorage.setItem(ACCENT_KEY,value);}catch{}
+  }
   let selectedEnergy = 'steady';
   let toastTimeout;
   let draftTaskId = null;
@@ -1357,7 +1384,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
     const next = ['today','worship','bible','books','more','later','settings','help','study','updates','privacy','activity','storage'].includes(name) ? name : 'today';
     if(activeTab==='bible'&&next!=='bible')window.StewardBible?.leavePage?.();
+    const previous=activeTab;
+    if(previous==='books'&&next!=='books')window.StewardBooks?.closeAdmin?.();
     activeTab = next;
+    try{
+      window.localStorage.setItem('steward.navigation.v1',next);
+      const current=window.history.state;
+      const entry={...(current||{}),stewardTab:next};
+      if(options.history!==false&&options.resetScroll!==false&&previous!==next)window.history.pushState(entry,'');
+      else if(options.history!==false&&current?.stewardTab!==next)window.history.replaceState(entry,'');
+    }catch{}
     document.body?.classList?.toggle('steward-bible-active',activeTab==='bible');
     document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${activeTab}`; });
     document.querySelectorAll('[data-tab]').forEach(b => {
@@ -1855,7 +1891,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       return;
     }
     if (action === 'go-work-hours') {
-      const disclosure=el('settings-advanced');if(disclosure)disclosure.open=true;
+      setSettingsCategory('rhythm');
       el('work-protection-panel')?.scrollIntoView({behavior:'smooth',block:'start'});
       return;
     }
@@ -2066,6 +2102,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   function bindEvents() {
     document.addEventListener('change', e => {
       if(e.target.id==='setting-theme'){setAppearance(e.target.value);return;}
+      if(e.target.id==='setting-accent'){setAccent(e.target.value);return;}
       if(e.target.matches('[data-life-season]')){const form=e.target.closest('#onboard-step1');if(form)updateLifeSeasonSuggestion(form);}
     });
     document.addEventListener('click', e => {
@@ -2096,8 +2133,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         else switchTab('books');
         return;
       }
+      const category=e.target.closest('[data-settings-category]');if(category){setSettingsCategory(category.dataset.settingsCategory);if(window.matchMedia?.('(max-width:700px)').matches)el('settings-category-grid')?.querySelector('.settings-mobile-back')?.focus();return;}
+      if(e.target.closest('[data-settings-menu]')){setSettingsMenu();el('settings-category-grid')?.querySelector('[data-settings-category][aria-pressed=true]')?.focus();return;}
       const tab = e.target.closest('[data-tab]');
-      if (tab) { switchTab(tab.dataset.tab); return; }
+      if (tab) { if(tab.dataset.settingsTarget==='menu')setSettingsMenu();else if(tab.dataset.settingsTarget)setSettingsCategory(tab.dataset.settingsTarget);switchTab(tab.dataset.tab); return; }
       const action = e.target.closest('[data-action]');
       if (action) handleAction(action);
     });
@@ -2136,6 +2175,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     saveBeforeUpdate: () => {clearTimeout(saveNoteTimeout);return save();},
     isSetupReady: () => state.profileReady === true,
     activeTab: () => activeTab,
+    openSettingsCategory: value=>{setSettingsCategory(value);switchTab('settings');},
     showBiblePage: () => switchTab('bible',{readerEntry:true}),
     returnFromBible: tab => switchTab(tab==='bible'?'today':tab),
     dayKey: () => currentKey,
@@ -2249,7 +2289,22 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     },
     notice: toast
   });
+  setAccent(deviceValue(ACCENT_KEY,'green'));
+  const savedSettingsMode=deviceValue('steward.settings-mobile.v1','detail');
+  setSettingsCategory(deviceValue(SETTINGS_CATEGORY_KEY,'appearance'));
+  if(savedSettingsMode==='menu')setSettingsMenu();
+  if(state.profileReady)activeTab=deviceValue(NAV_KEY,'today');
   bindEvents(); renderAll();
+  window.addEventListener('popstate',event=>{
+    const target=event.state?.stewardTab;if(!target)return;
+    if(!state.profileReady&&!['today','bible','study','updates','privacy'].includes(target))return;
+    const disabled=(target==='worship'&&!state.worship.options.privateEnabled&&!state.worship.options.familyEnabled)||(target==='books'&&!state.settings.booksEnabled);
+    switchTab(disabled?'today':target,{history:false,readerEntry:true});
+    if(target==='bible'&&activeTab==='bible')window.StewardBible?.openQuick?.();
+  });
+  document.addEventListener('DOMContentLoaded',()=>{
+    if(activeTab==='bible'){const reader=window.StewardBible;if(reader?.resumePage)reader.resumePage();else reader?.openQuick?.();}
+  },{once:true});
   // QR invitations must reach Privacy even when the new device has not finished onboarding.
   if(/^#steward-pair=[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{87}$/.test(window.location.hash))switchTab("privacy");
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {

@@ -344,14 +344,14 @@
         const t=accountToken();
         if(!drive.status().connected){
           if(!drive.status().available){notice("Sign in, unlock private sync and connect Drive in Storage & sync first. Or choose Local file and your device's Drive file provider.");document.querySelector('[data-tab="storage"]')?.click();return;}
-          if(!window.confirm("Connect your Google Drive using limited file access, test the connection, then choose one book?"))return;
+          if(!drive.status().previouslyVerified&&!window.confirm("Connect your Google Drive using limited file access, test the connection, then choose one book?"))return;
           await drive.connect();check(t);
         }
         const file=await drive.pickBookFile();check(t);
         if(file){if(id)await saveFile(file,id);else await importQuick(file);}
       }
       else if(action==="drive-connect"){
-        if(!window.confirm('Connect your Google Drive with limited file access? Steward will upload, read, verify and trash a tiny synthetic encrypted test file. No personal book or narration is used for the test.'))return;
+        if(!drive.status().previouslyVerified&&!window.confirm('Connect your Google Drive with limited file access? Steward will upload, read, verify and trash a tiny synthetic encrypted test file. No personal book or narration is used for the test.'))return;
         await drive.connect();
       }else if(action==="drive-disconnect")drive.disconnect();
       else if(action==="drive-retry")drive.retryBooks();
@@ -383,7 +383,7 @@
     const status=panel.querySelector('[data-book-drive-status]'),box=panel.querySelector('[data-book-drive-auto]'),fileStatus=panel.querySelector('[data-book-drive-file-status]');
     const busy=s.bookBusy||s.active||s.connecting;
     status.textContent=(s.bookNotice||s.notice||'Sign in, unlock private sync, and connect Drive.')+(s.connected?' '+s.bookCount+' archived book file(s), '+(s.bookBytes/1048576).toFixed(1)+' MiB.'+(s.freeBytes!==null?' Drive available: '+(s.freeBytes/1048576).toFixed(1)+' MiB.':''):'');
-    connect.hidden=s.connected;connect.disabled=!s.configured||!s.available||s.connecting;connect.textContent=s.connecting?'Testing Drive…':'Connect & test Drive';
+    connect.hidden=s.connected;connect.disabled=!s.configured||!s.available||s.connecting;connect.textContent=s.connecting?'Connecting Drive…':s.previouslyVerified?'Reconnect Drive':'Connect & test Drive';
     getButton('drive-disconnect').hidden=!s.connected&&!s.connecting;
     getButton('drive-retry').hidden=!s.connected||!s.bookPaused;box.checked=!!s.bookAuto;box.disabled=!s.connected;
     getButton('drive-backup').disabled=true;getButton('drive-download').disabled=true;getButton('drive-trash').disabled=!s.connected||!book.driveFileDigest||busy;

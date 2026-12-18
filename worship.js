@@ -40,9 +40,19 @@
   if (!bridge || typeof bridge.updateWorship !== "function" ||
       !root || !privateTab || !familyTab || !summary || !workBanner || !workSettings || !worshipSettings || !passages.length) return;
 
-  let view = "private";
+  let view = "private",privateMode="scripture";
+  try{
+    const v=sessionStorage.getItem("steward.worship.view");if(v==="family"||v==="private")view=v;
+    const m=sessionStorage.getItem("steward.worship.privateMode");if(["scripture","prayer","overview"].includes(m))privateMode=m;
+  }catch{}
+  function rememberWorshipView(){try{sessionStorage.setItem("steward.worship.view",view);sessionStorage.setItem("steward.worship.privateMode",privateMode);}catch{}}
   let sundayBrowse = false;
   let opened = null; // The passage deliberately opened for study or review.
+  const openKey="steward.worship.opened.v1";
+  function scope(){try{return localStorage.getItem("steward.cloud.owner")||"local";}catch{return "local";}}
+  let restoreOpened=null;
+  try{restoreOpened=JSON.parse(sessionStorage.getItem(openKey)||"null");}catch{}
+  function rememberOpened(w){try{if(opened&&view==="private")sessionStorage.setItem(openKey,JSON.stringify({scope:scope(),day:bridge.dayKey(),plan:activePlan(w).id,id:opened.id}));else sessionStorage.removeItem(openKey);}catch{}}
   let noteFocus = null;
   let lastNoteSaved = "";
   let noteDebounce = null;
@@ -97,9 +107,13 @@
       "Do not retrieve, reproduce, paraphrase, or process copyrighted Bible text.",
       "Use the reference only, general knowledge, and appropriately licensed sources.",
       "",
-      "Explain the author's main point, structure, important doctrines, contextual cross-references,",
-      "careful Christ/gospel connections where warranted, and common misreadings.",
-      "Distinguish explicit teaching from inference or debated interpretation.",
+      "Write for a new Christian. Use plain language and define unfamiliar theological terms.",
+      "Follow confessional Reformed Baptist theology and the doctrines of grace (Calvinism), without forcing a doctrine into an unrelated passage.",
+      "Explain the historical and literary context, author’s main point, structure and common misreadings.",
+      "Give relevant Bible book/chapter/verse references and explain each connection; do not invent citations.",
+      "Where applicable, identify the exact chapter and paragraph of the 1689 London Baptist Confession and explain its relation to Scripture.",
+      "Scripture is the final authority; the confession is a subordinate summary. Distinguish explicit biblical teaching, inference and disputed interpretation.",
+      "Explain Christ and the gospel where warranted, practical applications, and a short suggested prayer.",
       "",
       "Give me three questions to test my understanding before teaching my family.",
       "Then help me prepare a simple 7–10-minute family worship outline:",
@@ -210,11 +224,6 @@
       <span>Reading ${pos.privateRead} of ${passages.length}</span>
       <span>·</span><span>${pos.privatePrepared} prepared for family</span>
     </div>
-    <div class="worship-actions" style="margin:0 0 14px">
-      <button class="btn text" type="button" data-worship-action="go-plan-settings">
-        ${escapeText(activePlan(worship()).title)} · Change reading plan →
-      </button>
-    </div>
     <section class="worship-card main" aria-labelledby="private-reading-heading">
       <div class="worship-card-header"><div>
         <span class="worship-eyebrow">${opened ? "OPEN PASSAGE" : "NEXT PRIVATE READING"} · ${escapeText(w.options.translation || "ESV")}</span>
@@ -237,7 +246,7 @@
     </section>` : ""}
     <section class="worship-card">
       ${passageList(w)}
-      <p class="worship-checklist-note">Passage references and notes remain offline. BSB is included for offline reading. ESV, LSB and NASB use authorized online readers or an imported local copy.</p>
+      <details class="quiet-gear" id="private-reading-settings"><summary>Reading settings</summary><button class="btn text" type="button" data-worship-action="go-plan-settings">${escapeText(activePlan(worship()).title)} · Change reading plan →</button><p class="worship-checklist-note">Passage references and notes remain offline. BSB is included for offline reading. ESV, LSB and NASB use authorized online readers or an imported local copy.</p></details>
     </section>`;
   }
 
@@ -445,9 +454,21 @@
     if (shift) summary.querySelector("p").textContent = "Your place is saved. Return to worship when you have a suitable opportunity.";
   }
 
+  function privateGuided(w,modules){
+    const prayer=modules.prayer?.("private")||"";
+    const mode=privateMode==="prayer"&&!prayer?"scripture":privateMode;
+    const nav=(key,label)=>'<button type="button" class="btn secondary" data-worship-action="private-mode" data-id="'+key+'" aria-pressed="'+String(mode===key)+'">'+label+'</button>';
+    return '<div class="private-flow-nav" aria-label="Private worship view">'+nav("scripture","Scripture")+(prayer?nav("prayer","Prayer"):"")+nav("overview","Overview")+'</div>'+
+      '<div class="private-flow-step"'+(mode==="prayer"?" hidden":"")+'>'+privatePanel(w)+'</div>'+
+      (prayer?'<div class="private-flow-step"'+(mode==="scripture"?" hidden":"")+'>'+prayer+'</div>':"")+
+      '<div class="private-flow-footer">'+(mode==="prayer"?'<button type="button" class="btn secondary" data-worship-action="private-mode" data-id="scripture">← Scripture</button>':"")+
+      (mode==="scripture"&&prayer?'<button type="button" class="btn primary" data-worship-action="private-mode" data-id="prayer">Next: Prayer →</button>':'<button class="btn primary" type="button" data-worship-action="go-today">Finish → Today</button>')+'</div>';
+  }
+
   function render() {
     const raw = worship();
     refreshPassages(raw);
+    if(restoreOpened){if(restoreOpened.scope===scope()&&restoreOpened.day===bridge.dayKey()&&restoreOpened.plan===activePlan(raw).id&&view==="private")opened=getPassage(restoreOpened.id)||null;restoreOpened=null;}
     const w=viewState(raw);
     privateTab.hidden = !w.options.privateEnabled;
     familyTab.hidden = !w.options.familyEnabled;
@@ -473,9 +494,7 @@
         (window.StewardFamilyFlow?.render?.({
           passage:opened||position(w).familyNext||passages.at(-1),passages,w
         })||familyPanel(w)):
-        privatePanel(w)+(modules.prayer?.("private")||"")+
-        '<section class="worship-card worship-finish"><span class="worship-eyebrow">PRIVATE WORSHIP · FINISH</span>'+
-          '<button class="btn primary" type="button" data-worship-action="go-today">Finish → Today</button></section>'+
+        privateGuided(w,modules)+
         (current().discipleship?.modules.confession?
           '<details class="worship-detail worship-confession-optional"><summary>Personal 1689 Confession study · optional</summary>'+
             (modules.confession?.()||"")+'</details>':"");
@@ -485,19 +504,19 @@
       }
       if(where!==null)window.scrollTo({top:where,behavior:"instant"});
     }
-    renderTodaySummary();
+    rememberWorshipView();rememberOpened(raw);renderTodaySummary();
   }
 
   function setView(nextView,preserve=false) {
     if (!preserve) { flushNotes();opened=null; }
     view=nextView;
-    render();
+    rememberWorshipView();render();
   }
 
   function goWorship(which) {
     flushNotes();
     view=which;
-    opened=null;
+    rememberWorshipView();opened=null;
     const nav= document.querySelector('[data-tab="worship"]');
     if(nav) nav.click();
     render();
@@ -540,6 +559,7 @@
       else showToast("Bible reader is not ready. Reload Steward to receive the update.");
       return;
     }
+    if(a==="private-mode"&&["scripture","prayer","overview"].includes(id)){flushNotes();privateMode=id;rememberWorshipView();render();root.querySelector?.("[data-worship-action=private-mode][aria-pressed=true]")?.focus?.();return;}
     if(a==="go-private") { goWorship("private");return; }
     if(a==="go-family") { goWorship("family");return; }
     if(a==="undo-recent-read"){
@@ -552,23 +572,24 @@
     if(a==="go-today") { document.querySelector('[data-tab="today"]')?.click();return; }
     if(a==="go-plan-settings"){
       flushNotes();
-      document.querySelector('[data-tab="settings"]')?.click();
+      if(bridge.openSettingsCategory)bridge.openSettingsCategory("worship");else document.querySelector('[data-tab="settings"]')?.click();
       setTimeout(()=>worshipSettings.scrollIntoView({block:"start",behavior:"smooth"}),10);
       return;
     }
     if(a==="go-settings"||a==="work-settings"){
-      document.querySelector('[data-tab="settings"]')?.click();
-      setTimeout(()=>workSettings.scrollIntoView({block:"center",behavior:"smooth"}),10);
+      if(bridge.openSettingsCategory)bridge.openSettingsCategory(a==="work-settings"?"rhythm":"worship");else document.querySelector('[data-tab="settings"]')?.click();
+      setTimeout(()=>{if(a==="work-settings")workSettings.scrollIntoView({block:"center",behavior:"smooth"});},10);
+      // Settings category is selected above; no scrolling to a hidden card.
       return;
     }
     if(a==="jump-passage") {
       const chosen=getPassage(byId("worship-jump")?.value);
-      if (chosen) {flushNotes();opened=chosen;render();root.scrollIntoView({block:"start"});}
+      if (chosen) {flushNotes();opened=chosen;if(view==="private")privateMode="scripture";render();root.scrollIntoView({block:"start"});}
       return;
     }
-    if(a==="open-passage"&&p) {flushNotes();opened=p;render();root.scrollIntoView({block:"start"});return;}
+    if(a==="open-passage"&&p) {flushNotes();opened=p;if(view==="private")privateMode="scripture";render();root.scrollIntoView({block:"start"});return;}
     if(a==="close-passage") {flushNotes();opened=null;render();return;}
-    if(a==="review-private"&&p){ flushNotes();view="private";opened=p;render();return; }
+    if(a==="review-private"&&p){ flushNotes();view="private";privateMode="scripture";opened=p;render();return; }
     if((a==="copy-study"||a==="copy-family")&&p){
       flushNotes();
       const good=await putClipboard(copyPrompt(p,a==="copy-family"));
@@ -753,6 +774,7 @@
   window.addEventListener("steward:day-changed",()=>{
     opened = null;
     sundayBrowse = false;
+    privateMode="scripture";rememberWorshipView();
     render();
   });
   window.addEventListener("pagehide",flushNotes);

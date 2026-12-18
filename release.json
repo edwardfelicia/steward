@@ -1,6 +1,19 @@
 {
-  "version": 46,
+  "version": 47,
   "history": [
+    {
+      "version": 47,
+      "date": "2026-12-19",
+      "title": "Quiet by default, easier to resume",
+      "priority": "normal",
+      "changes": [
+        "Remember the last page, selected book and worship view on this device; add browser history and clear return controls.",
+        "Keep reading and worship first. Move book administration behind a gear, group settings by purpose, and add seven accent palettes.",
+        "Private worship can show Scripture or prayer one at a time; family worship resumes its guided step on the same passage. Help and the reference-only AI study prompt are beginner friendly and confessionally Reformed Baptist.",
+        "Returning Drive authorization remembers a successful first connection test without retaining tokens; Google may still require a reconnect. Explain the Picker key requirements and retain local file selection."
+      ],
+      "prs": []
+    },
     {
       "version": 46,
       "date": "2026-12-19",

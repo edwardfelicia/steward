@@ -9,6 +9,12 @@ const notify=s=>bridge.notice?.(s);
 const disciple=()=>window.StewardDiscipleship||{};
 let mode="overview",step=0,chosenId="",current=null,available=[];
 const steps=["Hymn","Scripture","Discuss","Catechism","Prayer"];
+let resume=null;
+const resumeKey="steward.family.resume.v1";
+function accountScope(){try{return localStorage.getItem("steward.cloud.owner")||"local";}catch{return "local";}}
+try{const r=JSON.parse(sessionStorage.getItem(resumeKey)||"null");if(r?.scope===accountScope()&&["overview","present","prepare"].includes(r.mode)&&Number.isInteger(r.step)&&r.step>=0&&r.step<steps.length)resume=r;}catch{}
+function remember(){try{sessionStorage.setItem(resumeKey,JSON.stringify({scope:accountScope(),mode,step,passage:passageForDisplay()?.id||""}));}catch{}}
+function clearResume(){resume=null;try{sessionStorage.removeItem(resumeKey);}catch{}}
 function passage(){return available.find(p=>p.id===chosenId)||current;}
 function snapshot(){return bridge.snapshot();}
 function prepared(p){return snapshot().worship.familyPrep?.[p.id]||{};}
@@ -41,15 +47,16 @@ function overview(p){
    '<div class="worship-actions family-primary-actions">'+
      '<button type="button" class="btn primary" data-family-flow="start">Begin family worship →</button>'+
      '<button type="button" class="btn secondary" data-family-flow="prepare">Prepare session</button>'+
-     '<button type="button" class="btn text" data-family-flow="share">Share public view ↗</button>'+
+
    '</div><p class="ds-hint">Hymn → Scripture → Discuss → Catechism → Prayer</p>'+
    '</section>'+
+   '<details class="quiet-gear" id="family-worship-options"><summary>More worship options</summary><button type="button" class="btn text" data-family-flow="share">Share public view ↗</button>'+
    '<details class="worship-detail family-flow-practice"><summary>Practice more hymns or catechism questions</summary>'+
      (disciple().hymn?.()||"")+(disciple().catechism?.()||"")+
    '</details>'+
    '<details class="worship-detail family-flow-practice"><summary>Family prayer requests</summary>'+
      (disciple().prayer?.("family")||"")+
-   '</details>';
+   '</details></details>';
 }
 function prepare(p){
  const opt=choices(p);
@@ -140,6 +147,7 @@ function render({passage,passages=[]}={}){
    if(saved&&available.some(p=>p.id===saved))chosenId=saved;
  }
  const p=passageForDisplay();
+ if(resume){if(resume.passage===p.id){mode=resume.mode;step=resume.step;}resume=null;}
  if(mode==="prepare")return prepare(p);
  if(mode==="present")return presentation(p);
  return overview(p);
@@ -210,10 +218,10 @@ root.addEventListener("click",event=>{
  else if(action==="finish"){
    const completed=window.StewardWorship?.completeFamilyPassage?.(p.id);
    if(!completed)return;
-   mode="overview";step=0;chosenId="";
+   mode="overview";step=0;chosenId="";clearResume();
    document.querySelector('[data-tab="today"]')?.click();return;
  }else return;
- window.StewardWorship?.refresh?.();
+ remember();window.StewardWorship?.refresh?.();
  // The previous button disappears on rerender; focus the newly visible stage or heading.
  const destination=root.querySelector?.(mode==="present"?".family-flow-stage":
    mode==="prepare"?".family-flow-prep h2":".family-flow-home h2");
@@ -243,10 +251,10 @@ root.addEventListener("submit",event=>{
  bridge.updateDiscipleship(d=>{d.catechism.current=number;});
  chosenId=id;
  mode=event.submitter?.value==="start"?"present":"overview";step=0;
- notify("Family worship preparation saved.");
+ remember();notify("Family worship preparation saved.");
  window.StewardWorship?.refresh?.();
 });
-const api={render,reset(){mode="overview";step=0;chosenId="";},
+const api={render,reset(){mode="overview";step=0;chosenId="";clearResume();},
   mode:()=>mode};
 window.StewardFamilyFlow=Object.freeze(api);
 })();

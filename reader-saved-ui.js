@@ -37,12 +37,12 @@ function mount({controls,kind,getSource}){
  function driveView(){
   const s=drive?.status();if(!s)return;
   ds('[data-drive-status]').textContent=!s.configured?'Drive API / OAuth setup is not enabled yet. Local audio still works.':(s.notice||'Connect with your Steward Google account and unlocked private sync.')+(s.connected?' '+s.count+' cloud portions, '+size(s.bytes)+'.'+(s.freeBytes!==null?' Drive available: '+size(s.freeBytes)+'.':''):'');
-  ds('[data-drive-connect]').hidden=s.connected;ds('[data-drive-connect]').disabled=!s.configured||!s.available||s.connecting;ds('[data-drive-connect]').textContent=s.connecting?'Testing Drive…':'Connect & test Drive';
+  ds('[data-drive-connect]').hidden=s.connected;ds('[data-drive-connect]').disabled=!s.configured||!s.available||s.connecting;ds('[data-drive-connect]').textContent=s.connecting?'Connecting Drive…':s.previouslyVerified?'Reconnect Drive':'Connect & test Drive';
   ds('[data-drive-disconnect]').hidden=!s.connected&&!s.connecting;ds('[data-drive-retry]').hidden=!s.connected||!s.paused;
   ds('[data-drive-auto]').disabled=!s.connected;ds('[data-drive-auto]').checked=s.auto;
   ds('[data-drive-trash]').hidden=!s.connected||!doc||!voice;ds('[data-drive-trash]').disabled=busy;ds('[data-drive-fetch]').hidden=!s.connected||!doc||!voice||!!record;ds('[data-drive-fetch]').disabled=busy;
  }
- ds('[data-drive-connect]').onclick=async()=>{if(!window.confirm('Connect your Google Drive for encrypted Steward narration archives? Steward will request limited access and create, download, verify and move a tiny synthetic connection-test file to Drive Trash. No personal book or audio is included in the test. Your Firebase plan remains unchanged.'))return;try{await drive.connect();}catch(e){message(e.message);}driveView();};
+ ds('[data-drive-connect]').onclick=async()=>{if(!drive.status().previouslyVerified&&!window.confirm('Connect your Google Drive for encrypted Steward narration archives? Steward will request limited access and create, download, verify and move a tiny synthetic connection-test file to Drive Trash. No personal book or audio is included in the test. Your Firebase plan remains unchanged.'))return;try{await drive.connect();}catch(e){message(e.message);}driveView();};
  ds('[data-drive-settings]').onclick=()=>{controls.closest('dialog')?.close();window.StewardLocalReader?.close?.();if(kind==='bible')window.StewardBible?.leavePage?.();document.querySelector('[data-tab="storage"]')?.click();};
  ds('[data-drive-disconnect]').onclick=()=>drive.disconnect();
  ds('[data-drive-fetch]').onclick=async()=>{

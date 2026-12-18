@@ -101,7 +101,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await b.context.setOffline(true);await q.evaluate(id=>StewardBookFiles.readBook(id,'section-one'),id);
   await q.waitForSelector('#local-reader-body .books-epub-chapter');await q.evaluate(()=>StewardLocalReader.close());await b.context.setOffline(false);
   // Open real Books UI, display archive controls at mobile width.
-  await q.evaluate(id=>{document.querySelector('[data-tab="books"]')?.click();StewardBooks.render();document.querySelector('#books-file-details')?.setAttribute('open','');document.querySelector('#book-drive-details')?.setAttribute('open','');},id);
+  await q.evaluate(id=>{document.querySelector('[data-tab="books"]')?.click();StewardBooks.render();document.querySelector('#books-admin-details')?.setAttribute('open','');document.querySelector('#books-file-details')?.setAttribute('open','');document.querySelector('#book-drive-details')?.setAttribute('open','');},id);
   await q.screenshot({path:'test-output/book-drive-360.png',fullPage:true});
   assert.equal(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   // Wrong recovery key must not import bytes.

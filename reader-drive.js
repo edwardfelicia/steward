@@ -134,7 +134,7 @@ let connection=null,remote=[],bookRemote=[],bibleRemote=[],auto=false,bookAuto=f
 const listeners=new Set();
 function emit(){for(const f of listeners)try{f();}catch{}root.dispatchEvent?.(new Event('steward:voices'));}
 function connected(){return !!connection&&connection.session.valid()&&!controller?.signal.aborted;}
-function status(){return {configured:root.STEWARD_DRIVE_ARCHIVE_ENABLED===true,available:!!root.StewardDriveAuth?.available(),connected:connected(),connecting,picking,auto,active,paused,notice,freeBytes,catalogVersion,count:remote.length,bytes:remote.reduce((n,f)=>n+Number(f.size),0),bookAuto,bibleAuto,bookBusy,bookPaused,bookNotice,bookCount:bookRemote.length,bookBytes:bookRemote.reduce((n,f)=>n+Number(f.size),0),bibleCount:bibleRemote.length,bibleBytes:bibleRemote.reduce((n,f)=>n+Number(f.size),0)};}
+function status(){return {configured:root.STEWARD_DRIVE_ARCHIVE_ENABLED===true,available:!!root.StewardDriveAuth?.available(),connected:connected(),previouslyVerified:!!root.StewardDriveAuth?.previouslyVerified?.(),connecting,picking,auto,active,paused,notice,freeBytes,catalogVersion,count:remote.length,bytes:remote.reduce((n,f)=>n+Number(f.size),0),bookAuto,bibleAuto,bookBusy,bookPaused,bookNotice,bookCount:bookRemote.length,bookBytes:bookRemote.reduce((n,f)=>n+Number(f.size),0),bibleCount:bibleRemote.length,bibleBytes:bibleRemote.reduce((n,f)=>n+Number(f.size),0)};}
 function disconnect(message='Drive disconnected. Local audio and cloud archives are unchanged.'){generation++;controller?.abort();controller=null;connection=null;remote=[];bookRemote=[];bibleRemote=[];bookAuto=bibleAuto=bookBusy=bookPaused=bookDirty=false;bookNotice='';freeBytes=null;catalogVersion++;auto=active=paused=dirty=connecting=picking=false;refreshAt=0;refreshTask=null;notice=message;emit();}
 function failure(err){if(err.authExpired||!connected())disconnect(err.message);else{paused=true;notice=err.message;emit();}}
 async function refresh(force=false){
@@ -152,12 +152,13 @@ async function connect(){
  try{
   const auth=await root.StewardDriveAuth.connect();if(n!==generation||!auth.valid())throw Error('Account changed.');
   const session={...auth,signal:controller.signal},client=createClient(session);
-  notice='Testing encrypted upload, download and cleanup using a tiny synthetic file...';emit();
-  await client.probe();if(n!==generation||!auth.valid())throw Error('Drive account changed.');
+  notice=auth.verified?'Restoring authorization and checking Drive access...':'Testing encrypted upload, download and cleanup using a tiny synthetic file...';emit();
+  if(!auth.verified)await client.probe();if(n!==generation||!auth.valid())throw Error('Drive account changed.');
   connection={session,client};await refresh(true);if(n!==generation)throw Error('Drive connection changed.');
+  auth.markVerified?.();
   connecting=false;
   try{auto=localStorage.getItem('steward.drive-auto.'+auth.ownerKey)==='1';bookAuto=localStorage.getItem('steward.drive-books-auto.'+auth.ownerKey)==='1';bibleAuto=localStorage.getItem('steward.drive-bibles-auto.'+auth.ownerKey)==='1';}catch{}
-  notice='Drive connection test passed (encrypted upload, download and cleanup). Matching audio is fetched when needed.';emit();void pumpBooks();void pump();
+  notice=auth.verified?'Drive reconnected. Matching library files and audio are fetched when needed.':'Drive connection test passed (encrypted upload, download and cleanup). Matching audio is fetched when needed.';emit();void pumpBooks();void pump();
  }catch(e){if(n===generation)disconnect(e.message);throw e;}
 }
 function setAuto(v){
@@ -459,13 +460,13 @@ async function pickBookFile(){
     picker=new p.PickerBuilder().addView(view).setOAuthToken(ctx.c.session.accessToken).setDeveloperKey(key).setAppId(appId).setOrigin(root.location.origin).setMaxItems(1).setTitle('Choose an EPUB or PDF').setCallback(data=>{
      if(data.action===p.Action.CANCEL)finish(null,null);
      else if(data.action===p.Action.PICKED){const docs=data[p.Response.DOCUMENTS]||[];if(docs.length!==1)finish(Error('Select one book at a time.'));else finish(null,docs[0][p.Document.ID]);}
-     else if(data.action===p.Action.ERROR||data.error)finish(Error('Google Picker configuration needs attention. Enable Google Picker API and verify the browser API key restrictions, or choose Local file.'));
+     else if(data.action===p.Action.ERROR||data.error)finish(Error('Google Picker configuration needs attention. In Google Cloud, enable Picker API and allow this website and https://docs.google.com/* on the browser API key. Choose Local file if needed.'));
     }).build();picker.setVisible(true);
    }catch(e){finish(e);}
   });
   ctx.check();if(!id){activity?.finish(task);return null;}
   const file=await ctx.c.client.selectedBook(id,n=>activity?.progress(task,n));ctx.check();activity?.finish(task,'Drive book downloaded','The selected file is ready to attach locally.','books');return file;
- }catch(e){activity?.finish(task,'Drive import needs attention','Check Picker permissions or choose Local file with your device file provider.','books');if(e.authExpired)failure(e);throw e;}
+ }catch(e){activity?.finish(task,'Drive import needs attention','Check Google Picker API and browser key website restrictions (including docs.google.com), or choose Local file.','books');if(e.authExpired)failure(e);throw e;}
  finally{if(ctx.valid()){picking=false;emit();}}
 }
 function voices(){return connected()?Array.from(new Set(remote.map(f=>f.appProperties.voice))).map(id=>({name:'Kokoro '+id.slice(3).replace(/^./,c=>c.toUpperCase())+' (Drive audio)',voiceURI:'kokoro:'+id,lang:id[0]==='a'?'en-US':'en-GB',localService:true,neural:true,savedOnly:true})):[];}
