@@ -1,0 +1,38 @@
+name: Assemble approved saved narration v40
+on:
+  push:
+    branches: [feat/saved-narration-v40-20261218]
+    paths:
+      - scripts/apply-saved-v40.py
+      - .github/workflows/assemble-saved-v40.yml
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/feat/saved-narration-v40-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/saved-narration-v40-20261218
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply scoped integration and check tests
+        run: |
+          python3 scripts/apply-saved-v40.py
+          node --check reader-saved.js
+          node --check reader-saved-ui.js
+          node test/reader-saved.cjs
+          node test/reader-audio.cjs
+          node test/reader-buffered.cjs
+          node test/encrypted-sync.cjs
+      - name: Commit application changes only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html sw.js bible-reader.js local-reader.js books.js books-files.js cloud-sync.js reader-audio.js reader-buffered.js reader-tools.js reader-tools.css release.json READING-AND-LISTENING.md
+          git diff --cached --check
+          git commit -m 'v40: connect opt-in saved narration to both readers'
+          git push origin HEAD:feat/saved-narration-v40-20261218
