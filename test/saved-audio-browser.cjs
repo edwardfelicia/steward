@@ -12,7 +12,7 @@ const fakeEngine=`(function(){${wavFunction}
  window.__renders=0;
  const voices=[{name:'Kokoro Michael',voiceURI:'kokoro:am_michael',lang:'en-US',localService:true,neural:true}];
  window.StewardNeuralSpeech={supported:true,voices:()=>window.__noModel?[]:voices,wav,mount(){},cancel(){},dispose(){},cancelGeneration(){},
- createBatchRenderer(){let closed=false;return {dispose(){closed=true;},async render(...args){window.__batchRenders=(window.__batchRenders||0)+1;const result=await window.StewardNeuralSpeech.render(...args);if(closed)throw Error('cancelled batch');return result;}};},
+ createBatchRenderer(){let closed=false;return {dispose(){closed=true;},async render(...args){window.__batchRenders=(window.__batchRenders||0)+1;(window.__batchTexts||=[]).push(args[0]);if(window.__holdThird&&window.__batchRenders>1)await new Promise(()=>{});const result=await window.StewardNeuralSpeech.render(...args);if(closed)throw Error('cancelled batch');return result;}};},
  render:async()=>{window.__renders++;if(window.__noModel||localStorage.getItem('forbid-render'))throw Error('Unexpected model use');await new Promise(r=>setTimeout(r,window.__renderDelay||20));
  const samples=new Float32Array(24000);for(let i=0;i<samples.length;i++)samples[i]=.02*Math.sin(i/20);return {samples,sampleRate:24000,generationMs:20,backend:'test'};}};
 })();`;
@@ -107,7 +107,7 @@ try{
  assert.equal(await p.evaluate(()=>window.__batchRenders||0),0);
  await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);
  await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
- await p.evaluate(()=>{window.__renderDelay=1000;});
+ await p.evaluate(()=>{window.__renderDelay=1000;window.__holdThird=true;});
  await p.locator('#reader-book-audio [data-saved="whole"]').click();
  await p.waitForFunction(()=>window.__batchRenders===1);
  // This is the owner's reported workflow: close the reader while synthesis
@@ -116,13 +116,15 @@ try{
  assert.equal(await p.locator('#steward-file-reader').isVisible(),false);
  await p.waitForFunction(()=>{const j=StewardLocalReader.queueStatus().jobs[0];return j?.state==='preparing'&&j.segment===2;});
  assert.equal(await p.locator('#narration-queue').isVisible(),true);
- assert.equal(await p.evaluate(()=>__batchRenders),1,'first checkpoint reused; reader close did not cancel generation');
+ assert.match(await p.evaluate(()=>__batchTexts[0]),/next section tests safe narration cleanup/,'first checkpoint reused; reader close did not cancel generation');
+ await p.waitForFunction(()=>window.__batchRenders===2);
  await p.locator('#narration-queue > summary').click();
  await p.screenshot({path:'test-output/narration-queue-active-360.png',fullPage:true});
  // Confirmed work automatically resumes after page reload, while manually
  // paused work stayed paused above. No model call for the two saved segments.
  await p.reload();await p.waitForFunction(()=>StewardLocalReader?.queueStatus().jobs[0]?.state==='ready',null,{timeout:45000});
  assert.equal(await p.evaluate(()=>__batchRenders),checkpoint.segments-2,'confirmed job automatically resumes without regenerating saved segments');
+ assert.match(await p.evaluate(()=>__batchTexts[0]),/Another paragraph gives the checkpoint test/,'only unfinished segment restarts');
  assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),2,'all readable sections saved');
  await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);
  await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
