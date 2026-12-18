@@ -262,7 +262,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       const partial=Number(book.sessionProgress?.[session.id]?.percent);
       return sum+(Number.isFinite(partial)?Math.max(0,Math.min(99,partial))/100:0);
     },0);
-    return Math.min(100,Math.round(earned/sessions.length*100));
+    return sessions.every(s=>book.completed[s.id])?100:Math.min(99,Math.round(earned/sessions.length*100));
   }
   function renderBook(book){
     const entry=currentReading(book);
@@ -283,6 +283,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         <div class="books-overall-caption"><span>${esc(readingStatus(book))}${book.currentPage?" · Page "+book.currentPage:""}</span><strong>${overall}%</strong></div>
         <div class="books-meter books-overall-meter" role="progressbar" aria-label="Overall book reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overall}"><span style="width:${overall}%"></span></div>
       </div>
+      ${book.type==="epub"?`<div class="worship-actions books-reading-actions"><button type="button" class="btn secondary" data-book-action="audio-settings">Audio settings</button><button type="button" class="btn secondary" data-book-action="manage-audio">Manage saved audio</button></div>`:""}
       ${current?`<div class="books-current" id="books-current-session">
         <div class="books-session-eyebrow">${due?(entry.carried?"CARRIED FORWARD · STILL YOUR NEXT READING":"SCHEDULED FOR TODAY"):
           "COMING UP · "+esc(readableDate(entry.date))}</div>
@@ -531,6 +532,16 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(kind==="select"){selectedId=button.dataset.id;preview=null;preparedPrompt=null;render();return;}
     const book=selected();
     if(!book)return;
+    if(kind==="audio-settings"){
+      const session=currentReading(book)?.session||book.plan.sessions[0];
+      if(!session){notice("Create a reading plan before preparing book audio.");return;}
+      try{await window.StewardBookFiles?.readBook?.(book.id,session.id);window.StewardLocalReader?.openAudioSettings?.(book.id);}catch(error){notice(error.message);}
+      return;
+    }
+    if(kind==="manage-audio"){
+      if(!window.StewardSavedAudio?.bookSummary?.(book.id)?.count){notice("No saved narration for this book on this device.");return;}
+      window.StewardSavedAudioUI?.manageBook?.(book.id);return;
+    }
     if(kind==="read-session"){
       const session=book.plan.sessions.find(item=>item.id===button.dataset.session);
       if(!session)return;
@@ -604,7 +615,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       const id=button.dataset.session;
       const s=book.plan.sessions.find(x=>x.id===id);if(!s)return;
       if(kind==="mark"&&!window.confirm("Mark “"+s.label+"” as read?"))return;
-      modify(all=>{
+      const changed=modify(all=>{
         const b=all.find(x=>x.id===book.id);if(!b)return;
         if(kind==="undo")delete b.completed[id];
         else {
@@ -614,6 +625,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         b.updatedAt=stamp();
       });
       render();notice(kind==="mark"?"Reading marked. You can undo it.":"Reading checkmark removed.");
+      if(changed&&kind==="mark")void window.StewardSavedAudioUI?.promptCompletedBook?.(book,books().find(b=>b.id===book.id));
     }else if(kind==="delete"){
       if(!window.confirm("Remove this book and its reading history? Export your backup first if needed."))return;
       modify(all=>{const index=all.findIndex(x=>x.id===book.id);if(index>=0)all.splice(index,1);});
@@ -803,7 +815,10 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       if(session.pageEnd)b.currentPage=Math.max(b.currentPage||0,session.pageEnd);
       b.updatedAt=stamp();
     });
-    if(result)notice("Reading finished. Your next session follows its schedule.");
+    if(result){
+      notice("Reading finished. Your next session follows its schedule.");
+      void window.StewardSavedAudioUI?.promptCompletedBook?.(book,books().find(b=>b.id===book.id));
+    }
     return result;
   }
   async function openFromToday(bookId,sessionId){

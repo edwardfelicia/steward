@@ -9,17 +9,19 @@ function mount({controls,kind,getSource}){
  const audio=window.StewardReaderAudio,buffer=window.StewardBufferedAudio;
  const target=controls.querySelector('.reader-settings-scroll');if(!target)return null;
  const host=document.createElement('section');host.className='reader-saved-card';host.setAttribute('aria-label','Saved narration');
- host.innerHTML='<h3>Keep narration for later</h3><p class="reader-help">Prepare once on a computer or this device, save, then listen again without generating it. Only the current displayed passage or EPUB portion is saved, not the entire book.</p>'+
- '<div class="reader-secondary-actions"><button type="button" data-saved="save">Prepare &amp; save on this device</button><button type="button" data-saved="cancel" hidden>Cancel save</button><button type="button" data-saved="export" disabled>Export saved narration</button><button type="button" data-saved="import">Import narration file</button></div>'+
+ host.innerHTML='<h3>Save narration for later</h3><p class="reader-help">Prepare once, then listen without generating it again. Saved audio stays on this device.</p>'+
+ (kind==='book'?'<div data-whole-card hidden class="reader-whole-card"><strong>Whole book</strong><p class="reader-help">Prepare every readable EPUB section, not only your planned reading. Steward checks storage first and resumes using completed portions.</p><div class="reader-secondary-actions"><button type="button" data-saved="whole">Prepare whole book</button><button type="button" data-saved="whole-pause" hidden>Pause preparation</button></div><progress data-whole-progress max="100" value="0" hidden aria-label="Whole book preparation progress"></progress><p data-whole-status class="reader-help" role="status" aria-live="polite"></p><button type="button" data-saved="delete-book" hidden>Delete this book’s saved audio</button></div>':'')+
+ '<strong>Current reading</strong>'+
+ '<div class="reader-secondary-actions"><button type="button" data-saved="save">Prepare &amp; save on this device</button><button type="button" data-saved="cancel" hidden>Cancel save</button></div><details class="reader-advanced"><summary>Transfer narration between devices</summary><div class="reader-secondary-actions"><button type="button" data-saved="export" disabled>Export saved narration</button><button type="button" data-saved="import">Import narration file</button></div></details>'+
  '<input type="file" data-saved-file accept=".steward-audio,application/octet-stream" hidden><p class="reader-help" data-saved-status role="status" aria-live="polite"></p>'+
- '<details data-saved-library><summary>Saved audio on this device</summary><p class="reader-help" data-saved-usage></p><label>Audio storage limit <select data-saved-limit aria-label="Saved audio storage limit"><option value="128">128 MiB</option><option value="256">256 MiB (default)</option><option value="512">512 MiB</option></select></label><div data-saved-items></div><button type="button" data-saved="refresh">Refresh saved audio</button></details>'+
+ '<details data-saved-library><summary>Saved audio on this device</summary><p class="reader-help" data-saved-usage></p><label>Audio storage limit <select data-saved-limit aria-label="Saved audio storage limit"><option value="128">128 MiB</option><option value="256">256 MiB (default)</option><option value="512">512 MiB</option><option value="1024">1 GiB</option><option value="2048">2 GiB</option><option value="4096">4 GiB</option></select></label><div data-saved-items></div><button type="button" data-saved="more" hidden>Show more recordings</button><button type="button" data-saved="refresh">Refresh saved audio</button></details>'+
  '<p class="reader-help">Opt-in and local only. Saved narration is not encrypted by private sync. Use a trusted device. Signing out hides account recordings; account deletion removes them on this device. Exported files contain audible source content: keep them private. Browser storage can be removed, so export anything important.</p>';
  target.prepend(host);
  const badge=document.createElement('span');badge.className='reader-saved-badge';badge.hidden=true;badge.textContent='Audio ready';
  controls.querySelector('.reader-audio-bar').after(badge);
  const $=s=>host.querySelector(s),button=k=>$('[data-saved="'+k+'"]');
  let revision=0,lookupRun=0,record=null,doc=null,voice='',pending=null,busy=false,ownerEpoch=store.status().epoch;
- let oldVoice=audio.snapshot().voice?.key||'',writing=false,startingSave=false;
+ let oldVoice=audio.snapshot().voice?.key||'',writing=false,startingSave=false,visibleCount=30;
  const message=text=>{$('[data-saved-status]').textContent=text;};
  function cancel(){revision++;pending=null;busy=false;writing=false;button('cancel').hidden=true;}
  function currentDoc(){try{const source=getSource();return source?audio.prepare(source):null;}catch{return null;}}
@@ -30,20 +32,38 @@ function mount({controls,kind,getSource}){
   button('export').disabled=busy||!record||!ready;
   button('cancel').hidden=!pending;
   badge.hidden=!record;badge.textContent=record?'Audio ready - '+voiceName(record.voice):'';
+  wholeUI();
  }
+ function wholeUI(){
+  if(kind!=='book')return;
+  const state=window.StewardLocalReader?.wholeStatus?.()||{},bookId=doc?.catalog?.bookId;
+  const active=!!(bookId&&state.available&&state.bookId===bookId),running=['scanning','preparing'].includes(state.state);
+  $('[data-whole-card]').hidden=!active;
+  button('whole').disabled=busy||running||!voice||!store.status().available;
+  button('whole').textContent=state.state==='paused'?'Resume whole-book preparation':state.state==='ready'?'Check whole-book audio':'Prepare whole book';
+  button('whole-pause').hidden=!running;
+  const progress=$('[data-whole-progress]');progress.hidden=!state.total;progress.value=state.total?Math.round(state.done/state.total*100):0;
+  $('[data-whole-status]').textContent=state.message||'';
+  const summary=bookId?store.bookSummary(bookId):{count:0,bytes:0};
+  button('delete-book').hidden=!summary.count;button('delete-book').disabled=busy||running;
+  button('delete-book').textContent='Delete this book’s audio ('+size(summary.bytes)+')';
+  if(running){button('save').disabled=true;button('import').disabled=true;button('export').disabled=true;}
+ }
+ window.addEventListener('steward:whole-audio',controlsState);
  function library(){
   const entries=store.list(),s=store.status();
   $('[data-saved-usage]').textContent=entries.length+' saved portions, '+size(s.bytes)+' used. Device limit '+size(s.limit)+'. Other accounts are hidden.';
   $('[data-saved-limit]').value=String(s.limit/1048576);
+  if(!$('[data-saved-library]').open)return;
   const rows=[];
-  for(const r of entries){
+  for(const r of entries.slice(0,visibleCount)){
    const row=document.createElement('div');row.className='reader-saved-item';
    const label=document.createElement('span');label.textContent=r.label+' - '+voiceName(r.voice)+' - '+size(r.bytes);
    const del=document.createElement('button');del.type='button';del.textContent='Delete audio';del.dataset.savedDelete=r.id;del.setAttribute('aria-label','Delete saved narration: '+r.label);
    row.append(label,del);rows.push(row);
   }
   if(!rows.length){const p=document.createElement('p');p.className='reader-help';p.textContent=s.available?'No narration saved for this account.':'Saved account narration is locked until sign-in finishes.';rows.push(p);}
-  $('[data-saved-items]').replaceChildren(...rows);
+  $('[data-saved-items]').replaceChildren(...rows);button('more').hidden=entries.length<=visibleCount;
  }
  async function lookup(){
   const n=++lookupRun;record=null;controlsState();
@@ -75,6 +95,7 @@ function mount({controls,kind,getSource}){
   if(s.state==='ready'&&s.buffer?.prepared)void finishSave();
  }
  audio.subscribe(observe);
+ $('[data-saved-library]').addEventListener('toggle',library);
  store.subscribe(()=>{
   const e=store.status().epoch;
   if(ownerEpoch!==e){ownerEpoch=e;refresh();}else{library();void lookup();}
@@ -94,9 +115,13 @@ function mount({controls,kind,getSource}){
  host.addEventListener('click',async e=>{
   const del=e.target.closest('[data-saved-delete]');
   if(del){const r=store.list().find(x=>x.id===del.dataset.savedDelete);if(r&&window.confirm('Delete saved narration for '+r.label+'? Your original book, notes and reading progress stay.')){
-   try{await store.remove(r.id);message('Saved audio removed. Original files and progress are unchanged.');}catch(err){message(err.message);}}return;}
+   try{if(r.context?.bookId)window.StewardLocalReader?.cancelBookAudio?.(r.context.bookId);await store.remove(r.id);message('Saved audio removed. Original files and progress are unchanged.');}catch(err){message(err.message);}}return;}
   const action=e.target.closest('[data-saved]')?.dataset.saved;
+  if(action==='more'){visibleCount+=30;library();return;}
   if(action==='refresh'){await store.refresh();refresh();return;}
+  if(action==='whole'){try{await window.StewardLocalReader.prepareWhole();}catch(err){$('[data-whole-status]').textContent=err.message;}return;}
+  if(action==='whole-pause'){window.StewardLocalReader.pauseWhole();return;}
+  if(action==='delete-book'){if(doc?.catalog?.bookId)manageBook(doc.catalog.bookId);return;}
   if(action==='import'){$('[data-saved-file]').click();return;}
   if(action==='cancel'){cancel();audio.pause('Save preparation cancelled. No recording was saved.');message('Save cancelled. Completed temporary audio may still be used in this reading.');controlsState();return;}
   if(action==='save'){
@@ -136,5 +161,62 @@ function decorateBooks(){
 }
 const root=document.getElementById('books-root');if(root){new MutationObserver(decorateBooks).observe(root,{childList:true,subtree:true});}
 store.subscribe(decorateBooks);
-window.StewardSavedAudioUI=Object.freeze({mount});
+// Prompt only after an explicit, real completion transition, never after narration or a rounded percentage.
+const seen=new Set();let cleanupDialog=null;
+function completed(book){const sessions=book?.plan?.sessions||[];return sessions.length>0&&sessions.every(s=>book.completed?.[s.id]);}
+function coversBook(book,outline){
+ if(!completed(book)||!outline?.units?.length||!outline.sections?.length)return false;
+ const roles=new Map(outline.sections.map(s=>[s.spineIndex,s.role]));
+ const required=outline.units.filter(u=>roles.get(u.spineIndex)!=='omit');
+ return required.length>0&&required.every(u=>book.plan.sessions.some(s=>{
+  if(s.unitStart&&s.unitEnd)return s.outlineId===outline.id&&u.index>=s.unitStart&&u.index<=s.unitEnd;
+  return Number(s.epubStart)>0&&u.spineIndex>=Number(s.epubStart)&&u.spineIndex<=Number(s.epubEnd);
+ }));
+}
+const getBook=id=>window.StewardBridge?.snapshot?.().books?.find(b=>b.id===id);
+const completionKey=b=>JSON.stringify([b.id,b.planVersion,b.plan.sessions.map(s=>[s.id,b.completed?.[s.id]])]);
+function manageBook(id,{completion=false,signature=null,epoch=store.status().epoch}={}){
+ if(cleanupDialog?.open)return;
+ const book=getBook(id),summary=store.bookSummary(id);
+ if(!book||!summary.count||!store.status().available||epoch!==store.status().epoch)return;
+ const dialog=document.createElement('dialog');cleanupDialog=dialog;dialog.className='reader-cleanup-dialog';dialog.setAttribute('aria-label',completion?'Book complete':'Manage saved book audio');
+ const heading=document.createElement('h2');heading.textContent=completion?'Book complete':'Saved narration';
+ const p=document.createElement('p');p.textContent=(completion?'Delete saved narration for ':'Manage saved narration for ')+book.title+'? '+size(summary.bytes)+' in '+summary.count+' saved portions ('+summary.voices.map(voiceName).join(', ')+'). Your book, notes and reading progress stay. Copies exported or on other devices are not removed.';
+ const actions=document.createElement('div');actions.className='reader-secondary-actions';
+ for(const [key,label] of [['delete','Delete narration'],['keep','Keep narration'],['later','Not now']]){
+  const btn=document.createElement('button');btn.type='button';btn.dataset.cleanup=key;btn.textContent=label;if(key==='later')btn.autofocus=true;actions.append(btn);
+ }
+ const status=document.createElement('p');status.setAttribute('role','status');dialog.append(heading,p,actions,status);document.body.append(dialog);
+ let deleting=false;
+ const guard=()=>store.status().epoch===epoch&&(!completion||completed(getBook(id))&&completionKey(getBook(id))===signature);
+ const finish=()=>{if(dialog.open)dialog.close();};
+ const unsubscribe=store.subscribe(()=>{if(store.status().epoch!==epoch)finish();});
+ dialog.addEventListener('close',()=>{unsubscribe();dialog.remove();if(cleanupDialog===dialog)cleanupDialog=null;});
+ dialog.addEventListener('cancel',e=>{if(deleting)e.preventDefault();});
+ dialog.addEventListener('click',async e=>{
+  const action=e.target.closest('[data-cleanup]')?.dataset.cleanup;if(!action||deleting)return;
+  if(action!=='delete'){finish();return;}
+  if(!guard()){status.textContent='Account or completion changed. Nothing deleted.';return;}
+  deleting=true;for(const btn of actions.children)btn.disabled=true;
+  try{
+   window.StewardLocalReader?.cancelBookAudio?.(id);
+   const result=await store.removeBook(id,summary.ids,guard);
+   window.StewardBridge?.notice?.('Deleted '+result.count+' saved narration portions ('+size(result.bytes)+' of audio). Book and reading history kept.');
+   finish();
+  }catch(err){status.textContent=err.message;deleting=false;for(const btn of actions.children)btn.disabled=false;}
+ });
+ dialog.showModal();
+}
+async function promptCompletedBook(before,after){
+ if(!after||completed(before)||!completed(after)||!store.bookSummary(after.id).count)return;
+ const epoch=store.status().epoch,signature=completionKey(after);
+ if(seen.has(signature))return;
+ try{
+  const outline=await window.StewardBookFiles?.getOutline?.(after.id);
+  const current=getBook(after.id);
+  if(store.status().epoch!==epoch||!current||!completed(current)||completionKey(current)!==signature||!coversBook(current,outline))return;
+  seen.add(signature);manageBook(after.id,{completion:true,signature,epoch});
+ }catch{/* Unknown edition/coverage: leave manual cleanup available. */}
+}
+window.StewardSavedAudioUI=Object.freeze({mount,manageBook,promptCompletedBook,coversBook});
 })();

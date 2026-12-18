@@ -4,11 +4,14 @@
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const decoder=new TextDecoder("utf-8");
   let dialog,active=null,ticket=0,progressTimer=null,readerTools=null;
+  let whole=null,wholeSerial=0;
+  const wholeNotify=()=>window.dispatchEvent(new Event('steward:whole-audio'));
+  const mib=n=>(n/1048576).toFixed(1)+' MiB';
   function updateNarration(local,index){
     if(active!==local||!readerTools)return;
     const body=document.getElementById("local-reader-body");
     const nodes=Array.from(body.querySelector(".books-epub-chapter")?.children||[]);
-    readerTools.setContent({id:local.audioId+":"+index,title:local.title+" - "+index,catalog:local.catalog,blocks:nodes.map((element,i)=>({
+    readerTools.setContent({id:local.audioId+":"+index,title:local.title+" - "+index,catalog:local.catalog,savedId:canonicalAudioId(local,index),blocks:nodes.map((element,i)=>({
       element,text:element.textContent||"",label:element.tagName==="H3"?"Heading":"Paragraph "+(i+1)}))});
   }
   function readerPref(name,fallback) {
@@ -115,6 +118,7 @@
     return dialog;
   }
   function cleanup({discard=false}={}){
+    pauseWhole('Preparation paused when the reader closed. Saved portions are kept.');whole=null;
     readerTools?.clear();
     clearTimeout(progressTimer);
     if(!discard&&active?.kind==="epub"&&active.session)persistEpubProgress();
@@ -251,9 +255,10 @@
     for(const part of parts){if(!part||part===".")continue;if(part==="..")out.pop();else out.push(part);}
     return out.join("/");
   }
-  async function epubContents(file){
+  async function epubContents(file,identify=false){
     if(file.size>40_000_000)throw Error("EPUB file exceeds the 40 MB limit.");
-    const zip=zipEntries(await file.arrayBuffer());
+    const bytes=await file.arrayBuffer(),zip=zipEntries(bytes);
+    let editionHash='';if(identify)try{editionHash=await window.StewardSavedAudio?.hash(bytes)||'';}catch{}
     if(zip.entries.has("META-INF/encryption.xml")){
       const encryption=await decodeEntry(zip,"META-INF/encryption.xml");
       if(/EncryptedData|RightsManagement|adobe|fairplay/i.test(encryption))
@@ -313,10 +318,10 @@
       packageDoc.getElementsByTagNameNS?.("*","metadata")?.[0];
     const fields=meta?Array.from(meta.children):[];
     const byName=name=>String(fields.find(n=>n.localName===name)?.textContent||"").trim();
-    return {zip,sections:sections.slice(0,1500),tocTitles,
+    return {zip,sections:sections.slice(0,1500),sectionCount:sections.length,editionHash,tocTitles,
       title:byName("title"),author:byName("creator")};
   }
-  function safeChapter(markup){
+  function safeChapter(markup,strict=false){
     const documentHtml=new DOMParser().parseFromString(markup,"text/html");
     for(const node of documentHtml.querySelectorAll(
       "script,style,noscript,svg,iframe,object,embed,form,link,meta,video,audio,canvas,figure,img"))
@@ -337,11 +342,12 @@
     if(!nodes.length)nodes=[documentHtml.body];
     let total=0;
     const result=[];
+    if(strict&&nodes.length>1600)throw Error('This EPUB section exceeds the supported text limit; whole-book preparation cannot safely include it.');
     for(const node of nodes.slice(0,1600)){
       const plain=(node.textContent||"").trim();
       if(!plain)continue;
       total+=plain.length;
-      if(total>300000)break;
+      if(total>300000){if(strict)throw Error('This EPUB section exceeds the supported text limit.');break;}
       const sourceTag=node.tagName.toLowerCase();
       const tag=/^h[1-6]$/.test(sourceTag)?"h3":
         sourceTag==="blockquote"?"blockquote":"p";
@@ -351,8 +357,8 @@
     }
     return result.join("")||"<p>No readable text in this section.</p>";
   }
-  function chapterBlocks(markup){
-    const safe=safeChapter(markup);
+  function chapterBlocks(markup,strict=false){
+    const safe=safeChapter(markup,strict);
     if(safe==="<p>No readable text in this section.</p>")return [];
     const dom=new DOMParser().parseFromString(safe,"text/html");
     return Array.from(dom.body.children).map(node=>{
@@ -511,6 +517,7 @@
   async function showUnit(delta){
     const local=active;
     if(!local||local.kind!=="epub"||!local.unitMode)return;
+    pauseWhole("Preparation paused when you changed portions. Saved audio is kept.");
     readerTools?.clear("Opening the next planned portion.");
     if(delta!==0)persistEpubProgress();
     const requested=Math.max(local.unitStart,Math.min(local.unitEnd,local.unitIndex+delta));
@@ -557,6 +564,7 @@
   async function showChapter(delta){
     const local=active;
     if(!local||local.kind!=="epub")return;
+    pauseWhole("Preparation paused when you changed sections. Saved audio is kept.");
     readerTools?.clear("Opening the next EPUB section.");
     const oldIndex=local.index;
     if(delta!==0)persistEpubProgress();
@@ -613,6 +621,7 @@
       onMap:opts.onMap,onComplete:opts.onComplete,
       progress:opts.progress||{},title:opts.title||"EPUB",
       catalog:{bookId:String(opts.bookId||""),sessionId:String(opts.session?.id||""),outlineId:String(opts.outline?.id||"")},
+      audioEdition:String(opts.fileId||opts.fileName||file.name||opts.title||"epub")+":"+file.size,
       audioId:String(opts.fileId||opts.fileName||file.name||opts.title||"epub")+":"+file.size+":"+(opts.session?.id||"")};
     setReaderTitle(opts);
     document.getElementById("local-reader-body").innerHTML=
@@ -622,7 +631,7 @@
     else element.setAttribute("open","");
     try{
       const local=active;
-      const contents=await epubContents(file);
+      const contents=await epubContents(file,true);
       if(!local||active!==local)return;
       local.contents=contents;
       if(local.session?.unitStart&&local.session?.unitEnd){
@@ -675,5 +684,120 @@
         '<p class="books-warning">'+esc(error.message)+'</p><p>Use a lawful DRM-free EPUB. Steward does not bypass publisher restrictions.</p>';
     }
   }
-  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter});
+  function canonicalAudioId(local,index){
+    if(!local?.catalog?.bookId||!local.contents?.editionHash)return undefined;
+    return JSON.stringify(['epub-audio-v1',local.catalog.bookId,local.contents.editionHash,index.startsWith('unit:')?local.catalog.outlineId:'spine',index]);
+  }
+  function wholeStatus(){
+    const available=!!(active?.kind==='epub'&&active.catalog?.bookId&&active.contents?.editionHash);
+    return {available,bookId:active?.catalog?.bookId||'',...(whole?.local===active?{state:whole.state,message:whole.message,done:whole.done,total:whole.total}: {state:'idle',message:'',done:0,total:0})};
+  }
+  function pauseWhole(message='Preparation paused. Completed portions are kept.'){
+    if(!whole||!['scanning','preparing'].includes(whole.state))return;
+    ++wholeSerial;whole.state='paused';whole.message=message;
+    // Cancel only the batch's own outstanding synthesis, never unrelated playback.
+    if(whole.rendering)window.StewardNeuralSpeech?.cancelGeneration?.();
+    whole.rendering=false;wholeNotify();
+  }
+  function cancelBookAudio(bookId){
+    if(active?.catalog?.bookId!==String(bookId))return;
+    pauseWhole('Preparation stopped. Saved audio can be managed below.');
+    if(whole){whole=null;wholeNotify();}
+    window.StewardReaderAudio?.stopOwner?.('book');
+  }
+  async function prepareWhole(){
+    const local=active,store=window.StewardSavedAudio, audio=window.StewardReaderAudio,engine=window.StewardNeuralSpeech,buffer=window.StewardBufferedAudio;
+    if(!wholeStatus().available)throw Error('Open a locally imported EPUB from your Books library first.');
+    if(!store?.status().available)throw Error('Saved narration is unavailable until the account is restored.');
+    if(whole&&['scanning','preparing'].includes(whole.state))return;
+    const selected=audio.snapshot(),voiceKey=selected.voice?.key||'',voice=voiceKey.split('|')[0].replace(/^kokoro:/,'');
+    if(!voiceKey.startsWith('kokoro:'))throw Error('Choose a downloaded natural voice in Playback first.');
+    const canRender=()=>engine.voices().some(v=>v.voiceURI==='kokoro:'+voice);
+    if(!canRender())throw Error('Install the natural voice pack in Playback before preparing a book.');
+    const book=window.StewardBridge?.snapshot?.().books?.find(b=>b.id===local.catalog.bookId);
+    if(!book)throw Error('Open this EPUB from your Books library.');
+    const sessions=book.plan?.sessions||[];
+    const useUnits=!!local.unitMode;
+    if(sessions.some(s=>useUnits?!s.unitStart||!s.unitEnd:s.unitStart||s.unitEnd))
+      throw Error('This plan mixes EPUB layouts. Use a consistent chapter or automatic unit plan before preparing the whole book.');
+    if(local.contents.sectionCount>local.contents.sections.length)throw Error('This EPUB has more sections than Steward supports.');
+    audio.reset();
+    const id=++wholeSerial,ownerEpoch=store.status().epoch,backend=selected.prefs.backend;
+    const run=whole={local,state:'scanning',message:'Checking all readable EPUB sections...',done:0,total:0,rendering:false};
+    const valid=()=>id===wholeSerial&&whole===run&&active===local&&store.status().available&&store.status().epoch===ownerEpoch&&audio.snapshot().voice?.key===voiceKey&&audio.snapshot().prefs.backend===backend&&!document.hidden;
+    const check=()=>{if(!valid())throw Error('Preparation interrupted. Saved portions are kept.');};
+    const update=(message)=>{run.message=message;wholeNotify();};
+    // Each source is reconstructed using the same sanitizer and portion boundaries as the reader.
+    function source(blocks,index){
+      const unit=index.startsWith('unit:'),n=Number(index.split(':')[1]),session=sessions.find(s=>unit?n>=s.unitStart&&n<=s.unitEnd:n+1>=s.epubStart&&n+1<=s.epubEnd);
+      const catalog={...local.catalog,sessionId:String(session?.id||'')};
+      const nodes=Array.from(new DOMParser().parseFromString(blocks.map(b=>b.html).join(''),'text/html').body.children);
+      return audio.prepare({owner:'book',id:local.audioEdition+':'+catalog.sessionId+':'+index+':displayed',savedId:canonicalAudioId(local,index),title:local.title+' - '+index,catalog,
+        blocks:nodes.map((node,i)=>({text:node.textContent||'',label:node.tagName==='H3'?'Heading':'Paragraph '+(i+1)}))});
+    }
+    async function* documents(){
+      for(let i=0;i<local.contents.sections.length;i++){
+        check();const raw=await decodeEntry(local.contents.zip,local.contents.sections[i]);check();
+        const blocks=chapterBlocks(raw,true);
+        if(!blocks.length)continue;
+        if(!useUnits){yield source(blocks,'section:'+i);continue;}
+        const units=local.outline.units.filter(u=>u.spineIndex===i+1);
+        let next=1;
+        for(const u of units){
+          if(u.fromBlock!==next||u.toBlock>blocks.length||u.toBlock<u.fromBlock)throw Error('The EPUB outline no longer covers the complete text. Re-import the matching edition.');
+          yield source(blocks.slice(u.fromBlock-1,u.toBlock),'unit:'+u.index);next=u.toBlock+1;
+        }
+        if(next!==blocks.length+1)throw Error('The EPUB outline does not include every readable block. Reanalyze before preparing.');
+      }
+    }
+    wholeNotify();
+    try{
+      let count=0,missing=0,words=0,already=0;
+      for await(const doc of documents()){
+        check();const chunks=buffer.chunksFor(doc);
+        if(!doc.words.length||doc.words.length>3600||!chunks.length||chunks.length>500)
+          throw Error('One EPUB section is too long to save safely. Use an automatic unit plan with smaller portions.');
+        count++;const existing=await store.lookup(doc,voice);check();
+        if(existing)already++;else{missing++;words+=doc.words.length;}
+        run.total=count;update('Checking the book: '+count+' readable portions found...');
+      }
+      if(!count)throw Error('There is no supported readable EPUB text to prepare.');
+      const space=await store.space();check();
+      const estimate=words*16000;
+      run.done=already;run.total=count;
+      const warning=estimate>space.available?'\n\nEstimated audio exceeds current available space. Increase the storage allowance or free space if needed. Preparation stops safely at the limit.':'';
+      const question='Prepare the whole EPUB in '+selected.voice.name+'?\n\n'+count+' readable portions, '+already+' already saved. Estimated additional audio: '+mib(estimate)+'. Available within the app/browser allowance: '+mib(space.available)+'.'+warning+'\n\nIncludes readable front/back matter, not just scheduled readings. Keep Steward open. Completed portions are saved privately and reused after interruption. No reading is marked complete. Only use lawful copies; local audio is not encrypted by private sync.';
+      if(!window.confirm(question)){run.state='paused';update('Not started. Change the storage limit or resume when ready.');return;}
+      try{navigator.storage?.persist?.().catch(()=>{});}catch{}
+      run.state='preparing';run.done=0;update('Verifying saved portions and preparing missing audio...');
+      for await(const doc of documents()){
+        check();let savedRecord=null;
+        if(await store.lookup(doc,voice)){
+          try{savedRecord=await store.load(doc,voice);}catch(e){check();throw Error('A saved portion could not be verified. Delete its damaged recording and resume. '+e.message);}
+        }
+        check();
+        if(!savedRecord){
+          const chunks=buffer.chunksFor(doc),prepared=[];let bytes=0;
+          for(const c of chunks){
+            check();update('Preparing portion '+(run.done+1)+' of '+run.total+' ('+(prepared.length+1)+'/'+chunks.length+' audio segments).');
+            run.rendering=true;let result;
+            try{result=await engine.render(c.text,voice,backend);}finally{run.rendering=false;}
+            check();const blob=engine.wav(result.samples,result.sampleRate);bytes+=blob.size;
+            if(bytes>64*1048576)throw Error('A portion exceeds the 64 MiB audio limit. Saved portions remain available.');
+            prepared.push({...c,blob,duration:result.samples.length/result.sampleRate});
+          }
+          await store.save({doc,voice,chunks:prepared},valid);check();
+        }
+        run.done++;update(run.done+' of '+run.total+' portions verified and saved.');
+      }
+      check();run.state='ready';update('Whole book audio ready: '+run.total+' readable portions verified for '+selected.voice.name+'.');
+    }catch(e){
+      if(whole===run&&id===wholeSerial){run.state='paused';run.rendering=false;update(e.message+' Completed recordings are kept. Resume to retry.');}
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseWhole('Preparation paused when Steward was hidden. Resume with the app open.');});
+  window.addEventListener('pagehide',()=>pauseWhole());
+  window.addEventListener('steward:narration-owner',()=>{pauseWhole('Account changed. Saved portions remain scoped to the original account.');whole=null;wholeNotify();});
+  window.addEventListener('steward:saved-audio',()=>{if(whole&&['scanning','preparing'].includes(whole.state)&&!window.StewardSavedAudio.status().available)pauseWhole('Account changed.');});
+  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,wholeStatus,cancelBookAudio});
 })();

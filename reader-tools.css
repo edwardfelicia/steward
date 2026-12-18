@@ -132,3 +132,18 @@
 .reader-saved-item button{flex:0 0 auto;max-width:95px}
 .books-saved-audio{display:block;font-size:10px;margin-top:2px;color:var(--muted)}
 .books-saved-audio[hidden]{display:none}
+
+/* v41: simple, consistent setup in the existing modal, not the reader viewport. */
+.reader-settings-switch button{min-width:0;font-size:12px;padding-inline:6px}
+.reader-advanced{border-top:1px solid var(--rt-line);padding:5px 0;margin:12px 0}
+.reader-advanced>summary{cursor:pointer;font-weight:650;min-height:44px;padding-block:12px}
+.reader-advanced .reader-settings-grid{margin-bottom:12px}
+.reader-preset-row{margin-bottom:6px;padding:10px 0}
+.reader-preset-row .reader-secondary-actions{margin:6px 0}
+.reader-whole-card{border:1px solid var(--rt-line);border-radius:12px;padding:12px;margin:12px 0}
+.reader-whole-card progress{width:100%;accent-color:var(--rt-accent)}
+.reader-saved-panel{min-width:0}
+.reader-cleanup-dialog{width:min(480px,calc(100vw - 24px));box-sizing:border-box;max-height:85dvh;overflow:auto;padding:20px;border:1px solid var(--line,#888);border-radius:16px;background:var(--paper,#fff);color:var(--ink,#222);font:15px/1.55 system-ui,sans-serif}
+.reader-cleanup-dialog::backdrop{background:#0007}
+.reader-cleanup-dialog h2{font-size:20px;margin:0 0 12px}
+.reader-cleanup-dialog button{min-height:44px;padding:8px 12px;border:1px solid var(--line,#888);border-radius:8px;background:var(--soft,#eee);color:var(--ink,#222);font:inherit;cursor:pointer}
