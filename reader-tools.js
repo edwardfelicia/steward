@@ -101,7 +101,7 @@
             <label>Sleep timer<select data-ra-pref="sleep" aria-label="Sleep timer"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
             <label data-ra-scope-label hidden>Read from<select data-ra-scope aria-label="Narration scope"><option value="passage">Planned verses</option><option value="all">All displayed verses</option></select></label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="highlight"> Highlight current verse / paragraph</label>
-            <label class="reader-check"><input type="checkbox" data-ra-pref="remember"> Remember listening place on this device</label>
+            <label class="reader-check"><input type="checkbox" data-ra-pref="remember"> Remember listening place on this device</label><label class="reader-check"><input type="checkbox" data-ra-pref="pocket"> Pocket listening for prepared audio</label><label class="reader-check"><input type="checkbox" data-ra-pref="autoNext"> Continue to the next prepared EPUB section (optional)</label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="follow"> Follow narrated text (optional)</label>
             <label>Performance<select data-ra-pref="backend" aria-label="Natural speech performance"><option value="cpu">Reliable CPU (recommended)</option><option value="gpu">Try graphics acceleration (experimental)</option></select></label>
           </div>
@@ -115,7 +115,7 @@
           <p class="reader-help">Styles adjust pacing, not AI emotion. Natural audio preserves pitch when speed changes. Skips use actual generated audio seconds where available; system voices and text-position jumps remain approximate. Prepare-first is limited to 3,600 words and 64 MiB of temporary audio. Graphics is experimental and falls back to CPU if unavailable; no voice is changed silently.</p>
           <details class="reader-voice-help"><summary>More voices, offline listening &amp; limitations</summary>
             <p class="reader-help">Install or download English (US), English (UK), English (Australia) or other voices in your device's text-to-speech / accessibility settings, then refresh this list. Available names and accents depend on your device and browser. Steward cannot install voices or promise hundreds of voices.</p>
-            <p class="reader-help">No book text is sent by Steward to a remote AI or narration service. Only voices reported as local are used; verify your device's downloaded voices offline. Playback pauses when Steward is hidden or the screen locks. Background and lock-screen audio are not promised. Resume may repeat a few words on engines without word timing.</p>
+            <p class="reader-help">No book text is sent by Steward to a remote AI or narration service. Only voices reported as local are used; verify your device's downloaded voices offline. Fully prepared audio uses a single native media track for pocket listening when supported. Keep Steward open, start playback before locking the phone, and use supported headset or lock-screen controls. Streaming synthesis and system voices pause when hidden. Browser or OS suspension can still interrupt playback. Listening never completes a reading automatically.</p>
           </details>
         </div>
       </details>`;
@@ -234,7 +234,7 @@
       button('cancel-prepare').hidden=!(own&&s.state==='preparing');
       button('follow').disabled=!s.prefs.follow||!own;
       const prep=query('[data-ra-prepared-progress]');prep.hidden=!(own&&s.buffer);prep.value=own?s.buffer?.progress||0:0;
-      const buf=own?s.buffer:null,bufText=buf?(buf.preparing?'Prepared '+buf.progress+'% of this reading. No autoplay.':buf.prepared?'This reading is prepared.':Math.round(buf.buffered)+' seconds of audio ready ahead.'):'Use Listen now or prepare the reading first.';
+      const buf=own?s.buffer:null,bufText=buf?(buf.preparing?'Prepared '+buf.progress+'% of this reading. No autoplay.':buf.pocket?'Pocket track ready: lock the screen or use your earphones.':buf.prepared?'This reading is prepared.':Math.round(buf.buffered)+' seconds of audio ready ahead.'):'Use Listen now or prepare the reading first.';
       if(query('[data-ra-buffer-status]').textContent!==bufText)query('[data-ra-buffer-status]').textContent=bufText;
       query('[data-ra-performance]').textContent=buf?('Engine: '+buf.backend+'. '+(buf.slow?'Generation is slower than playback on this device. Prepare first or explicitly choose a device voice.':buf.generated>1?'Preparing upcoming speech while you listen.':'Performance is measured locally; nothing is reported.')):'';
       voices();
@@ -296,7 +296,7 @@
       if(action==='both'){setAppearance(kind==='bible'?'book':'bible',appearance(kind));status.textContent='Appearance copied to both readers on this device.';}
     });
     // Appearance and voice controls share a modal sheet; opening it never resizes text.
-    const api={kind,refreshAppearance,
+    const api={kind,refreshAppearance,sourceForPlay,
       closeVoice:()=>{settings.open=false;},
       toggleAppearance:()=>{settings.open=false;appearanceHost.hidden=!appearanceHost.hidden;
         root.querySelector('[aria-controls="'+appearanceHost.id+'"]')?.setAttribute('aria-expanded',String(!appearanceHost.hidden));},

@@ -780,6 +780,22 @@
   }
   function pauseWhole(){const j=wholeStatus();if(j.key)return pauseJob(j.key);}
   function cancelWhole(){const j=wholeStatus();if(j.key)return cancelJob(j.key);}
+  async function continuePreparedAudio(voice){
+    // Never generate or download new audio after a passive auto-advance.
+    // Respect the current planned range; no completion or next-session mutation.
+    const local=active;if(local?.kind!=="epub"||!dialog?.open||!readerTools?.sourceForPlay)return false;
+    const next=local.unitMode?local.unitIndex<local.unitEnd:local.index<(Number.isInteger(local.end)?local.end:local.contents.sections.length-1);
+    if(!next)return false;
+    try{
+      if(local.unitMode)await showUnit(1);else await showChapter(1);
+      if(active!==local||!dialog.open)return false;
+      const source=readerTools.sourceForPlay(),a=window.StewardReaderAudio;if(!source||!a.snapshot().prefs.autoNext)return false;
+      const doc=a.prepare(source),record=await window.StewardSavedAudio.lookup(doc,voice);
+      if(active!==local||!dialog.open||!a.snapshot().prefs.autoNext||a.snapshot().owner)return false;
+      if(!record){window.StewardActivity?.post("next-audio:"+doc.key,"Next section needs audio","Prepare or download the next section before continuing. Reading checkmarks are unchanged.","books");return false;}
+      a.play(source);return true;
+    }catch{return false;}
+  }
   function openAudioSettings(bookId){if(active?.catalog?.bookId===String(bookId)&&active.contents)readerTools?.openSettings?.('saved');}
   async function pauseBookQueue(bookId){
     const id=String(bookId);if(!enabled())return;
@@ -959,5 +975,5 @@
   // Load only after the real account scope is restored; no stale marker inference.
   if(enabled())void restoreQueue();
   window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,cancelWhole,wholeStatus,cancelBookAudio,openAudioSettings,
-    queueStatus,pauseJob,resumeJob,cancelJob,setKeepAwake,setPrepMode,suspendQueue,pauseBookQueue});
+    queueStatus,pauseJob,resumeJob,cancelJob,setKeepAwake,setPrepMode,suspendQueue,pauseBookQueue,continuePreparedAudio});
 })();
