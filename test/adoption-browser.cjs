@@ -380,7 +380,8 @@ async function booksMobile(browser){
       "Mark read never breaks across lines on a phone");
     assert.match(await rows.nth(1).innerText(),/When Enough Becomes a System/);
     await fits(p,"Mobile book reading sessions");
-    await click(p,"#books-ai-import>summary");
+    await click(p,"#books-admin-details>summary");
+  await click(p,"#books-ai-import>summary");
     assert.equal(await p.locator("#books-custom-ai-details").evaluate(node=>node.open),false,
       "Optional custom AI section remains collapsed inside EPUB setup");
     assert.equal(await p.locator("#books-import-text").isVisible(),false);
