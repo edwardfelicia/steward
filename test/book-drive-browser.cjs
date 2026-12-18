@@ -70,7 +70,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   // New signed-in PDF attaches through production import. Automatic book
   // backup is independent of narration consent.
   const pdfId=await p.evaluate(async()=>{
-   const id='synthetic-pdf-book',file=new File(['%PDF-1.4\nOriginal synthetic PDF fixture\n%%EOF'],'original-test.pdf',{type:'application/pdf'});
+   const id='book-synthetic-pdf',file=new File(['%PDF-1.4\nOriginal synthetic PDF fixture\n%%EOF'],'original-test.pdf',{type:'application/pdf'});
    StewardBridge.updateBooks(all=>all.push({id,title:'Original PDF',type:'pdf',plan:{title:'PDF plan',sessions:[{id:'pdf-one',label:'Pages',pageStart:1,pageEnd:1}]}}));
    await StewardBookFiles.saveFile(file,id);return id;
   });
