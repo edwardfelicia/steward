@@ -126,7 +126,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
    window.google={picker:{DocsView:View,PickerBuilder:Builder,ViewId:{DOCS:'docs'},Action:{PICKED:'picked',CANCEL:'cancel',ERROR:'error'},Response:{DOCUMENTS:'docs'},Document:{ID:'id'}}};
    document.querySelector('[data-tab="books"]').click();
   });
-  await q.locator('.books-quick-epub [data-file-action="drive-pick"]').click();
+  await q.locator('#books-library-add>summary').click();await q.locator('.books-quick-epub [data-file-action="drive-pick"]').click();
   await q.waitForFunction(()=>StewardBridge.snapshot().books.some(b=>b.title==='Selected original'&&b.mediaSize>0));
   assert.equal(await q.evaluate(async()=>{const b=StewardBridge.snapshot().books.find(b=>b.title==='Selected original');return (await StewardBookFiles.get(b.id)).name;}),'Selected original.pdf');
   await q.locator('#books-quick-epub-upload').setInputFiles({name:'Local original.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nLocal synthetic file\n%%EOF')});

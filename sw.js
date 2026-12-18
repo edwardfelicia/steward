@@ -2,8 +2,8 @@
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
 // v37 adds on-device Read Aloud and device-local reader appearance controls.
 // EPUB structure-based automatic plans refresh cached reader code and work offline.
-const CACHE_NAME = "steward-shell-v47";
-const RELEASE=47,CONTROL="steward-release-control-v1";
+const CACHE_NAME = "steward-shell-v50";
+const RELEASE=50,CONTROL="steward-release-control-v1";
 const PRELOAD = [
   "./",
   "./index.html",

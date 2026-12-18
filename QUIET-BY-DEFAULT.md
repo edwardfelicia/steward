@@ -16,3 +16,11 @@ Permanent release acceptance criteria, not just one screen redesign.
 Owner confirmed the real Google Picker import issue is resolved after permitting Google Picker API and Google Drive API on the existing Firebase browser key. Application restrictions were None, so missing API permissions are the likely cause, not a missing referrer. Do not change a working key without a planned security review. On restricted keys the documented referrer requirements still apply. Reconnect is user-initiated; no long-lived token is stored.
 
 The normal storage view should summarize readiness and backup state. Put technical counts, disconnect, permissions help and backup changes behind a labelled disclosure. Keep error recovery reachable. Never lose contextual Bible reference, verse position, or an existing private note when resuming the same account and plan.
+
+## v49–v50 refinement
+
+Private worship is Scripture, Reflect, Prayer with an overview; prayer itself is not the optional prayer-request database. Family worship always offers Scripture, discussion and prayer, honoring disabled optional hymn and catechism modules. Changing steps or returning to the overview never completes readings. Keep prior progress and private notes intact. Family preparation and share are explicit actions.
+
+For established libraries, collapse book switching, additions, audio administration, schedule, plan import and removal. Keep the current reading and visible progress first. A Done action closes the settings; missing local files open the appropriate recovery controls. No need to repeatedly configure already-ready books.
+
+v48, v49 and v50 changes are bundled in the v50 release candidate. Each milestone is a separate commit; use one full verification gate and one production update rather than three successive user upgrades.

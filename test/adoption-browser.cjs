@@ -403,6 +403,8 @@ async function booksMobile(browser){
     assert.match(await rows.nth(1).innerText(),/When Enough Becomes a System/);
     await fits(p,"Mobile book reading sessions");
     assert.equal(await p.locator("#books-admin-details").evaluate(node=>node.open),false,"Book administration hidden by default");
+    assert.equal(await p.locator("#books-library-add").evaluate(node=>node.open),false,"Book additions are not advertised after setup");
+    assert.equal(await p.locator("#books-switch-details").evaluate(node=>node.open),false,"Other book choices appear on demand");
     assert.equal(await p.locator('[data-book-action="audio-settings"]').isVisible(),false);
     await click(p,"#books-admin-details>summary");
     await click(p,"#books-ai-import>summary");
@@ -429,6 +431,10 @@ async function booksMobile(browser){
     await click(p,"#books-notes-details>summary");
     const after=(await snapshot(p)).books.find(b=>b.id==="book-mobile-reading");
     assert.deepEqual(after,before,"Expanding reading controls cannot mutate notes, sessions or progress");
+    await click(p,'[data-book-action="close-settings"]');
+    assert.equal(await p.locator("#books-admin-details").evaluate(node=>node.open),false,"Done closes book settings");
+    await p.reload({waitUntil:"domcontentloaded"});await visible(p,"#screen-books .books-overall-meter");
+    assert.equal(await p.locator("#books-admin-details").evaluate(node=>node.open),false,"Refresh returns to reading, not settings");
     await fits(p,"Mobile book advanced planning controls");
     assert.deepEqual(errors,[],"No Books page errors");
     console.log("PASS: 360px Books progress, compact sessions, preserved state and EPUB-specific optional AI prompt.");

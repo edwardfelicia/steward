@@ -1,6 +1,19 @@
 {
-  "version": 47,
+  "version": 50,
   "history": [
+    {
+      "version": 50,
+      "date": "2026-12-19",
+      "title": "Quiet everyday use: refinements through v50",
+      "priority": "normal",
+      "changes": [
+        "v48 milestone: concise storage readiness and hidden backup administration; restore contextual Bible passage, verse position and note association safely on refresh. Correct Picker troubleshooting following the owner’s successful API-permission test.",
+        "v49 milestone: Scripture, Reflect and Prayer guided private worship with an Overview; prayer help even when request tracking is disabled. Family worship respects optional hymn and catechism choices, with a resumable overview and beginner discussion prompts.",
+        "v50 milestone: collapse book switching and additions into compact disclosures, put administration and removal behind settings, and close completed setup controls. Preserve current reading, explicit completion, notes, files and encrypted archives.",
+        "v48 and v49 are development milestones delivered together in this v50 release; neither is a separately deployed version."
+      ],
+      "prs": []
+    },
     {
       "version": 47,
       "date": "2026-12-19",

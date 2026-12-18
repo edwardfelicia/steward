@@ -129,7 +129,7 @@ function presentation(p){
    '<div class="family-flow-stage" tabindex="-1" role="group" aria-label="Step '+(step+1)+' of '+steps.length+': '+esc(steps[step])+'">'+stageContent(p)+'</div>'+
    '<div class="worship-actions family-primary-actions">'+
      (step>0?'<button class="btn secondary" type="button" data-family-flow="previous">← Back</button>':
-       '<button class="btn text" type="button" data-family-flow="back">Exit session</button>')+
+       "")+
      (isLast?'<button class="btn primary" type="button" data-family-flow="finish">Finish worship → Today</button>':
        '<button class="btn primary" type="button" data-family-flow="next">Next: '+esc(steps[step+1])+' →</button>')+
      '<button class="btn text" type="button" data-family-flow="back">Overview</button>'+
