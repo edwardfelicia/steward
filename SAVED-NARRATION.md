@@ -74,3 +74,8 @@ Each completed segment is saved in a separate local preparation checkpoint, with
 **Cleanup:** after real 100% reading completion, choose whether to delete local narration; cloud copies, if any, remain. Check archive coverage before deleting the only copy. Cloud Trash is an explicit current-reading action and disables auto-archiving to avoid immediate recreation. It does not erase local audio, progress or source files. Google controls Trash retention and quota. Deleting your Steward account does not remove Drive archives; restore/export wanted recordings or remove archives separately before account deletion because a recreated account may have a different UID and be unable to decrypt them. Original source file synchronization and general Drive picker remain separate from this pilot. No independent signed-in Google or physical Fold 7 test is claimed by synthetic CI.
 
 See NARRATION-NEXT.md for implementation, test boundaries and known limitations.
+
+
+## v44 original book file archives
+
+The separate original-book archive pilot uses the same verified private Drive connection. In Books > Your offline book file > Private Google Drive book files, explicitly back up older local EPUB/PDF attachments and optionally enable automatic backups of new signed-in and previously verified files. On another updated device, open the synced reading to fetch the exact missing book before using the existing narration restore. Book and audio archive consent, storage, and cleanup are separate. See [Book Drive guide](BOOK-DRIVE.md). Imported Bible files remain local.

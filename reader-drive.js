@@ -279,6 +279,13 @@ async function pumpBooks(){
  }catch(err){bookError(err,ctx.n);}
  finally{if(ctx.valid()){bookBusy=false;emit();if(bookDirty&&bookAuto&&!bookPaused&&!root.document?.hidden)queueMicrotask(()=>void pumpBooks());else void pump();}}
 }
+async function matchingBook(id){
+ const book=bookById(id);if(!connected()||!book?.driveFileDigest)return null;
+ const n=generation,key=await pkg().key(id,book.driveFileDigest,book.type);
+ if(n!==generation||!connected()||bookById(id)?.driveFileDigest!==book.driveFileDigest)return null;
+ const rows=bookRemote.filter(f=>f.appProperties.stewardKey===key&&f.appProperties.fileKind===book.type);
+ return rows.length?{count:rows.length,bytes:rows.reduce((s,f)=>s+Number(f.size),0)}:null;
+}
 async function restoreBook(id,guard=()=>true){
  const ctx=bookContext(),{c,check,valid}=ctx,book=bookById(id);
  if(!book?.driveFileDigest)return null;
@@ -319,6 +326,6 @@ root.addEventListener?.('steward:saved-audio',()=>{if(connected())void pump();el
 root.addEventListener?.('steward:book-file-saved',()=>void pumpBooks());
 
 root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden){void pumpBooks();void pump();}});
-const api=Object.freeze({createClient,envelope,archiveKey,validFile,connect,disconnect,status,setAuto,setBookAuto,backupBook,restoreBook,trashBook,retryBooks:()=>{bookPaused=false;void pumpBooks();},matching,restore,trashReading,voices,refresh,retry:()=>{paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
+const api=Object.freeze({createClient,envelope,archiveKey,validFile,connect,disconnect,status,setAuto,setBookAuto,backupBook,matchingBook,restoreBook,trashBook,retryBooks:()=>{bookPaused=false;void pumpBooks();},matching,restore,trashReading,voices,refresh,retry:()=>{paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
 root.StewardDriveArchive=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

@@ -11,7 +11,9 @@
         "Open a synced reading on another connected device to automatically restore the matching missing file, or download it for offline use. Existing local files are not overwritten; source filename, plan, notes and progress are retained.",
         "Remove device files or explicitly trash matching Drive archives separately; neither removes narration or reading history. Google Drive consent, source-file rights and browser storage limits still apply."
       ],
-      "prs": []
+      "prs": [
+        48
+      ]
     },
     {
       "version": 43,
