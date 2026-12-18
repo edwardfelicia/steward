@@ -143,8 +143,18 @@
     const text=block.text.slice(first.start,doc.words[end-1].end);
     const token=++generation,start=cursor;
     utteranceStart=start;utteranceEnd=end;startedAt=0;hasBoundary=false;
-    const u=window.SpeechSynthesisUtterance?new window.SpeechSynthesisUtterance(text):{text};utterance=u;
-    u.voice=voice;u.lang=voice.lang;u.rate=prefs.rate;u.pitch=prefs.pitch;u.volume=prefs.volume;
+    // Kokoro descriptors are not native SpeechSynthesisVoice objects. Assigning one
+    // to SpeechSynthesisUtterance.voice throws before the worker receives any text.
+    // Keep neural requests plain; reserve the browser utterance for system voices.
+    let u;
+    try {
+      u=voice.neural?{text}:new window.SpeechSynthesisUtterance(text);
+      u.voice=voice;u.lang=voice.lang;u.rate=prefs.rate;u.pitch=prefs.pitch;u.volume=prefs.volume;
+      utterance=u;
+    } catch {
+      fail("This voice could not be prepared. Choose another voice or reopen Steward; your downloaded pack is unchanged.");
+      return;
+    }
     u.onstart=()=>{
       if(token!==generation||state!=="playing")return;
       startedAt=now();boundaryWord=start;boundaryAt=startedAt;
@@ -174,6 +184,7 @@
       const code=String(event.error||"");
       const reason=code==="not-allowed"?"Your browser blocked speech. Tap Play again in the active reader.":
         code==="interrupted"||code==="canceled"?"Speech was interrupted. Press Play to continue.":
+        voice.neural?"Natural speech could not run on this device. Keep the downloaded pack; try Preview again or choose an installed device voice.":
         "This voice could not speak on this device. Try another installed voice; downloaded voices may be needed offline.";
       fail(reason);
     };

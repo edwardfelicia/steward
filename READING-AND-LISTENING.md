@@ -1,4 +1,4 @@
-# Reading and listening in Steward v37
+# Reading and listening in Steward v38
 
 ## Start listening
 
@@ -49,3 +49,9 @@ Release-candidate automation passed code/data regressions, privacy-rule emulator
 On the actual phone, compare Preview voices, read a short Bible and EPUB passage, and check Pause/Resume, skips, speed, offline playback and screen-lock interruption. Do not clear browser site data to update Steward: that may remove imported books and remembered private-sync keys.
 
 Implementation: [PR #40](https://github.com/edwardfelicia/steward/pull/40). See [open-source notices](OPEN-SOURCE-NOTICES.md), [Kokoro model card](https://huggingface.co/hexgrad/Kokoro-82M), [voice catalogue](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), and [Web Speech specification](https://webaudio.github.io/web-speech-api/).
+
+## v38 natural voice repair
+
+v37 incorrectly assigned a Kokoro voice descriptor to the native browser speech-voice property. Real browsers reject that type before any inference starts, leaving a misleading playing state. v38 separates neural requests from native system utterances and catches voice-setup errors. The downloaded pack and all user files/preferences remain unchanged; do not redownload or clear site data for this repair.
+
+The original voice-engine test bypassed the shared Listen-button path, and the UI test used a permissive speech stub. The replacement regression retains native SpeechSynthesisUtterance and exercises Bible Listen, EPUB Listen, Preview, pause/resume and offline replay under the normal browser autoplay policy. Real-device latency and audible quality still require on-device acceptance.
