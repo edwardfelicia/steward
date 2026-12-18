@@ -402,6 +402,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <link rel="stylesheet" href="./worship.css" />
   <link rel="stylesheet" href="./bible-reader.css" />
   <link rel="stylesheet" href="./books.css" />
+  <link rel="stylesheet" href="./activity.css" />
   <link rel="stylesheet" href="./discipleship.css" />
   <link rel="stylesheet" href="./hymn-library.css" />
   <link rel="stylesheet" href="./public-family.css" />
@@ -429,6 +430,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </nav>
       <div class="topbar-account">
         <button type="button" class="header-share-app" data-share-steward aria-label="Share Steward app" title="Share Steward"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg></button>
+        <button type="button" class="header-activity" id="activity-bell" data-tab="activity" aria-label="Notifications and activity" title="Notifications and activity"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9M10 20a2 2 0 0 0 4 0"/></svg><span id="activity-count" hidden></span></button>
         <button type="button" class="header-theme-toggle" id="header-theme-toggle"
           title="Switch light/dark appearance" aria-label="Switch to dark mode">☾</button>
         <div class="topbar-status"><span class="status-dot" aria-hidden="true"></span><span id="sync-indicator" role="status" aria-live="polite">Local only</span></div>
@@ -576,6 +578,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Personal study</strong><small>Faith guides, catechism, Scripture memory and optional book discussions.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="help"><span aria-hidden="true">?</span>
             <span><strong>Help &amp; Getting Started</strong><small>Learn what Steward does and what its terms mean.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" data-tab="activity"><span aria-hidden="true">♢</span><span><strong>Notifications &amp; activity</strong><small>Updates, downloads and preparation.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" data-tab="storage"><span aria-hidden="true">☁</span><span><strong>Storage &amp; sync</strong><small>Connect Drive once and manage backups.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="updates"><span aria-hidden="true">↻</span>
             <span><strong>What's new</strong><small>App version, update check and release history.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="privacy"><span aria-hidden="true">◇</span><span><strong>Privacy &amp; data</strong><small>Optional usage reporting, feedback and account controls.</small></span><b aria-hidden="true">›</b></button>
@@ -652,12 +656,23 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <section id="privacy-admin" class="panel privacy-card privacy-admin" hidden><h2>Administrator insights</h2><p>Last 30 UTC days of opted-in aggregate browser reports. No individual accounts, personal records or spiritual activity. Total registered accounts are available separately in Firebase Authentication.</p><button type="button" class="btn secondary" id="privacy-admin-refresh">Refresh totals</button><p id="privacy-admin-status" role="status"></p><div id="privacy-admin-results"></div><p class="field-hint">These counts exclude visitors who are signed out or have not consented. They are not unique users, retention cohorts or exact conversion rates; browser resets, multiple devices, unavailable connections and untrusted client submissions can affect the figures.</p></section>
         </div><button type="button" class="btn text" data-tab="today">← Back to Today</button>
       </section>
+      <section id="screen-activity" class="screen" aria-labelledby="activity-title" hidden>
+        <div class="page-heading"><div><span class="eyebrow dark">A QUIET INBOX</span><h1 id="activity-title">Notifications &amp; activity</h1><p>See what is ready or needs attention.</p></div></div>
+        <section class="panel"><div class="section-top"><div><h2>Current activity</h2><p id="activity-live-status">No active transfers.</p></div><button class="btn text" data-tab="storage" type="button">Storage &amp; sync</button></div><div id="activity-live"></div><div id="activity-queue"></div></section>
+        <section class="panel"><div class="section-top"><h2>Notifications</h2><button class="btn text" id="activity-read" type="button">Mark all read</button></div><div id="activity-inbox" aria-live="polite"></div></section>
+        <details class="panel"><summary>Notification preferences</summary><p class="field-hint">In-app notices work without permission. Optional device notifications use your browser while Steward can run. No remote push while closed. Lock-screen previews are generic.</p><label><input type="checkbox" id="activity-system"> Allow device notifications</label><p id="activity-permission" role="status"></p></details><button type="button" class="btn text" data-tab="more">← Back to More</button>
+      </section>
+      <section id="screen-storage" class="screen" aria-labelledby="storage-title" hidden>
+        <div class="page-heading"><div><span class="eyebrow dark">YOUR FILES · YOUR CHOICE</span><h1 id="storage-title">Storage &amp; sync</h1><p>Keep books and narration private across devices.</p></div></div>
+        <section class="panel"><h2>Private Google Drive</h2><p id="storage-drive-status" role="status">Sign in and unlock private sync to connect.</p><div class="data-actions"><button class="btn primary" id="storage-connect" type="button">Connect &amp; test Drive</button><button class="btn secondary" id="storage-disconnect" type="button" hidden>Disconnect</button><button class="btn text" id="storage-retry" type="button" hidden>Retry transfers</button></div><label><input type="checkbox" id="storage-books" disabled> Automatically back up my attached books</label><label><input type="checkbox" id="storage-audio" disabled> Automatically archive saved narration</label><label><input type="checkbox" id="storage-unmetered" checked> Defer automatic uploads on detected mobile data or data-saving mode</label><p class="field-hint">Only supported browsers report network type. Older attachments need Backup &amp; verify once in Books. No Firebase Storage billing. Reconnect after expiry or reopening.</p></section>
+        <section class="panel"><h2>On this device</h2><p id="storage-local-status" role="status"></p><label><input type="checkbox" id="storage-compact"> Compact newly saved narration (compatible browsers)</label><p class="field-hint">Existing files are not converted or deleted. Manage individual copies in Books or reader settings.</p><button class="btn secondary" data-tab="books" type="button">Manage books</button></section><button type="button" class="btn text" data-tab="more">← Back to More</button>
+      </section>
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v44</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
-          <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Reload app</button></div>
-          <p class="ds-hint">The version shown is the page loaded on this device. Checking for updates does not change your records. Save any unsaved edits before reloading.</p>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v45</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Update now</button><button type="button" class="btn text" id="release-later" hidden>Remind me later</button></div>
+          <p class="ds-hint">The version shown is the page loaded on this device. Review the release notes before installing. Normal updates require your approval. Pause active tasks and save edits before updating.</p>
         </section>
         <section class="release-history" aria-labelledby="release-history-title">
           <h2 id="release-history-title">Release history</h2>
@@ -806,7 +821,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="44" title="View app version and release history">Steward · v44</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="45" title="View app version and release history">Steward · v45</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
 
   <dialog id="share-steward-dialog" class="modal share-steward-dialog" aria-labelledby="share-steward-title">
@@ -1334,7 +1349,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(name==='bible'&&!options.readerEntry&&options.resetScroll!==false&&window.StewardBible){
       window.StewardBible.openQuick();return;
     }
-    const next = ['today','worship','bible','books','more','later','settings','help','study','updates','privacy'].includes(name) ? name : 'today';
+    const next = ['today','worship','bible','books','more','later','settings','help','study','updates','privacy','activity','storage'].includes(name) ? name : 'today';
     if(activeTab==='bible'&&next!=='bible')window.StewardBible?.leavePage?.();
     activeTab = next;
     document.body?.classList?.toggle('steward-bible-active',activeTab==='bible');
@@ -1342,7 +1357,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     document.querySelectorAll('[data-tab]').forEach(b => {
       const on = b.dataset.tab === activeTab ||
         (b.classList.contains('nav-btn') && b.dataset.tab === 'more' &&
-          ['later','settings','help','study','updates','privacy'].includes(activeTab));
+          ['later','settings','help','study','updates','privacy','activity','storage'].includes(activeTab));
       b.classList.toggle('active', on);
       if (on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     });
@@ -1354,6 +1369,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       window.StewardPersonalStudy?.render?.();
     }
     if (activeTab === 'privacy') window.StewardPrivacy?.render?.();
+    if (['activity','storage'].includes(activeTab)) window.StewardActivity?.render?.();
+    else window.StewardActivity?.placeQueue?.();
     if (activeTab === 'updates' && options.resetScroll !== false) window.StewardRelease?.check?.();
     if (activeTab === 'today') renderToday();
     // Re-rendering after a save or cloud sync must not yank the user to the top.
@@ -2110,6 +2127,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   window.StewardBridge = Object.freeze({
     snapshot: () => JSON.parse(JSON.stringify(state)),
+    saveBeforeUpdate: () => {clearTimeout(saveNoteTimeout);return save();},
     isSetupReady: () => state.profileReady === true,
     activeTab: () => activeTab,
     showBiblePage: () => switchTab('bible',{readerEntry:true}),
@@ -2237,6 +2255,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./reader-saved.js" defer></script>
   <script src="./book-drive-package.js" defer></script>
   <script src="./reader-drive.js" defer></script>
+  <script src="./reader-pocket.js" defer></script>
   <script src="./reader-buffered.js" defer></script>
   <script src="./reader-audio.js" defer></script>
   <script src="./reader-saved-ui.js" defer></script>
@@ -2250,6 +2269,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./faith-guide-data.js" defer></script>
   <script src="./faith-guides.js" defer></script>
   <script src="./personal-study.js" defer></script>
+  <script src="./activity.js" defer></script>
   <script src="./release-info.js" defer></script>
   <script src="./discipleship-presence.js" defer></script>
   <script src="./family-flow.js" defer></script>

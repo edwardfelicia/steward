@@ -1,6 +1,19 @@
 {
-  "version": 44,
+  "version": 45,
   "history": [
+    {
+      "version": 45,
+      "date": "2026-12-18",
+      "title": "A quieter Steward: choose updates, activity and pocket listening",
+      "priority": "normal",
+      "changes": [
+        "Review stable release notes before installing an update. After v45, the selected cached shell stays selected across reopening.",
+        "A notification bell and activity center bring preparation, transfers and actionable notices together; optional device notifications use generic previews.",
+        "Manage Drive and backup preferences centrally, and choose Local file or Google Drive when adding a book.",
+        "Prepared narration can use continuous native media for pocket listening, with supported lock-screen controls. Completion remains explicit."
+      ],
+      "prs": []
+    },
     {
       "version": 44,
       "date": "2026-12-18",
