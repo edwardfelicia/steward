@@ -1,6 +1,18 @@
 {
-  "version": 39,
+  "version": 40,
   "history": [
+    {
+      "version": 40,
+      "date": "2026-12-18",
+      "title": "Prepare once, keep your narration",
+      "changes": [
+        "Optionally save prepared Bible and EPUB narration on this device, then reopen it without generating speech again.",
+        "Show Audio ready for the exact reading and voice, with saved-portion indicators in book sessions.",
+        "Export a private Steward narration file on desktop and import it for the matching reading on your phone; no voice-model download required for saved playback.",
+        "Manage saved audio with storage limits and deletion controls. No automatic saving, cloud audio sync, or changes to reading completion."
+      ],
+      "prs": []
+    },
     {
       "version": 39,
       "date": "2026-12-18",

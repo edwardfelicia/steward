@@ -9,7 +9,7 @@ const listeners=new Set();
 let session=null,epoch=0,busy=false,task=0,ticker=null,gapTimer=null,playToken=0;
 let state='idle',message='',wanted=false,preparing=false,index=0,offset=0,active=null,spare=null;
 let settings={rate:1,volume:1,pauseMs:200,backend:'cpu'},ratio=0,measured=0,generated=0,underruns=0,backend='wasm';
-let starting=false,startedOnce=false,bytes=0,feedback='',feedbackUntil=0;
+let starting=false,startedOnce=false,bytes=0,feedback='',feedbackUntil=0,restoring=false,saved=false;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Coherent sentences, rather than the system engine's 220-character limit.
 // No paragraph or source word is omitted or advanced automatically.
@@ -54,7 +54,7 @@ function snapshot(){
  const t=timeline(),count=session?.chunks.filter(c=>c.url).length||0;
  return {state,message:Date.now()<feedbackUntil?feedback:message,word:wordPosition(),
   buffered:ahead(),progress:session?Math.round(count/session.chunks.length*100):0,
-  prepared:!!session&&count===session.chunks.length,preparing,generated,underruns,bytes,backend,
+  prepared:!!session&&count===session.chunks.length,preparing,generated,underruns,bytes,backend,saved,restoring,
   generationRatio:ratio,slow:measured>=2&&ratio*settings.rate>1.05,
   elapsed:t.elapsed,totalSeconds:t.total,exactTime:t.exact,remaining:(t.total-t.elapsed)/settings.rate,
   percent:t.total?t.elapsed/t.total*100:0,voice:session?.voice||'',active:!!session};
@@ -83,14 +83,14 @@ function invalidate(){++epoch;++playToken;starting=false;clearTimeout(gapTimer);
 function clear(){
  invalidate();clearInterval(ticker);ticker=null;
  if(session){for(const a of session.players||[])releaseAudio(a);for(const c of session.chunks)if(c.url)URL.revokeObjectURL(c.url);}
- session=null;active=spare=null;bytes=0;index=offset=0;wanted=preparing=false;state='idle';message='';feedback='';emit();
+ session=null;active=spare=null;bytes=0;index=offset=0;restoring=saved=false;wanted=preparing=false;state='idle';message='';feedback='';emit();
 }
 function prune(){
  if(!session||preparing||session.fullyPrepared)return;
  // Keep at most about 90 seconds behind for replay, plus the bounded look-ahead.
  let behind=0;
  for(let i=index-1;i>=0;i--){const c=session.chunks[i];behind+=estimated(c);
-  if(behind>90&&c.url){URL.revokeObjectURL(c.url);bytes-=c.bytes;c.url=null;c.bytes=0;}
+  if(behind>90&&c.url){URL.revokeObjectURL(c.url);bytes-=c.bytes;c.url=null;c.blob=null;c.bytes=0;}
  }
 }
 function preloadNext(){
@@ -136,7 +136,7 @@ function maybeStart(){
  if(startedOnce||session.doc.preview||ahead()>=12||allRemaining)startAudio();
 }
 async function pump(){
- if(busy||!session||(!wanted&&!preparing))return;
+ if(busy||restoring||!session||(!wanted&&!preparing))return;
  const token=epoch,job=++task;busy=true;
  try{
   while(session&&token===epoch&&(wanted||preparing)){
@@ -152,7 +152,7 @@ async function pump(){
    const blob=engine.wav(data.samples,data.sampleRate);
    prune();
    if(bytes+blob.size>MAX_BYTES)throw Error('This reading is too large to prepare in memory. Choose a shorter passage, or use Listen now.');
-   c.duration=duration;c.bytes=blob.size;c.url=URL.createObjectURL(blob);bytes+=blob.size;
+   c.duration=duration;c.bytes=blob.size;c.blob=blob;c.url=URL.createObjectURL(blob);bytes+=blob.size;
    backend=data.backend||'wasm';generated++;measured++;
    const r=(data.generationMs||0)/1000/duration;ratio=measured===1?r:ratio*.7+r*.3;
    preloadNext();emit();maybeStart();
@@ -175,6 +175,22 @@ function start(doc,voice,prefs,{word=0,prepareOnly=false}={}){
   generated=measured=underruns=0;ratio=0;startedOnce=false;
   ticker=setInterval(()=>{if(session){emit();if(wanted||preparing)pump();}},200);
  }else{settings={...settings,...prefs};session.doc=doc;}
+ if(!same&&window.StewardSavedAudio?.status().available&&!doc.preview&&doc.words.length<=MAX_PREPARE_WORDS){
+  const token=epoch;restoring=true;wanted=!prepareOnly;preparing=prepareOnly;
+  if(wanted)activate();setState(prepareOnly?'preparing':'buffering','Checking saved narration on this device...');
+  window.StewardSavedAudio.load(doc,voice).then(record=>{
+   if(token!==epoch||!session)return;
+   restoring=false;
+   if(record){
+    record.chunks.forEach((c,i)=>{const target=session.chunks[i];Object.assign(target,c);target.blob=record.blobs[i];target.url=URL.createObjectURL(target.blob);});
+    bytes=record.bytes;saved=true;session.fullyPrepared=true;
+    offset=clamp((word-session.chunks[index].start)/(session.chunks[index].end-session.chunks[index].start),0,1)*session.chunks[index].duration;
+    if(preparing){preparing=false;setState('ready','Saved audio ready. Tap Listen when ready.');}
+    else if(wanted){maybeStart();}else emit();
+   }else if(preparing||wanted){start(doc,voice,prefs,{word,prepareOnly:preparing});}
+  }).catch(error=>{if(token===epoch){restoring=false;fail(error.message||'Saved narration could not load. Remove its entry and try again.');}});
+  return;
+ }
  if(prepareOnly){
   pause();
   if(doc.words.length>MAX_PREPARE_WORDS){setState('error','Prepare-first supports up to about 20 minutes (3,600 words). Select a shorter passage or use Listen now.');return;}
@@ -190,8 +206,8 @@ function pause(){
  // The one in-flight render may finish and be reused; no further work is queued.
  setState('paused','Paused. Your prepared audio and exact playback position are kept.');
 }
-function resume(){if(session)start(session.doc,session.voice,settings);}
-function stop(){pause();setState('idle','Stopped. Prepared audio is temporary and is cleared when you leave this reading.');}
+function resume(){if(session){if(restoring){wanted=true;preparing=false;activate();setState('buffering','Opening saved narration...');}else start(session.doc,session.voice,settings);}}
+function stop(){pause();setState('idle',saved?'Stopped. Saved narration remains on this device.':'Stopped. Save prepared narration to keep it after leaving this reading.');}
 function setSettings(next){
  settings={...settings,...next};
  for(const a of session?.players||[]){a.volume=settings.volume;a.playbackRate=settings.rate;a.preservesPitch=true;}
@@ -226,6 +242,10 @@ function seekPercent(percent){
  let time=t.total*clamp(percent,0,100)/100,i=0;
  while(i<session.chunks.length-1&&time>session.chunks[i].duration){time-=session.chunks[i].duration;i++;}move(i,time);
 }
-window.StewardBufferedAudio=Object.freeze({chunksFor,start,pause,resume,stop,clear,setSettings,seekWord,skip,seekPercent,snapshot,
+function preparedData(){
+ if(!session||!session.chunks.every(c=>c.blob)||preparing||restoring)return null;
+ return {doc:session.doc,voice:session.voice,chunks:session.chunks.map(({start,end,segment,paragraphEnd,duration,blob})=>({start,end,segment,paragraphEnd,duration,blob}))};
+}
+window.StewardBufferedAudio=Object.freeze({preparedData,chunksFor,start,pause,resume,stop,clear,setSettings,seekWord,skip,seekPercent,snapshot,
  subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
 })();

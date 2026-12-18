@@ -337,7 +337,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           const item=entry.session,marked=Boolean(book.completed[item.id]);
           return `<div class="books-session ${marked?"books-session-done":""}">
             <span class="books-session-title">${marked?"✓":"○"} ${esc(item.label)}</span>
-            <small class="books-session-date">${esc(entry.date)}</small>
+            <small class="books-session-date">${esc(entry.date)}<span data-saved-book="${esc(book.id)}" data-saved-session="${esc(item.id)}" data-saved-outline="${esc(book.epubOutlineId||'')}" class="books-saved-audio" hidden></span></small>
             <button type="button" class="btn text books-session-action" data-book-action="${marked?"undo":"mark"}"
               data-session="${esc(item.id)}">${marked?"Undo":"Mark read"}</button>
           </div>`;

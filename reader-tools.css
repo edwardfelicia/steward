@@ -118,3 +118,17 @@
 .reader-tools .reader-audio-bar{grid-template-columns:minmax(0,1fr) minmax(80px,1.3fr) minmax(0,1fr);max-width:500px}
 .reader-preparation-card{border:1px solid var(--rt-line);border-radius:10px;padding:12px;margin-bottom:12px}
 .reader-preparation-card progress{width:100%;height:10px;accent-color:var(--rt-accent)}
+
+/* Saved narration is opt-in; only a small ready label appears outside the gear. */
+.reader-saved-badge{display:block;font:11px/1.35 system-ui,sans-serif;color:var(--rt-muted);margin-top:3px}
+.reader-saved-badge[hidden]{display:none}
+.reader-saved-card{border-bottom:1px solid var(--rt-line);padding:0 0 12px;margin-bottom:12px}
+.reader-saved-card h3{font-size:14px;margin:8px 0;color:var(--rt-ink)}
+.reader-saved-card summary{cursor:pointer;min-height:44px;padding-block:12px;font-weight:650}
+.reader-saved-card label{display:grid;gap:6px;font-size:12px}
+.reader-saved-card select{min-height:44px;background:var(--rt-bg);color:var(--rt-ink);border:1px solid var(--rt-line);border-radius:8px;padding:6px}
+.reader-saved-item{display:flex;align-items:center;gap:8px;border-top:1px solid var(--rt-line);padding-block:8px;font-size:11px;overflow-wrap:anywhere}
+.reader-saved-item span{min-width:0;flex:1}
+.reader-saved-item button{flex:0 0 auto;max-width:95px}
+.books-saved-audio{display:block;font-size:10px;margin-top:2px;color:var(--muted)}
+.books-saved-audio[hidden]{display:none}

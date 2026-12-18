@@ -78,3 +78,8 @@ Pause/Resume keeps the actual audio position and does not generate the same spee
 The main player is Back / Listen or Pause / Forward. Stop, preparation, timings, follow-text and diagnostics remain inside the gear. Loading text is shown only during actual buffering/preparation or an error, not every successful paragraph handoff. Background/lock-screen narration remains unsupported: hiding Steward pauses playback.
 
 Technical sources: [Kokoro voice catalogue](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), [ONNX Runtime performance](https://onnxruntime.ai/docs/tutorials/web/performance-diagnosis.html), [media pitch preservation](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/preservesPitch).
+
+
+## v40 saved narration
+
+v40 adds opt-in saved audio and private desktop-to-phone narration files. See [Saved narration guide](SAVED-NARRATION.md). Earlier descriptions of temporary audio still apply to ordinary Listen and Prepare; only the explicit Prepare & save action persists audio.

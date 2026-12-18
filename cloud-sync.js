@@ -468,6 +468,8 @@
             await batch.commit();
           }
           committed=true;assertCurrent(uid);
+          try{await window.StewardSavedAudio?.purgeOwner(uid);}catch{bridge.notice('Cloud deletion succeeded, but local saved audio cleanup needs retry. Delete saved audio on this device.');}
+          assertCurrent(uid);
           deletedAccount=true;pending=false;vaultKey=null;clearGenerated();
           await forgetDevice(uid);assertCurrent(uid);
           try{localStorage.removeItem(pendingKey(uid));localStorage.removeItem(revisionKey(uid));}catch{}
@@ -545,6 +547,8 @@
         if(previousUid&&previousUid!==nextUser?.uid)void forgetDevice(previousUid);
         if($("vault-key"))$("vault-key").value="";
         user = nextUser;
+        window.__stewardNarrationOwner=nextUser?.uid||null;
+        if(window.dispatchEvent)window.dispatchEvent(new Event('steward:narration-owner'));
         pending = false;baseRevision=null;deletedAccount=false;showConflict(null);
         clearTimeout(pendingTimer);
         if (!nextUser) {

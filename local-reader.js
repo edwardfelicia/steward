@@ -8,7 +8,7 @@
     if(active!==local||!readerTools)return;
     const body=document.getElementById("local-reader-body");
     const nodes=Array.from(body.querySelector(".books-epub-chapter")?.children||[]);
-    readerTools.setContent({id:local.audioId+":"+index,blocks:nodes.map((element,i)=>({
+    readerTools.setContent({id:local.audioId+":"+index,title:local.title+" - "+index,catalog:local.catalog,blocks:nodes.map((element,i)=>({
       element,text:element.textContent||"",label:element.tagName==="H3"?"Heading":"Paragraph "+(i+1)}))});
   }
   function readerPref(name,fallback) {
@@ -612,6 +612,7 @@
       onPosition:opts.onPosition,onProgress:opts.onProgress,
       onMap:opts.onMap,onComplete:opts.onComplete,
       progress:opts.progress||{},title:opts.title||"EPUB",
+      catalog:{bookId:String(opts.bookId||""),sessionId:String(opts.session?.id||""),outlineId:String(opts.outline?.id||"")},
       audioId:String(opts.fileId||opts.fileName||file.name||opts.title||"epub")+":"+file.size+":"+(opts.session?.id||"")};
     setReaderTitle(opts);
     document.getElementById("local-reader-body").innerHTML=
