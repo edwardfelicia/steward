@@ -212,7 +212,9 @@ function seekWord(word){
  move(n,clamp((word-c.start)/(c.end-c.start),0,1)*estimated(c),'Text position is approximate within the spoken paragraph.');
 }
 function skip(seconds){
- if(!session)return;let i=Math.min(index,session.chunks.length-1),time=currentOffset()+seconds;
+ if(!session)return;let i=Math.min(index,session.chunks.length-1);
+ const atEnd=index>=session.chunks.length;
+ let time=(atEnd?estimated(session.chunks[i]):currentOffset())+seconds;
  while(time<0&&i>0){i--;const c=session.chunks[i];if(!c.duration){alert('That earlier audio is not prepared. Use Previous paragraph to move there.');return;}time+=c.duration;}
  while(i<session.chunks.length-1){const c=session.chunks[i];if(!c.duration){alert('That audio is not prepared yet. Use Prepare this reading or Next paragraph.');return;}if(time<c.duration)break;time-=c.duration;i++;}
  if(!session.chunks[i].duration){alert('That audio is not prepared yet. Use Prepare this reading or Next paragraph.');return;}

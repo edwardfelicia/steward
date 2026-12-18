@@ -292,6 +292,7 @@
         audio.stopOwner(kind);source=null;unavailable=reason;pdf=format==='pdf';refreshAppearance();update(audio.snapshot());
       },
       setContent:data=>{
+        content.dataset.narrationScroll='false';
         selectedText='';audio.stopOwner(kind);source={...data,blocks:(data.blocks||[]).filter(b=>String(b.text||'').trim())};pdf=false;
         const hasSelection=source.blocks.some(b=>b.selected);query('[data-ra-scope-label]').hidden=!hasSelection;
         query('[data-ra-scope]').value=hasSelection?'passage':'all';refreshAppearance();update(audio.snapshot());

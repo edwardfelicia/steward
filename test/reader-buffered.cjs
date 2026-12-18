@@ -60,6 +60,13 @@ const prefs={rate:1,volume:1,pauseMs:0,backend:'cpu'};
  assert.equal(p.a.snapshot().elapsed,15);assert.equal(p.a.snapshot().exactTime,true);
  p.a.seekPercent(50);await flush();assert.equal(p.a.snapshot().elapsed,30);
  p.a.stop();assert.equal(p.a.snapshot().state,'idle');p.a.clear();assert.equal(p.urls.size,0);
+ const ending=harness();ending.a.start(doc('end-seek',3),'am_michael',prefs,{prepareOnly:true});await flush();
+ ending.a.resume();await flush();
+ for(let i=0;i<3;i++){ending.players.find(p=>!p.paused).end();await flush();}
+ assert.equal(ending.a.snapshot().state,'ended');ending.a.skip(-5);
+ assert.equal(ending.a.snapshot().elapsed,31,'back from end uses the final audio boundary, not its start');ending.a.clear();
+ const limited=harness();limited.a.start(doc('too-long',200),'am_michael',prefs,{prepareOnly:true});
+ assert.equal(limited.a.snapshot().state,'error');assert.equal(limited.calls.length,0,'prepare size limit applies before generating');limited.a.clear();
  const q=harness({deferred:true});q.a.start(doc('old'),'am_michael',prefs);await flush();
  assert.equal(q.waiting.length,1);q.a.clear();q.a.start(doc('new'),'am_michael',prefs);await flush();
  q.waiting[0]();await flush();assert.equal(q.a.snapshot().generated,0,'old cancelled generation must never enter a new queue');

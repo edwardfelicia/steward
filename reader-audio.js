@@ -223,6 +223,7 @@
     if(cursor>=doc.words.length)cursor=0;
     const selected=chooseVoice(availableVoices(),prefs);
     if(selected?.neural&&buffered){
+      if(prepareOnly){sleepRemaining=sleepDeadline?Math.max(0,sleepDeadline-now()):sleepRemaining;sleepDeadline=0;}
       clearInterval(tick);followSuppressed=false;usingBuffered=true;
       tick=setInterval(()=>{
         if(sleepDeadline&&now()>=sleepDeadline){pause('Sleep timer finished. Press Resume when ready.');sleepRemaining=0;return;}
