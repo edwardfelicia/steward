@@ -537,6 +537,8 @@
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
         const previousUid=user?.uid;
+        window.StewardReaderAudio?.reset?.({forget:true});
+        window.StewardLocalReader?.close?.({discard:true});
         authSerial++;uploading=false;deferredSnapshot=false;
         vaultKey=null;vaultMode="checking";vaultCap=false;vaultBusy=false;restartVault=null;clearGenerated();
         vaultRemembered=false;vaultRememberWarning="";autoKeyAttempted=false;regularSelected=false;configKnown=false;inviteDismissedMode="";

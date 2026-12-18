@@ -1,0 +1,47 @@
+[
+  {
+    "name": "kokoro-js",
+    "version": "1.2.1",
+    "license": "Apache-2.0",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/hexgrad/kokoro.git"
+    }
+  },
+  {
+    "name": "@huggingface/transformers",
+    "version": "3.5.1",
+    "license": "Apache-2.0",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/huggingface/transformers.js.git"
+    }
+  },
+  {
+    "name": "phonemizer",
+    "version": "1.2.1",
+    "license": "Apache-2.0",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/xenova/phonemizer.js.git"
+    }
+  },
+  {
+    "name": "onnxruntime-web",
+    "version": "1.22.0-dev.20250409-89f8206ba4",
+    "license": "MIT",
+    "repository": {
+      "url": "https://github.com/Microsoft/onnxruntime.git",
+      "type": "git"
+    }
+  },
+  {
+    "name": "onnxruntime-common",
+    "version": "1.21.0",
+    "license": "MIT",
+    "repository": {
+      "url": "https://github.com/Microsoft/onnxruntime.git",
+      "type": "git"
+    }
+  }
+]

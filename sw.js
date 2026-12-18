@@ -1,8 +1,8 @@
 // Steward's static shell is cached for fast, offline home-screen launches.
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
-// v36 refreshes the compact Books interface and retains mobile Bible Light-mode support.
+// v37 adds on-device Read Aloud and device-local reader appearance controls.
 // EPUB structure-based automatic plans refresh cached reader code and work offline.
-const CACHE_NAME = "steward-shell-v36";
+const CACHE_NAME = "steward-shell-v37";
 const PRELOAD = [
   "./",
   "./index.html",
@@ -42,6 +42,11 @@ const PRELOAD = [
   "./epub-outline.js",
   "./local-reader.js",
   "./books-files.js",
+  "./reader-neural.js",
+  "./reader-neural-worker.js",
+  "./reader-audio.js",
+  "./reader-tools.js",
+  "./reader-tools.css",
   "./bible-reader.js",
   "./bible-reader.css",
   "./firebase-config.js",
@@ -92,6 +97,13 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === new URL("./release.json", scope).pathname && url.searchParams.has("latest")) return;
 
   event.respondWith((async () => {
+    // Optional voice runtime is immutable and separately downloaded, never preloaded.
+    if(url.pathname.startsWith(new URL('./vendor/kokoro/',scope).pathname)){
+      const voiceCache=await caches.open('steward-natural-voices-v1');
+      const installed=await voiceCache.match(request);
+      if(installed)return installed;
+      return fetch(request);
+    }
     const cache = await caches.open(CACHE_NAME);
     try {
       // Serve fresh code whenever the network is available; retain a backup.

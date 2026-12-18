@@ -104,7 +104,7 @@
           <p class="reader-help">Styles adjust speed, pitch and pauses, not an AI actor or emotion. Voice engines may ignore pitch or volume. Skips are approximate word-based jumps, not exact audio timestamps.</p>
           <details class="reader-voice-help"><summary>More voices, offline listening &amp; limitations</summary>
             <p class="reader-help">Install or download English (US), English (UK), English (Australia) or other voices in your device's text-to-speech / accessibility settings, then refresh this list. Available names and accents depend on your device and browser. Steward cannot install voices or promise hundreds of voices.</p>
-            <p class="reader-help">No book text is sent by Steward to an AI or narration service. Only voices reported as local are used; verify your device's downloaded voices offline. Playback pauses when Steward is hidden or the screen locks. Background and lock-screen audio are not promised. Resume may repeat a few words on engines without word timing.</p>
+            <p class="reader-help">No book text is sent by Steward to a remote AI or narration service. Only voices reported as local are used; verify your device's downloaded voices offline. Playback pauses when Steward is hidden or the screen locks. Background and lock-screen audio are not promised. Resume may repeat a few words on engines without word timing.</p>
           </details>
         </div>
       </details>`;
@@ -142,7 +142,7 @@
         const lang=String(v.lang).replace(/_/g,'-').toLowerCase();
         return (region==='all'||(region==='en'?/^en(?:-|$)/.test(lang):lang===region))&&(!term||(v.name+' '+v.lang).toLowerCase().includes(term));
       });
-      const choices=[['','Automatic - American English preferred'],...shown.map(v=>[audio.voiceKey(v),v.name+' ('+v.lang+')'])];
+      const choices=[['','Automatic - natural American English preferred'],...shown.map(v=>[audio.voiceKey(v),v.name+' ('+v.lang+')'])];
       if(wanted&&!shown.some(v=>audio.voiceKey(v)===wanted)) {
         const selected=all.find(v=>audio.voiceKey(v)===wanted);
         choices.push([wanted,selected?selected.name+' ('+selected.lang+') - current voice':'Previously selected voice - unavailable']);
@@ -204,6 +204,7 @@
       for(const out of controls.querySelectorAll('[data-ra-output]')){
         const name=out.dataset.raOutput,value=s.prefs[name];out.value=name==='volume'?Math.round(value*100)+'%':name==='pauseMs'?value+' ms':Number(value).toFixed(2)+(name==='rate'?'x':'');
       }
+      query('[data-ra-pref="pitch"]').disabled=Boolean(s.voice?.key.startsWith("kokoro:"));
       voices();
     }
     controls.addEventListener('click',event=>{
@@ -273,6 +274,7 @@
         query('[data-ra-scope]').value=hasSelection?'passage':'all';refreshAppearance();update(audio.snapshot());
       }
     };
+    window.StewardNeuralSpeech?.mount(controls);
     views.add(api);refreshAppearance();audio.subscribe(update);
     // The surrounding app controls visibility; mounting never begins narration.
     if(ownAppearance)root.querySelector('[data-reader-action="appearance"]')?.setAttribute('aria-controls',appearanceHost.id);

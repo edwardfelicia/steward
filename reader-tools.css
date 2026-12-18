@@ -61,3 +61,5 @@
  .books-reader-dialog .books-reader-tool{padding:6px 9px}
 }
 @media(prefers-reduced-motion:reduce){.reader-tools *,.reader-appearance-host *{scroll-behavior:auto;transition:none}}
+
+.reader-neural-card{padding:12px;border:1px solid var(--line,#777);border-radius:12px;margin:0 0 12px}.reader-neural-card progress{width:100%;max-width:100%}

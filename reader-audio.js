@@ -1,9 +1,10 @@
 /* Shared, device-only narration. No network calls, licensed-text storage, or plan writes. */
 (function stewardReaderAudio() {
   "use strict";
+  // Natural-voice extension v37: recommended Kokoro Heart, otherwise ranked local US voices.
   const PREF_KEY="steward.audio.preferences.v1", PLACE_KEY="steward.audio.places.v1";
   const synth=window.speechSynthesis;
-  const supported=Boolean(synth&&window.SpeechSynthesisUtterance);
+  const supported=Boolean((synth&&window.SpeechSynthesisUtterance)||window.StewardNeuralSpeech?.supported);
   const presets=Object.freeze({
     natural:{rate:1,pitch:1,pauseMs:200},
     calm:{rate:.85,pitch:.95,pauseMs:450},
@@ -35,10 +36,14 @@
   const locale=v=>String(v.lang||"").replace(/_/g,"-").toLowerCase();
   function availableVoices() {
     if(!supported)return [];
-    try{return Array.from(synth.getVoices()||[]).filter(v=>v.localService===true)
+    try{return [...Array.from(synth?.getVoices?.()||[]),...(window.StewardNeuralSpeech?.voices()||[])].filter(v=>v.localService===true)
       .filter((v,i,a)=>a.findIndex(x=>voiceKey(x)===voiceKey(v))===i)
       .sort((a,b)=>{
-        const rank=v=>locale(v)==="en-us"?0:locale(v).startsWith("en")?1:2;
+        const rank=v=>{
+          const language=locale(v)==="en-us"?0:locale(v).startsWith("en")?1000:2000;
+          const quality=v.neural?(v.voiceURI==='kokoro:af_heart'?0:5):/natural|neural/i.test(v.name)?10:/enhanced|premium/i.test(v.name)?20:v.default?30:40;
+          return language+quality;
+        };
         return rank(a)-rank(b)||String(a.lang).localeCompare(String(b.lang))||String(a.name).localeCompare(String(b.name));
       });}catch{return [];}
   }
@@ -99,6 +104,7 @@
     clearTimeout(wait);clearTimeout(watchdog);clearInterval(tick);
     wait=null;watchdog=null;tick=null;utterance=null;startedAt=0;hasBoundary=false;
     try{synth?.cancel();}catch{}
+    window.StewardNeuralSpeech?.cancel();
   }
   function stop(reason="Stopped. Listening never marks a reading complete.") {
     if(doc)cursor=position();
@@ -137,11 +143,12 @@
     const text=block.text.slice(first.start,doc.words[end-1].end);
     const token=++generation,start=cursor;
     utteranceStart=start;utteranceEnd=end;startedAt=0;hasBoundary=false;
-    const u=new window.SpeechSynthesisUtterance(text);utterance=u;
+    const u=window.SpeechSynthesisUtterance?new window.SpeechSynthesisUtterance(text):{text};utterance=u;
     u.voice=voice;u.lang=voice.lang;u.rate=prefs.rate;u.pitch=prefs.pitch;u.volume=prefs.volume;
     u.onstart=()=>{
       if(token!==generation||state!=="playing")return;
       startedAt=now();boundaryWord=start;boundaryAt=startedAt;
+      message=doc.preview?"Previewing your voice settings.":"Reading aloud. Skip times and listening position are approximate.";
       clearTimeout(watchdog);
       watchdog=setTimeout(()=>{if(token===generation)fail("The voice stopped responding. Press Play to retry, or choose a different installed voice.");},Math.max(20000,(end-start)/(3*prefs.rate)*3000+10000));
       highlight();emit();
@@ -171,9 +178,10 @@
       fail(reason);
     };
     try {
-      if(synth.paused)synth.resume();
-      watchdog=setTimeout(()=>{if(token===generation)fail("The voice did not start. Refresh voices or choose a different on-device voice.");},10000);
-      synth.speak(u);
+      if(synth?.paused)synth.resume();
+      watchdog=setTimeout(()=>{if(token===generation)fail("The voice did not start. Refresh voices or choose a different on-device voice.");},voice.neural?120000:10000);
+      if(voice.neural){message="Preparing natural speech on this device...";emit();window.StewardNeuralSpeech.speak(u);}
+      else synth.speak(u);
     }catch{fail("Speech could not start. Choose an installed voice and press Play again.");}
   }
   function begin() {
@@ -181,7 +189,7 @@
     if(!doc?.words.length){fail("No readable text is available in this section.");return;}
     if(cursor>=doc.words.length)cursor=0;
     state="playing";message=doc.preview?"Previewing your voice settings.":"Reading aloud. Skip times and listening position are approximate.";
-    if(!doc.preview&&prefs.sleep){sleepDeadline=now()+(sleepRemaining||prefs.sleep*60000);sleepRemaining=0;}
+    if(!doc.preview&&prefs.sleep&&!sleepDeadline){sleepDeadline=now()+(sleepRemaining||prefs.sleep*60000);sleepRemaining=0;}
     tick=setInterval(()=>{
       if(sleepDeadline&&now()>=sleepDeadline){pause("Sleep timer finished. Press Resume when ready.");sleepRemaining=0;return;}
       emit();
@@ -232,10 +240,11 @@
   function refreshVoices(){emit();return availableVoices();}
   function reset({forget=false}={}) {
     stop("");doc=null;cursor=0;state="idle";
-    if(forget){try{localStorage.removeItem(PLACE_KEY);}catch{}}
+    if(forget){window.StewardNeuralSpeech?.dispose();try{localStorage.removeItem(PLACE_KEY);}catch{}}
     emit();
   }
-  if(supported)synth.addEventListener?.("voiceschanged",refreshVoices);
+  synth?.addEventListener?.("voiceschanged",refreshVoices);
+  window.addEventListener?.("steward:voices",refreshVoices);
   window.addEventListener?.("pagehide",()=>stop("Reading paused when the page closed."));
   document.addEventListener?.("visibilitychange",()=>{if(document.hidden)pause("Paused while Steward is in the background. Press Resume to continue.");});
   window.StewardReaderAudio=Object.freeze({supported,defaults,presets,sanitize,fingerprint,prepare,voiceKey,

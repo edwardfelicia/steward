@@ -30,9 +30,10 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v36";
+  const SHELL_CACHE = "steward-shell-v37";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
+  let readerTools=null;
   let manifestPromise;
   let webManifestPromise;
   const chunkCache = new Map();
@@ -68,12 +69,14 @@
   bookmarks=bookmarks.filter(x=>x&&typeof x.book==="string"&&Number.isInteger(x.chapter)&&x.chapter>0&&Number.isInteger(x.verse)&&x.verse>0).slice(0,100);
   let renderedChapter="",pendingVerse=0,focusReading=false;
   function applyReadingStyle(){
-    const size=[16,19,22,26].includes(Number(readingStyle?.size))?Number(readingStyle.size):19;
-    const spacing=[1.5,1.8,2.1].includes(Number(readingStyle?.spacing))?Number(readingStyle.spacing):1.8;
+    readingStyle=readLocal(styleKey,{});
+    const size=Math.max(16,Math.min(34,Number(readingStyle?.size)||19));
+    const spacing=Math.max(1.35,Math.min(2.4,Number(readingStyle?.spacing)||1.8));
     dialog.style?.setProperty("--reader-font-size",size+"px");
     dialog.style?.setProperty("--reader-line-spacing",String(spacing));
     if(sizeSelect)sizeSelect.value=String(size);
     if(spacingSelect)spacingSelect.value=String(spacing);
+    readerTools?.refreshAppearance();
   }
   function currentVerse(){
     const rows=Array.from(textHost.querySelectorAll?.(".bible-verse")||[]);
@@ -160,7 +163,7 @@
   // mobile readers cannot stay unexpectedly dark because of a stale choice.
   function readerThemeMode(){
     try{const chosen=localStorage.getItem(themeModeKey);
-      if(["light","dark"].includes(chosen))return chosen;}catch{}
+      if(["light","warm","sepia","dark"].includes(chosen))return chosen;}catch{}
     return "follow";
   }
   function appReaderTheme(){
@@ -173,6 +176,7 @@
   }
   function applyReaderTheme(value=savedReaderTheme()){
     dialog.dataset.readerTheme=value;
+    readerTools?.refreshAppearance();
     if(themeModeSelect)themeModeSelect.value=readerThemeMode();
     if(themeButton){
       themeButton.textContent=value==="dark"?"☀ Day":"☾ Night";
@@ -181,7 +185,7 @@
     }
   }
   function setReaderThemeMode(mode){
-    if(!["follow","light","dark"].includes(mode))return;
+    if(!["follow","light","warm","sepia","dark"].includes(mode))return;
     try{
       if(mode==="follow")localStorage.removeItem(themeModeKey);
       else localStorage.setItem(themeModeKey,mode);
@@ -443,6 +447,10 @@
       plannedOnly?"Your scheduled ESV verses opened automatically from your offline EPUB.":
       "Reading your locally imported copy; the file stays on this device.";
     renderedChapter=chapterRef();
+    readerTools?.setContent({id:"bible:"+code+":"+chapterRef()+":"+(current.selection||""),
+      blocks:Array.from(textHost.querySelectorAll(".bible-verse")).map(row=>({
+        text:row.lastElementChild?.textContent||"",element:row,
+        label:"Verse "+row.id.replace("bible-verse-",""),selected:row.classList.contains("highlighted")}))});
     markSavedVerses();
     if(savePlaceButton)savePlaceButton.hidden=!independentReading;
     if(independentReading){
@@ -479,6 +487,7 @@
     </div>`;
   }
   async function render() {
+    readerTools?.clear("Opening Scripture. Read Aloud is available when local text has loaded.");
     rememberVerse();
     renderedChapter="";
     if(savePlaceButton)savePlaceButton.hidden=true;
@@ -540,6 +549,7 @@
     }
   }
   function open(ref,options={}) {
+    window.StewardReaderAudio?.stop?.();
     rememberVerse();
     flushReaderNotes();
     renderedChapter="";
@@ -570,6 +580,7 @@
     render();
   }
   function leavePage({discard=false}={}) {
+    readerTools?.clear();
     if(!readerActive)return;
     if(!discard)rememberVerse();
     readerActive=false;renderedChapter="";pendingVerse=0;
@@ -912,7 +923,7 @@
       setReaderThemeMode(next);
       return; // Keep the same book, verse, scroll position and page open.
     }
-    if(a==="reading-options"){
+    if(a==="reading-options"){readerTools?.closeVoice();
       if(focusReading)setFocusMode(false);
       if(optionsPanel){optionsPanel.hidden=!optionsPanel.hidden;target.closest("[data-bible-action]")?.setAttribute("aria-expanded",String(!optionsPanel.hidden));}
       return;
@@ -1018,5 +1029,7 @@
   });
   window.StewardBible=Object.freeze({open,openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
     ensureWebOffline:installWebOffline});
+  readerTools=window.StewardReaderTools?.mount({kind:"bible",root:dialog,content:textHost,
+    before:noteWorkspace,appearanceHost:optionsPanel})||null;
   renderSettings();
 })();

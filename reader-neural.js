@@ -54,7 +54,9 @@ async function install(){
     if(!response.ok)throw Error('manifest');
     const manifest=await response.json();
     if(manifest.version!==1||!Array.isArray(manifest.files)||manifest.files.length>80)throw Error('manifest');
-    const cache=await caches.open(CACHE);const total=manifest.files.reduce((n,f)=>n+f.bytes,0);let done=0;
+    const total=manifest.files.reduce((n,f)=>n+f.bytes,0);
+    if(!window.confirm('Download the natural voice pack ('+Math.ceil(total/1000000)+' MB) to this device? Use Wi-Fi. Public model files come from Hugging Face; your book text is not uploaded.')){notice='Download not started.';return;}
+    const cache=await caches.open(CACHE);let done=0;
     for(const f of manifest.files){
       const url=new URL(f.url,ROOT),local=url.origin===ROOT.origin&&url.pathname.startsWith(new URL('vendor/kokoro/',ROOT).pathname);
       const model=url.origin==='https://huggingface.co'&&url.pathname.startsWith('/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/468588286ebb2dd77c25b9771e5d165896538cce/');
@@ -85,7 +87,7 @@ async function remove(){
 function mount(controls){
   const target=controls.querySelector('.reader-settings-scroll');if(!target)return;
   const host=document.createElement('div');host.className='reader-neural-card';
-  host.innerHTML='<strong>Natural voices (recommended)</strong><p class="reader-help">Kokoro Heart is our recommended American English voice. Add 28 natural US/UK voices with a one-time download of about 130 MB. Synthesis runs on this device; no book text is uploaded. Use Wi-Fi. Slower devices may pause between phrases.</p><div class="reader-secondary-actions"><button type="button" data-neural-install>Download natural voices</button><button type="button" data-neural-cancel hidden>Cancel download</button><button type="button" data-neural-remove hidden>Remove voice pack</button></div><p data-neural-status class="reader-help" role="status" aria-live="polite"></p><progress data-neural-progress max="100" value="0" hidden aria-label="Natural voice download progress"></progress><p class="reader-help">Heart is a recommendation, not a guarantee of the best voice for everyone. Use Preview to compare. AU and other accents use installed device voices. Natural voices keep their original pitch; speed, volume and paragraph pauses remain adjustable.</p>';
+  host.innerHTML='<strong>Natural voices (recommended)</strong><p class="reader-help">Kokoro Heart is our recommended American English voice. Add 28 natural US/UK voices with a one-time download of 100+ MB (exact size is confirmed before download). Synthesis runs on this device; no book text is uploaded. Use Wi-Fi. Slower devices may pause between phrases.</p><div class="reader-secondary-actions"><button type="button" data-neural-install>Download natural voices</button><button type="button" data-neural-cancel hidden>Cancel download</button><button type="button" data-neural-remove hidden>Remove voice pack</button></div><p data-neural-status class="reader-help" role="status" aria-live="polite"></p><progress data-neural-progress max="100" value="0" hidden aria-label="Natural voice download progress"></progress><p class="reader-help">Heart is a recommendation, not a guarantee of the best voice for everyone. Use Preview to compare. AU and other accents use installed device voices. Natural voices keep their original pitch; speed, volume and paragraph pauses remain adjustable.</p>';
   target.prepend(host);const get=s=>host.querySelector(s);
   get('[data-neural-install]').onclick=()=>install();get('[data-neural-cancel]').onclick=()=>aborter?.abort();
   get('[data-neural-remove]').onclick=()=>{if(window.confirm('Remove the downloaded natural voices? Your books, progress and notes will not change.'))remove();};
