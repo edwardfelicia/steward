@@ -690,7 +690,12 @@
   }
   function wholeStatus(){
     const available=!!(active?.kind==='epub'&&active.catalog?.bookId&&active.contents?.editionHash);
-    return {available,bookId:active?.catalog?.bookId||'',...(whole?.local===active?{state:whole.state,message:whole.message,done:whole.done,total:whole.total}: {state:'idle',message:'',done:0,total:0})};
+    let current=whole&&whole.local===active?whole:null;
+    if(current?.state==='ready'){
+      const ids=new Set(window.StewardSavedAudio?.list?.().map(r=>r.id)||[]);
+      if(current.voiceKey!==window.StewardReaderAudio?.snapshot?.().voice?.key||!current.verifiedIds.every(id=>ids.has(id)))current=null;
+    }
+    return {available,bookId:active?.catalog?.bookId||'',...(current?{state:current.state,message:current.message,done:current.done,total:current.total}: {state:'idle',message:'',done:0,total:0})};
   }
   function pauseWhole(message='Preparation paused. Completed portions are kept.'){
     if(!whole||!['scanning','preparing'].includes(whole.state))return;
@@ -699,6 +704,8 @@
     if(whole.rendering)window.StewardNeuralSpeech?.cancelGeneration?.();
     whole.rendering=false;wholeNotify();
   }
+  function cancelWhole(){pauseWhole();whole=null;wholeNotify();}
+  function openAudioSettings(bookId){if(active?.catalog?.bookId===String(bookId)&&active.contents)readerTools?.openSettings?.('saved');}
   function cancelBookAudio(bookId){
     if(active?.catalog?.bookId!==String(bookId))return;
     pauseWhole('Preparation stopped. Saved audio can be managed below.');
@@ -723,7 +730,7 @@
     if(local.contents.sectionCount>local.contents.sections.length)throw Error('This EPUB has more sections than Steward supports.');
     audio.reset();
     const id=++wholeSerial,ownerEpoch=store.status().epoch,backend=selected.prefs.backend;
-    const run=whole={local,state:'scanning',message:'Checking all readable EPUB sections...',done:0,total:0,rendering:false};
+    const run=whole={local,voiceKey,verifiedIds:[],state:'scanning',message:'Checking all readable EPUB sections...',done:0,total:0,rendering:false};
     const valid=()=>id===wholeSerial&&whole===run&&active===local&&store.status().available&&store.status().epoch===ownerEpoch&&audio.snapshot().voice?.key===voiceKey&&audio.snapshot().prefs.backend===backend&&!document.hidden;
     const check=()=>{if(!valid())throw Error('Preparation interrupted. Saved portions are kept.');};
     const update=(message)=>{run.message=message;wholeNotify();};
@@ -771,8 +778,8 @@
       try{navigator.storage?.persist?.().catch(()=>{});}catch{}
       run.state='preparing';run.done=0;update('Verifying saved portions and preparing missing audio...');
       for await(const doc of documents()){
-        check();let savedRecord=null;
-        if(await store.lookup(doc,voice)){
+        check();let savedRecord=null,meta=await store.lookup(doc,voice);check();
+        if(meta){
           try{savedRecord=await store.load(doc,voice);}catch(e){check();throw Error('A saved portion could not be verified. Delete its damaged recording and resume. '+e.message);}
         }
         check();
@@ -786,9 +793,9 @@
             if(bytes>64*1048576)throw Error('A portion exceeds the 64 MiB audio limit. Saved portions remain available.');
             prepared.push({...c,blob,duration:result.samples.length/result.sampleRate});
           }
-          await store.save({doc,voice,chunks:prepared},valid);check();
+          meta=await store.save({doc,voice,chunks:prepared},valid);check();
         }
-        run.done++;update(run.done+' of '+run.total+' portions verified and saved.');
+        run.verifiedIds.push(meta.id);run.done++;update(run.done+' of '+run.total+' portions verified and saved.');
       }
       check();run.state='ready';update('Whole book audio ready: '+run.total+' readable portions verified for '+selected.voice.name+'.');
     }catch(e){
@@ -799,5 +806,5 @@
   window.addEventListener('pagehide',()=>pauseWhole());
   window.addEventListener('steward:narration-owner',()=>{pauseWhole('Account changed. Saved portions remain scoped to the original account.');whole=null;wholeNotify();});
   window.addEventListener('steward:saved-audio',()=>{if(whole&&['scanning','preparing'].includes(whole.state)&&!window.StewardSavedAudio.status().available)pauseWhole('Account changed.');});
-  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,wholeStatus,cancelBookAudio});
+  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,cancelWhole,wholeStatus,cancelBookAudio,openAudioSettings});
 })();

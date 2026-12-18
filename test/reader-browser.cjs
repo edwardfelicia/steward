@@ -26,6 +26,7 @@ try{for(const width of [360,780,1280]){
  assert.ok(Math.abs((await page.locator('#bible-text').boundingBox()).height-bibleGeometry.height)<2,'settings overlay must not shrink reading viewport');
  assert.equal(await page.locator('[data-bible-action="reading-options"]').getAttribute('aria-expanded'),'true');
  await page.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').click();
+ await page.locator('#reader-bible-audio .reader-more-voices > summary').click();
  await page.locator('#reader-bible-audio [data-ra-filter]').selectOption('en-AU');
  assert.match(await page.locator('#reader-bible-audio [data-ra-pref="voice"]').innerText(),/AU Test/);assert.doesNotMatch(await page.locator('#reader-bible-audio [data-ra-pref="voice"]').innerText(),/Cloud Test/);
  await page.locator('#reader-bible-audio [data-ra-pref="voice"]').selectOption('AU Test|en-AU');await page.locator('#reader-bible-audio [data-ra-pref="skip"]').selectOption('15');

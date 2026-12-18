@@ -27,7 +27,7 @@ async function setup(noModel=false){
  return {context,page,errors};
 }
 async function bible(page,ref='John 1:1-3'){await page.evaluate(ref=>window.StewardBible.open(ref),ref);await page.waitForSelector('.bible-verse');}
-async function gear(page,owner='bible'){await page.locator(owner==='bible'?'[data-bible-action="reading-options"]':'[data-reader-action="appearance"]').click();await page.locator('#reader-'+owner+'-settings [data-reader-settings-tab="voice"]').click();}
+async function gear(page,owner='bible'){await page.locator(owner==='bible'?'[data-bible-action="reading-options"]':'[data-reader-action="appearance"]').click();await page.locator('#reader-'+owner+'-settings [data-reader-settings-tab="saved"]').click();}
 async function done(page,owner='bible'){await page.locator('#reader-'+owner+'-settings [data-reader-settings-close]').click();}
 async function waitSaved(page){await page.waitForFunction(()=>window.StewardSavedAudio.list().length===1);await page.waitForTimeout(100);}
 try{
@@ -51,6 +51,7 @@ try{
  await a.context.setOffline(false);
  await p.evaluate(()=>StewardReaderAudio.stop());await gear(p);
  await p.screenshot({path:'test-output/saved-bible-voice-360.png',fullPage:true});
+ await p.locator('#reader-bible-audio .reader-saved-card .reader-advanced > summary').click();
  const downloadPromise=p.waitForEvent('download');await p.locator('#reader-bible-audio [data-saved="export"]').click();const download=await downloadPromise;
  const downloaded=await download.path(),file=fs.readFileSync(downloaded);assert.equal(file.subarray(0,8).toString(),'STWAUD1\n');
  const length=file.readUInt32LE(8),manifest=JSON.parse(file.subarray(12,12+length));assert.ok(!JSON.stringify(manifest).includes('beginning'),'no source text in manifest');assert.ok(!('owner'in manifest),'no account identifiers in transfer');

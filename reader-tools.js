@@ -72,10 +72,10 @@
       <details class="reader-audio-options">
         <summary>Voice &amp; playback settings</summary>
         <div class="reader-settings-scroll">
-          <p class="reader-help">Automatic recommends Michael, a natural American male voice, after the pack is installed. Your explicit choice always wins. No cloud voice fallback.</p>
+          <p class="reader-help">Choose your voice, pace and skip interval. Automatic prefers Michael (US male) when natural voices are installed; use More voices and downloads to set up the pack.</p>
           <div class="reader-preparation-card">
             <strong>Smoother natural listening</strong>
-            <p class="reader-help">Listen prepares audio ahead. For a slower phone, prepare the current reading first, then tap Listen. Audio is temporary unless you explicitly save it below. Saved narration can be reused after reopening the reading.</p>
+            <p class="reader-help">Listen prepares audio ahead. For a slower phone, prepare the current reading first, then tap Listen. Audio is temporary unless you use Prepare & save. Saved narration can be reused after reopening the reading.</p>
             <div class="reader-secondary-actions"><button type="button" data-ra="prepare">Prepare this reading</button><button type="button" data-ra="cancel-prepare" hidden>Cancel preparation</button></div>
             <progress data-ra-prepared-progress max="100" value="0" hidden aria-label="Preparing this reading"></progress>
             <p data-ra-buffer-status class="reader-help" role="status" aria-live="polite"></p>

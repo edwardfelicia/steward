@@ -10,7 +10,7 @@ function mount({controls,kind,getSource}){
  const target=controls.querySelector('.reader-settings-scroll');if(!target)return null;
  const host=document.createElement('section');host.className='reader-saved-card';host.setAttribute('aria-label','Saved narration');
  host.innerHTML='<h3>Save narration for later</h3><p class="reader-help">Prepare once, then listen without generating it again. Saved audio stays on this device.</p>'+
- (kind==='book'?'<div data-whole-card hidden class="reader-whole-card"><strong>Whole book</strong><p class="reader-help">Prepare every readable EPUB section, not only your planned reading. Steward checks storage first and resumes using completed portions.</p><div class="reader-secondary-actions"><button type="button" data-saved="whole">Prepare whole book</button><button type="button" data-saved="whole-pause" hidden>Pause preparation</button></div><progress data-whole-progress max="100" value="0" hidden aria-label="Whole book preparation progress"></progress><p data-whole-status class="reader-help" role="status" aria-live="polite"></p><button type="button" data-saved="delete-book" hidden>Delete this book’s saved audio</button></div>':'')+
+ (kind==='book'?'<div data-whole-card hidden class="reader-whole-card"><strong>Whole book</strong><p class="reader-help">Prepare every readable EPUB section, not only your planned reading. Steward checks storage first and resumes using completed portions.</p><div class="reader-secondary-actions"><button type="button" data-saved="whole">Prepare whole book</button><button type="button" data-saved="whole-pause" hidden>Pause preparation</button><button type="button" data-saved="whole-cancel" hidden>Cancel preparation</button></div><progress data-whole-progress max="100" value="0" hidden aria-label="Whole book preparation progress"></progress><p data-whole-status class="reader-help" role="status" aria-live="polite"></p><button type="button" data-saved="delete-book" hidden>Delete this book’s saved audio</button></div>':'')+
  '<strong>Current reading</strong>'+
  '<div class="reader-secondary-actions"><button type="button" data-saved="save">Prepare &amp; save on this device</button><button type="button" data-saved="cancel" hidden>Cancel save</button></div><details class="reader-advanced"><summary>Transfer narration between devices</summary><div class="reader-secondary-actions"><button type="button" data-saved="export" disabled>Export saved narration</button><button type="button" data-saved="import">Import narration file</button></div></details>'+
  '<input type="file" data-saved-file accept=".steward-audio,application/octet-stream" hidden><p class="reader-help" data-saved-status role="status" aria-live="polite"></p>'+
@@ -41,7 +41,7 @@ function mount({controls,kind,getSource}){
   $('[data-whole-card]').hidden=!active;
   button('whole').disabled=busy||running||!voice||!store.status().available;
   button('whole').textContent=state.state==='paused'?'Resume whole-book preparation':state.state==='ready'?'Check whole-book audio':'Prepare whole book';
-  button('whole-pause').hidden=!running;
+  button('whole-pause').hidden=!running;button('whole-cancel').hidden=!running&&state.state!=='paused';
   const progress=$('[data-whole-progress]');progress.hidden=!state.total;progress.value=state.total?Math.round(state.done/state.total*100):0;
   $('[data-whole-status]').textContent=state.message||'';
   const summary=bookId?store.bookSummary(bookId):{count:0,bytes:0};
@@ -121,6 +121,7 @@ function mount({controls,kind,getSource}){
   if(action==='refresh'){await store.refresh();refresh();return;}
   if(action==='whole'){try{await window.StewardLocalReader.prepareWhole();}catch(err){$('[data-whole-status]').textContent=err.message;}return;}
   if(action==='whole-pause'){window.StewardLocalReader.pauseWhole();return;}
+  if(action==='whole-cancel'){window.StewardLocalReader.cancelWhole();return;}
   if(action==='delete-book'){if(doc?.catalog?.bookId)manageBook(doc.catalog.bookId);return;}
   if(action==='import'){$('[data-saved-file]').click();return;}
   if(action==='cancel'){cancel();audio.pause('Save preparation cancelled. No recording was saved.');message('Save cancelled. Completed temporary audio may still be used in this reading.');controlsState();return;}
