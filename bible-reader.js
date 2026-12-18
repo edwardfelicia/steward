@@ -43,7 +43,8 @@
   const checkAccount=t=>{if(!accountValid(t))throw Error('Bible account changed.');};
   const ownerKey=async(t=accountToken())=>{const key=t.uid&&window.crypto?.subtle?await window.StewardBookPackage.hash('steward-drive-consent:'+t.uid):'';checkAccount(t);return key;};
   const invalidate=()=>{fileEpoch++;++readerTicket;readerTools?.clear('Account changed.');if(readerActive)leavePage({discard:true});};
-  window.addEventListener('steward:narration-owner',invalidate);
+  let observedOwner=window.__stewardNarrationOwner||null;
+  window.addEventListener('steward:narration-owner',()=>{const next=window.__stewardNarrationOwner||null;if(next!==observedOwner){observedOwner=next;invalidate();}});
   window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner')invalidate();});
   let current = {book:"Mark",chapter:1,from:1,to:8,selection:"Mark 1:1-8"};
   let independentReading=false;
