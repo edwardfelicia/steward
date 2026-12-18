@@ -1,8 +1,15 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-function setup(list){
+function setup(list,neural=false){
  const storage=new Map(),events={},timers=new Map();let n=0,last=null,cancelled=0;
  const speech={getVoices:()=>list,cancel:()=>cancelled++,speak:u=>{last=u;u.onstart?.();},addEventListener:(name,fn)=>events[name]=fn};
- const window={speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;},addEventListener:(name,fn)=>events[name]=fn};
+ const window={speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;let selected=null;
+   Object.defineProperty(this,'voice',{get(){return selected;},set(value){
+    if(value?.neural)throw new TypeError('Expected a native SpeechSynthesisVoice');selected=value;
+   }});
+ },addEventListener:(name,fn)=>events[name]=fn};
+ if(neural)window.StewardNeuralSpeech={supported:true,
+  voices:()=>[{name:'Kokoro Heart',voiceURI:'kokoro:af_heart',lang:'en-US',localService:true,neural:true}],
+  speak:u=>{last=u;u.onstart?.();},cancel(){},dispose(){}};
  const context={window,document:{addEventListener:(name,fn)=>events[name]=fn},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   setTimeout:fn=>{timers.set(++n,fn);return n;},clearTimeout:i=>timers.delete(i),setInterval:fn=>{timers.set(++n,fn);return n;},clearInterval:i=>timers.delete(i),console};
  vm.runInNewContext(fs.readFileSync('reader-audio.js','utf8'),context);
@@ -26,4 +33,20 @@ s.a.play(make('bible'));s.a.setPreferences({remember:false});assert.ok(!s.storag
 const missing=setup([]);missing.a.play(make('bible'));assert.equal(missing.a.snapshot().state,'error');assert.match(missing.a.snapshot().message,/voice/i);
 const source=fs.readFileSync('reader-audio.js','utf8');assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|StewardApp\.save/.test(source));
 for(const f of ['reader-audio.js','reader-tools.js','reader-neural.js'])new vm.Script(fs.readFileSync(f,'utf8'),{filename:f});
-console.log('Reader audio: local-only voices, natural default, bounds, playback, stale callbacks, skips, settings, bookmarks and cleanup passed.');
+// Regression: production browsers reject plain Kokoro descriptors in the native setter.
+const natural=setup([voice('System voice')],true);
+natural.a.play(make('bible'));
+assert.equal(natural.a.snapshot().state,'playing');
+assert.equal(natural.last().voice.voiceURI,'kokoro:af_heart');
+assert.ok(!(natural.last() instanceof natural.window.SpeechSynthesisUtterance));
+natural.a.pause();natural.a.resume();assert.equal(natural.a.snapshot().state,'playing');
+natural.a.preview('book');assert.equal(natural.a.snapshot().preview,true);
+natural.a.setPreferences({voice:'System voice|en-US'});
+assert.ok(natural.last() instanceof natural.window.SpeechSynthesisUtterance);
+natural.a.setPreferences({voice:''});assert.equal(natural.last().voice.neural,true);
+natural.last().onerror({error:'synthesis-failed'});
+assert.equal(natural.a.snapshot().state,'error');assert.match(natural.a.snapshot().message,/Keep the downloaded pack/);
+const bad=setup([voice('System voice')]);
+bad.window.SpeechSynthesisUtterance=function(){throw new TypeError('Unavailable engine');};
+assert.doesNotThrow(()=>bad.a.play(make('bible')));assert.equal(bad.a.snapshot().state,'error');
+console.log('Reader audio: strict native voice types, neural/system routing, graceful setup errors, playback, bookmarks and cleanup passed.');

@@ -65,7 +65,7 @@ async function bibleOnly(browser){
   assert.equal((await readerLooks()).theme,"dark","Bible Night remains an explicit personal option");
   await p.locator("#bible-theme-mode").selectOption("follow");
   assert.equal((await readerLooks()).theme,"light","Match Steward restores light reader");
-  await click(p,'[data-bible-action="reading-options"]');
+  await click(p,'#reader-bible-settings [data-reader-settings-close]');
   await p.evaluate(()=>{
     const setting=document.getElementById("setting-theme");
     setting.value="dark";setting.dispatchEvent(new Event("change",{bubbles:true}));
@@ -91,7 +91,7 @@ async function bibleOnly(browser){
   await p.locator("#bible-font-size").selectOption("22");
   await p.locator("#bible-line-spacing").selectOption("2.1");
   assert.equal(await p.locator("#bible-verse-15").evaluate(el=>getComputedStyle(el).fontSize),"22px");
-  await click(p,'[data-bible-action="reading-options"]');
+  await click(p,'#reader-bible-settings [data-reader-settings-close]');
   await click(p,"#bible-save-place");
   assert.equal(await p.locator("#bible-verse-15").evaluate(el=>el.classList.contains("saved-verse")),true);
   await click(p,'[data-bible-action="focus"]');

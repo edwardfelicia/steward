@@ -54,7 +54,7 @@
   function mount({kind,root,content,before,appearanceHost=null}) {
     if(!root||!content)return null;
     const prefix='reader-'+kind;
-    let source=null,unavailable='Open a readable passage to listen.',pdf=false,voiceSignature='';
+    let source=null,unavailable='Open a readable passage to listen.',pdf=false,voiceSignature='',selectedText='';
     const controls=document.createElement('section');controls.className='reader-tools';controls.id=prefix+'-audio';
     controls.setAttribute('aria-label',kind==='bible'?'Bible Read Aloud':'Book Read Aloud');
     controls.innerHTML=`
@@ -189,6 +189,7 @@
         !hasText?unavailable:!s.voice?(s.prefs.voice?'Selected voice unavailable. Open Voice & playback to choose another.':'No on-device English voice yet. Open Voice & playback, then Refresh voices or install a voice pack.'):
         'Ready - '+s.voice.name+' ('+s.voice.lang+'). Reading checkmarks stay manual.';
       const text=own&&s.message?s.message:fallback;
+      controls.dataset.audioAlert=String((own&&s.state==='error')||(!s.voice&&hasText)||(own&&s.message.startsWith('Preparing')));
       if(status.textContent!==text)status.textContent=text;
       progress.hidden=!own||!s.total||s.preview;
       if(own&&s.total&&!s.preview){
@@ -220,8 +221,10 @@
       if(action==='voices'){audio.refreshVoices();voices(true);return;}
       if(action==='reset'){audio.stop();audio.setPreferences({...audio.defaults});return;}
       if(action==='selection'){
-        const selection=window.getSelection?.(),text=selection?.toString().trim();
-        if(!selection?.rangeCount||!text||!content.contains(selection.anchorNode)||!content.contains(selection.focusNode)){
+        const selection=window.getSelection?.();
+        const inReader=selection?.rangeCount&&content.contains(selection.anchorNode)&&content.contains(selection.focusNode);
+        const text=(inReader?selection.toString().trim():'')||selectedText;
+        if(!source||!text){
           status.textContent='Select text inside this reader first, then choose Read selected text.';return;
         }
         if(text.length>20000){status.textContent='Select a shorter passage (up to 20,000 characters).';return;}
@@ -258,26 +261,80 @@
       if(action==='reset')setAppearance(kind,{},true);
       if(action==='both'){setAppearance(kind==='bible'?'book':'bible',appearance(kind));status.textContent='Appearance copied to both readers on this device.';}
     });
-    settings.addEventListener('toggle',()=>{
-      if(settings.open){appearanceHost.hidden=true;root.querySelector('[aria-controls="'+appearanceHost.id+'"]')?.setAttribute('aria-expanded','false');voices(true);}
-    });
+    // Appearance and voice controls share a modal sheet; opening it never resizes text.
     const api={kind,refreshAppearance,
       closeVoice:()=>{settings.open=false;},
       toggleAppearance:()=>{settings.open=false;appearanceHost.hidden=!appearanceHost.hidden;
         root.querySelector('[aria-controls="'+appearanceHost.id+'"]')?.setAttribute('aria-expanded',String(!appearanceHost.hidden));},
       clear:(reason='Open a readable passage to listen.',format='text')=>{
+        closeSettings(false);selectedText='';
         audio.stopOwner(kind);source=null;unavailable=reason;pdf=format==='pdf';refreshAppearance();update(audio.snapshot());
       },
       setContent:data=>{
-        audio.stopOwner(kind);source={...data,blocks:(data.blocks||[]).filter(b=>String(b.text||'').trim())};pdf=false;
+        selectedText='';audio.stopOwner(kind);source={...data,blocks:(data.blocks||[]).filter(b=>String(b.text||'').trim())};pdf=false;
         const hasSelection=source.blocks.some(b=>b.selected);query('[data-ra-scope-label]').hidden=!hasSelection;
         query('[data-ra-scope]').value=hasSelection?'passage':'all';refreshAppearance();update(audio.snapshot());
       }
     };
     window.StewardNeuralSpeech?.mount(controls);
     views.add(api);refreshAppearance();audio.subscribe(update);
-    // The surrounding app controls visibility; mounting never begins narration.
-    if(ownAppearance)root.querySelector('[data-reader-action="appearance"]')?.setAttribute('aria-controls',appearanceHost.id);
+    // Native modal sheet: all settings are behind one gear, never in the reading flow.
+    const gear=root.querySelector(kind==='bible'?'[data-bible-action="reading-options"]':'[data-reader-action="appearance"]');
+    const sheet=document.createElement('dialog');sheet.id=prefix+'-settings';sheet.className='reader-settings-dialog';
+    sheet.setAttribute('aria-labelledby',prefix+'-settings-title');
+    sheet.innerHTML='<header class="reader-settings-heading"><h2 id="'+prefix+'-settings-title">Reader settings</h2><button type="button" data-reader-settings-close autofocus>Done</button></header>'+
+      '<div class="reader-settings-switch" role="group" aria-label="Reader settings category"><button type="button" data-reader-settings-tab="appearance" aria-pressed="true">Appearance</button><button type="button" data-reader-settings-tab="voice" aria-pressed="false">Voice &amp; playback</button></div><div class="reader-settings-body"></div>';
+    controls.appendChild(sheet);
+    const sheetBody=sheet.querySelector('.reader-settings-body');
+    sheetBody.append(appearanceHost,settings);
+    settings.id=prefix+'-voice-settings';settings.open=true;settings.hidden=true;
+    appearanceHost.hidden=false;
+    settings.querySelector('.reader-settings-scroll').prepend(progress);
+    if(kind==='bible'){
+      // Keep book/chapter navigation visible, but place translation and availability with settings.
+      const translation=root.querySelector('.bible-translation-slot');
+      if(translation){translation.classList.add('reader-setting-wide');appearanceHost.prepend(translation);}
+      const saved=root.querySelector('#bible-bookmarks');if(saved)appearanceHost.appendChild(saved);
+      const availability=root.querySelector('#bible-reader-status');if(availability)appearanceHost.appendChild(availability);
+    }
+    root.dataset.readerSettings='compact';
+    if(gear){
+      gear.classList.add('reader-settings-gear');gear.setAttribute('aria-label','Reader settings');
+      gear.setAttribute('title','Reader settings');gear.setAttribute('aria-haspopup','dialog');
+      gear.setAttribute('aria-controls',sheet.id);gear.setAttribute('aria-expanded','false');
+      gear.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 3-.5 2a7 7 0 0 0-1.5.9l-2-.6-2 3.4L5 10.2a7 7 0 0 0 0 1.8l-1.5 1.5 2 3.4 2-.6a7 7 0 0 0 1.5.9l.5 2h4l.5-2a7 7 0 0 0 1.5-.9l2 .6 2-3.4L18 12a7 7 0 0 0 0-1.8l1.5-1.5-2-3.4-2 .6a7 7 0 0 0-1.5-.9l-.5-2z"/><circle cx="11.5" cy="11.1" r="3"/></svg>';
+    }
+    let activeSettings='appearance';
+    function selectSettings(section){
+      activeSettings=section==='voice'?'voice':'appearance';
+      appearanceHost.hidden=activeSettings!=='appearance';settings.hidden=activeSettings!=='voice';settings.open=true;
+      for(const tab of sheet.querySelectorAll('[data-reader-settings-tab]')){
+        tab.setAttribute('aria-pressed',String(tab.dataset.readerSettingsTab===activeSettings));
+        tab.setAttribute('aria-controls',tab.dataset.readerSettingsTab==='voice'?settings.id:appearanceHost.id);
+      }
+      sheetBody.scrollTop=0;voices(true);refreshAppearance();
+    }
+    function openSettings(section=activeSettings){
+      const selection=window.getSelection?.();
+      if(selection?.rangeCount&&content.contains(selection.anchorNode)&&content.contains(selection.focusNode))selectedText=selection.toString().trim().slice(0,20001);
+      selectSettings(section);
+      if(!sheet.open){sheet.showModal();gear?.setAttribute('aria-expanded','true');}
+    }
+    function closeSettings(restoreFocus=true){
+      if(!sheet.open)return;
+      sheet.close();gear?.setAttribute('aria-expanded','false');
+      if(restoreFocus&&gear?.isConnected)gear.focus({preventScroll:true});
+    }
+    sheet.addEventListener('click',event=>{
+      if(event.target.closest('[data-reader-settings-close]')){closeSettings();return;}
+      const tab=event.target.closest('[data-reader-settings-tab]');if(tab)selectSettings(tab.dataset.readerSettingsTab);
+      if(event.target===sheet){const b=sheet.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)closeSettings();}
+    });
+    sheet.addEventListener('cancel',event=>{event.preventDefault();event.stopPropagation();closeSettings();});
+    sheet.addEventListener('close',()=>gear?.setAttribute('aria-expanded','false'));
+    const toggleSettings=()=>sheet.open?closeSettings():openSettings();
+    api.toggleSettings=toggleSettings;api.toggleAppearance=toggleSettings;api.openSettings=openSettings;api.closeSettings=closeSettings;
+    api.closeVoice=()=>closeSettings();
     return api;
   }
   window.addEventListener?.('steward:appearance-changed',()=>{

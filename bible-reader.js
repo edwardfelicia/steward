@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v37";
+  const SHELL_CACHE = "steward-shell-v38";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -923,7 +923,9 @@
       setReaderThemeMode(next);
       return; // Keep the same book, verse, scroll position and page open.
     }
-    if(a==="reading-options"){readerTools?.closeVoice();
+    if(a==="reading-options"){
+      if(readerTools?.toggleSettings){readerTools.toggleSettings();return;}
+      readerTools?.closeVoice();
       if(focusReading)setFocusMode(false);
       if(optionsPanel){optionsPanel.hidden=!optionsPanel.hidden;target.closest("[data-bible-action]")?.setAttribute("aria-expanded",String(!optionsPanel.hidden));}
       return;
