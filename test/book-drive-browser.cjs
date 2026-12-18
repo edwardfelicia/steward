@@ -1,0 +1,121 @@
+'use strict';
+// Real app, EPUB analyzer, IndexedDB, plan normalization and encrypted book
+// payloads in Chromium. The Drive API and OAuth account are synthetic.
+const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{createHash}=require('node:crypto');
+const root=process.cwd();fs.mkdirSync('test-output',{recursive:true});
+function zip(files){const chunks=[],central=[];let offset=0;for(const [name,text]of Object.entries(files)){const n=Buffer.from(name),d=Buffer.from(text);let crc=0xffffffff;for(const b of d){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}crc=(crc^0xffffffff)>>>0;const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(20,4);h.writeUInt32LE(crc,14);h.writeUInt32LE(d.length,18);h.writeUInt32LE(d.length,22);h.writeUInt16LE(n.length,26);const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt32LE(crc,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);chunks.push(h,n,d);central.push(c,n);offset+=h.length+n.length+d.length;}const directory=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(Object.keys(files).length,8);end.writeUInt16LE(Object.keys(files).length,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...chunks,directory,end]);}
+const epub=zip({'mimetype':'application/epub+zip','META-INF/container.xml':'<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>','book.opf':'<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Original reader test</dc:title></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>','one.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>A quiet reading</title></head><body><h1>A quiet reading</h1><p>This original paragraph tests a comfortable reading experience, with clear words and room to breathe.</p><p>A second original paragraph checks separate spacing, typography and spoken navigation.</p></body></html>','two.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Another section</title></head><body><h1>Another section</h1><p>The next section tests safe narration cleanup.</p><p>Another paragraph gives the checkpoint test a third audio segment.</p></body></html>'}).toString('base64');
+const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]));if(file!==root&&!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}if(file===root)file=path.join(root,'index.html');const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.wasm':'application/wasm'}[path.extname(file)]||'application/octet-stream';fs.readFile(file,(e,b)=>{res.writeHead(e?404:200,{'Content-Type':mime});res.end(e?'Not found':b);});});
+
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const origin='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({headless:true});
+  const files=new Map(),pending=new Map();let serial=0,deny=false,realUploads=0,bookUploads=0,probes=0;
+ const json=(route,data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(data)});
+ const meta=f=>{const {body,...out}=f;return out;};
+ async function routeAPI(route){
+  const request=route.request(),u=new URL(request.url()),method=request.method();
+  if(method==='OPTIONS'){return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS','Access-Control-Allow-Headers':'authorization,content-type,x-upload-content-type,x-upload-content-length','Access-Control-Expose-Headers':'Location'}});}
+  assert.equal(request.headers().authorization,'Bearer synthetic-account-token');
+  if(deny&&method==='POST')return json(route,{error:{message:'denied'}},403);
+  if(u.pathname.endsWith('/about'))return json(route,{storageQuota:{limit:'100000000',usage:'1000'}});
+  if(u.pathname==='/drive/v3/files'&&method==='GET')return json(route,{files:[...files.values()].filter(f=>!f.trashed&&u.searchParams.get('q')?.includes("value='"+f.appProperties.stewardArchive+"'")).map(meta)});
+  if(u.pathname==='/upload/drive/v3/files'&&method==='POST'){
+   const m=request.postDataJSON(),id='synthetic-file-'+(++serial);pending.set(id,m);
+   return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'Location',Location:'https://www.googleapis.com/upload/drive/v3/files?upload_id='+id},body:''});
+  }
+  if(u.pathname==='/upload/drive/v3/files'&&method==='PUT'){
+   const id=u.searchParams.get('upload_id'),m=pending.get(id),body=request.postDataBuffer();assert.ok(m&&body);
+   const f={id,ownedByMe:true,shared:false,trashed:false,appProperties:m.appProperties,size:String(body.length),sha256Checksum:createHash('sha256').update(body).digest('hex'),body};files.set(id,f);pending.delete(id);
+   if(m.appProperties.stewardArchive==='steward-drive-probe-v1')probes++;else if(m.appProperties.stewardArchive==='steward-book-v1')bookUploads++;else realUploads++;
+   assert.equal(body.subarray(0,8).toString(),m.appProperties.stewardArchive==='steward-book-v1'?'STWBK01\n':'STWDRV1\n');return json(route,meta(f));
+  }
+  const id=decodeURIComponent(u.pathname.split('/').pop()),f=files.get(id);if(!f)return json(route,{},404);
+  if(method==='PATCH'){assert.deepEqual(request.postDataJSON(),{trashed:true});f.trashed=true;return json(route,{id,trashed:true});}
+  if(u.searchParams.get('alt')==='media')return route.fulfill({status:200,contentType:'application/octet-stream',headers:{'Access-Control-Allow-Origin':'*'},body:f.body});
+  return json(route,meta(f));
+ }
+
+ const contexts=[];
+ async function pageFor(seed=7){
+  const context=await browser.newContext({viewport:{width:360,height:900},serviceWorkers:'block'});contexts.push(context);
+  await context.route('**/*',route=>{const u=route.request().url();if(u.startsWith('https://www.googleapis.com/'))return routeAPI(route);return u.startsWith(origin)?route.continue():route.abort();});
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  await page.goto(origin);await page.waitForFunction(()=>window.StewardBookFiles&&window.StewardBookPackage&&window.StewardSavedAudio?.status().available);
+  await page.evaluate(async seed=>{
+   window.STEWARD_DRIVE_ARCHIVE_ENABLED=true;window.__stewardNarrationOwner='synthetic-owner';
+   window.dispatchEvent(new Event('steward:narration-owner'));await StewardSavedAudio.setOwner('synthetic-owner');
+   const ownerKey=await StewardBookPackage.hash('steward-drive-consent:synthetic-owner'),key=await crypto.subtle.importKey('raw',new Uint8Array(32).fill(seed),'AES-GCM',false,['encrypt','decrypt']);
+   window.StewardDriveAuth={available:()=>window.__stewardNarrationOwner==='synthetic-owner',async connect(){const valid=()=>window.__stewardNarrationOwner==='synthetic-owner';return {valid,accessToken:'synthetic-account-token',ownerKey,...StewardDriveArchive.envelope(key,'synthetic-owner',valid)};}};
+  },seed);
+  return {context,page,errors};
+ }
+ try{
+  const a=await pageFor(),p=a.page;
+  const id=await p.evaluate(async data=>{
+   const file=new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],'original-test.epub',{type:'application/epub+zip'}),outline=await StewardLocalReader.inspectEpub(file),id=StewardBooks.createFromEpub(outline);
+   // Simulate pre-v44 legacy attachment without an account stamp.
+   await StewardBookFiles.put({id,kind:'epub',name:file.name,size:file.size,blob:file,outline});
+   StewardBridge.updateBooks(all=>{const b=all.find(x=>x.id===id);b.mediaSize=file.size;b.plan={title:'Two sections',outlineId:'',sessions:[{id:'section-one',label:'First section',epubStart:1,epubEnd:1},{id:'section-two',label:'Second section',epubStart:2,epubEnd:2}]};b.note='Preserve this original private note';});
+   return id;
+  },epub);
+  await p.evaluate(()=>StewardDriveArchive.connect());assert.equal(probes,1);assert.equal(bookUploads,0);
+  await p.evaluate(()=>StewardDriveArchive.setBookAuto(true));await p.waitForFunction(()=>!StewardDriveArchive.status().bookBusy);
+  assert.equal(bookUploads,0,'legacy unscoped attachment needs explicit backup consent');
+  await p.evaluate(id=>StewardDriveArchive.backupBook(id),id);
+  assert.equal(bookUploads,1);const linked=await p.evaluate(id=>StewardBridge.snapshot().books.find(b=>b.id===id),id);
+  assert.match(linked.driveFileDigest,/^[a-f0-9]{64}$/);assert.equal(linked.note,'Preserve this original private note');
+  const row=[...files.values()].find(f=>f.appProperties.stewardArchive==='steward-book-v1');
+  assert.ok(row&&!row.trashed&&!row.body.includes(Buffer.from('original-test.epub'))&&!row.body.includes(Buffer.from('A quiet reading')));
+  // New signed-in PDF attaches through production import. Automatic book
+  // backup is independent of narration consent.
+  const pdfId=await p.evaluate(async()=>{
+   const id='synthetic-pdf-book',file=new File(['%PDF-1.4\nOriginal synthetic PDF fixture\n%%EOF'],'original-test.pdf',{type:'application/pdf'});
+   StewardBridge.updateBooks(all=>all.push({id,title:'Original PDF',type:'pdf',plan:{title:'PDF plan',sessions:[{id:'pdf-one',label:'Pages',pageStart:1,pageEnd:1}]}}));
+   await StewardBookFiles.saveFile(file,id);return id;
+  });
+  await p.waitForFunction(id=>StewardBridge.snapshot().books.find(b=>b.id===id)?.driveFileDigest&&!StewardDriveArchive.status().bookBusy,pdfId);
+  assert.equal(bookUploads,2);assert.equal(realUploads,0,'book opt-in never authorizes narration uploads');
+  const synced=await p.evaluate(()=>StewardBridge.snapshot().books);
+  const b=await pageFor(),q=b.page;await q.evaluate(books=>StewardBridge.updateBooks(all=>all.push(...books)),synced);
+  await q.evaluate(()=>StewardDriveArchive.connect());
+  assert.equal(await q.evaluate(id=>StewardBookFiles.get(id),id),null);
+  await q.evaluate(id=>StewardBookFiles.readBook(id,'section-one'),id);
+  await q.waitForSelector('#local-reader-body .books-epub-chapter');
+  assert.match(await q.locator('#local-reader-body').innerText(),/This original paragraph/);
+  const restored=await q.evaluate(async id=>{const r=await StewardBookFiles.get(id);return {name:r.name,digest:await StewardBookPackage.hash(await r.blob.arrayBuffer()),book:StewardBridge.snapshot().books.find(b=>b.id===id)};},id);
+  assert.equal(restored.name,'original-test.epub');assert.equal(restored.digest,linked.driveFileDigest);assert.equal(restored.book.note,linked.note);assert.deepEqual(restored.book.completed,linked.completed);
+  await q.evaluate(()=>StewardLocalReader.close());
+  await q.evaluate(id=>StewardDriveArchive.restoreBook(id),pdfId);
+  assert.match(await q.evaluate(async id=>(await StewardBookFiles.get(id)).blob.text(),pdfId),/Original synthetic PDF fixture/);
+  assert.equal(bookUploads,2,'restore does not upload or generate narration');
+  // Existing local files are not overwritten, even with matching metadata.
+  assert.equal(await q.evaluate(id=>StewardDriveArchive.restoreBook(id),id),null);
+  await q.evaluate(()=>StewardDriveArchive.disconnect());
+  await b.context.setOffline(true);await q.evaluate(id=>StewardBookFiles.readBook(id,'section-one'),id);
+  await q.waitForSelector('#local-reader-body .books-epub-chapter');await q.evaluate(()=>StewardLocalReader.close());await b.context.setOffline(false);
+  // Open real Books UI, display archive controls at mobile width.
+  await q.evaluate(id=>{document.querySelector('[data-tab="books"]')?.click();StewardBooks.render();document.querySelector('#books-file-details')?.setAttribute('open','');document.querySelector('#book-drive-details')?.setAttribute('open','');},id);
+  await q.screenshot({path:'test-output/book-drive-360.png',fullPage:true});
+  assert.equal(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  // Wrong recovery key must not import bytes.
+  const c=await pageFor(9),w=c.page;await w.evaluate(books=>StewardBridge.updateBooks(all=>all.push(...books)),synced);await w.evaluate(()=>StewardDriveArchive.connect());
+  await assert.rejects(()=>w.evaluate(id=>StewardDriveArchive.restoreBook(id),id),/authentication failed/);assert.equal(await w.evaluate(id=>StewardBookFiles.get(id),id),null);
+  // Wrong edition (a different fingerprint) is not substituted.
+  await w.evaluate(id=>StewardBridge.updateBooks(all=>{all.find(x=>x.id===id).driveFileDigest='0'.repeat(64);}),id);
+  assert.equal(await w.evaluate(id=>StewardDriveArchive.restoreBook(id),id),null);
+  await c.context.close();
+  // Local removal keeps the linked archive; opening the book restores it.
+  await q.evaluate(()=>StewardDriveArchive.connect());
+  await q.evaluate(id=>StewardBookFiles.remove(id),id);
+  assert.equal(await q.evaluate(id=>StewardBridge.snapshot().books.find(b=>b.id===id).driveFileDigest,id),linked.driveFileDigest);
+  await q.evaluate(id=>StewardDriveArchive.restoreBook(id),id);
+  await q.evaluate(id=>StewardDriveArchive.trashBook(id,()=>true),id);
+  assert.equal(row.trashed,true);assert.equal(await q.evaluate(async id=>!!(await StewardBookFiles.get(id)),id),true);
+  // Account switch hides stamped files and prevents cross-account backup.
+  await p.evaluate(()=>{window.__stewardNarrationOwner='different-owner';window.dispatchEvent(new Event('steward:narration-owner'));});
+  assert.equal(await p.evaluate(id=>StewardBookFiles.get(id),id),null);assert.equal(await p.evaluate(()=>StewardDriveArchive.status().connected),false);
+  assert.equal(a.errors.length,0,a.errors.join('\n'));assert.equal(b.errors.length,0,b.errors.join('\n'));
+  console.log('Book Drive browser PASS: explicit legacy adoption, independent auto-PDF backup, encrypted exact EPUB/PDF restore, real offline reader, filename/progress preservation, wrong key/edition rejection, no overwrite, account isolation, and separate cloud trash (intercepted API only).');
+ }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
