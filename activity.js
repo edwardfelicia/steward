@@ -77,9 +77,9 @@ const mib=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
 function renderStorage(){
  const d=window.StewardDriveArchive?.status?.(),s=window.StewardSavedAudio?.status?.();
  if(!d)return;
- $('storage-drive-status').textContent=(d.bookNotice||d.notice||'Sign in and unlock private sync to connect.')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' personal Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
+ $('storage-drive-status').textContent=(d.bookNotice||d.notice||(d.previouslyVerified?'Drive was verified on this device. Reconnect when you need it.':'Sign in and unlock private sync to connect.'))+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' personal Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
  $('storage-connect').hidden=d.connected;$('storage-connect').disabled=!d.available||d.connecting;
- $('storage-connect').textContent=d.connecting?'Testing Drive…':'Connect & test Drive';
+ $('storage-connect').textContent=d.connecting?'Connecting Drive…':d.previouslyVerified?'Reconnect Drive':'Connect & test Drive';
  $('storage-disconnect').hidden=!d.connected&&!d.connecting;
  $('storage-retry').hidden=!d.connected||!(d.paused||d.bookPaused);
  $('storage-books').checked=d.bookAuto&&d.bibleAuto;$('storage-books').indeterminate=!!d.bookAuto!==!!d.bibleAuto;$('storage-audio').checked=d.auto;
@@ -124,7 +124,7 @@ $('activity-system').onchange=async e=>{
  try{const p=await Notification.requestPermission();write(PREF,p==='granted');}catch{write(PREF,false);}render();
 };
 $('storage-connect').onclick=async()=>{
- if(!window.confirm('Connect personal Google Drive with limited file access? Steward uploads, verifies and trashes a tiny encrypted synthetic test file. No personal file is used in the test.'))return;
+ if(!window.StewardDriveArchive.status().previouslyVerified&&!window.confirm('Connect personal Google Drive with limited file access? Steward uploads, verifies and trashes a tiny encrypted synthetic test file. No personal file is used in the test.'))return;
  try{await window.StewardDriveArchive.connect();}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
 };
 $('storage-disconnect').onclick=()=>window.StewardDriveArchive.disconnect();

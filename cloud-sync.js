@@ -436,19 +436,22 @@
       // Optional Drive access is independent of normal sign-in and never enables
       // Firebase Storage. Keep the private-sync key inside this closure.
       const driveReady=()=>window.STEWARD_DRIVE_ARCHIVE_ENABLED===true&&!!user&&!!vaultKey&&vaultMode==='unlocked'&&!deleting&&!deletedAccount&&!vaultBusy;
-      window.StewardDriveAuth=Object.freeze({available:driveReady,async connect(){
+      const verifiedDriveKey=uid=>'steward.drive.verified.v1.'+uid;
+      const driveVerified=()=>{try{return driveReady()&&localStorage.getItem(verifiedDriveKey(user.uid))==='1';}catch{return false;}};
+      window.StewardDriveAuth=Object.freeze({available:driveReady,previouslyVerified:driveVerified,async connect(){
         if(!driveReady())throw Error('Unlock private sync first.');
         const uid=user.uid,serial=authSerial,key=vaultKey,account=user;
         const valid=()=>driveReady()&&current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&vaultKey===key;
         const provider=new authApi.GoogleAuthProvider();provider.addScope('https://www.googleapis.com/auth/drive.file');
-        provider.setCustomParameters({prompt:'consent'});
+        const verified=driveVerified();
+        if(!verified)provider.setCustomParameters({prompt:'consent'});
         const result=await authApi.reauthenticateWithPopup(account,provider);
         if(!valid()||result.user.uid!==uid)throw Error('Google account changed.');
         const accessToken=authApi.GoogleAuthProvider.credentialFromResult(result)?.accessToken;
         if(!accessToken)throw Error('Drive consent did not provide authorization.');
         const ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);
         if(!valid())throw Error('Private sync or account changed.');
-        return {accessToken,ownerKey,valid,...window.StewardDriveArchive.envelope(key,uid,valid)};
+        return {accessToken,ownerKey,valid,verified,markVerified:()=>{if(valid())try{localStorage.setItem(verifiedDriveKey(uid),'1');}catch{}},...window.StewardDriveArchive.envelope(key,uid,valid)};
       }});
       firestore = storeApi.getFirestore(app);
       runTransaction = storeApi.runTransaction;
