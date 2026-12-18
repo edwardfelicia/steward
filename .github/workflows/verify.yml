@@ -19,6 +19,7 @@ jobs:
           node test/shift.cjs
           node test/bible.cjs
           node test/reader.cjs
+          node test/reader-audio.cjs
           node tests/reading-plan.test.cjs
           node test/books.cjs
           node test/scheduled-reading.cjs
@@ -65,7 +66,6 @@ jobs:
           print("WEB Updated: 66 books and 1,189 chapters verified.")
           PY
 
-
   adoption-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -79,8 +79,17 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.51.1
           npx playwright install --with-deps chromium
       - name: Test first-time user journeys in Chromium
-        run: node test/adoption-browser.cjs
-
+        run: |
+          node test/adoption-browser.cjs
+          node test/reader-browser.cjs
+      - name: Retain reader screenshots for visual acceptance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reader-layout
+          path: test-output/
+          retention-days: 3
+          if-no-files-found: ignore
 
   privacy-rules:
     runs-on: ubuntu-24.04
