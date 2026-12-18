@@ -37,6 +37,7 @@ jobs:
           node test/reader-prep.cjs
           node test/reader-drive.cjs
           node test/book-drive-package.cjs
+          node test/bible-drive-package.cjs
           node test/reader-saved.cjs
           node tests/reading-plan.test.cjs
           node test/books.cjs

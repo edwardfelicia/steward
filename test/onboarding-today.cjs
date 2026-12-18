@@ -252,7 +252,7 @@ assert.match(html,/id="screen-help"/);
 assert.match(html,/data-tab="help"/);
 assert.match(html,/Read the Bible independently/);
 assert.match(html,/Confession of faith/);
-assert.match(html,/independent Bible chapter position stay on each device/);
+assert.match(html,/Independent Bible chapter position stays on each device/);
 assert.match(app,/cleanWorship\(\{options:\{translation:'BSB'\}\}\)/,"New users have an available Bible before setup");
 assert.match(simple,/\.term-help>summary\{[^}]*min-height:44px/);
 assert.match(simple,/\.term-help>summary:focus-visible/);

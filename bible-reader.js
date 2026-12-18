@@ -291,14 +291,14 @@
   }
   async function getImport(code) {
     if(PUBLIC.has(code)||!VALID.includes(code))return null;
-    const t=accountToken(),db=await openDatabase();
+    const t=accountToken();let db;
     try {
-      const record=await new Promise((resolve,reject)=>{
+      db=await openDatabase();const record=await new Promise((resolve,reject)=>{
         const req=db.transaction(DB_STORE,"readonly").objectStore(DB_STORE).get(code);
         req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);
       });
       checkAccount(t);return record?.driveOwner&&record.driveOwner!==await ownerKey(t)?null:record;
-    } finally{db.close();}
+    } catch(error){console.warn('Could not read local Bible:',error.message);return null;}finally{db?.close();}
   }
   const jsonStamp=r=>r&&JSON.stringify([r.id,r.storedAt||'',r.driveOwner||'',r.fileDigest||'']);
   async function changeImport(code,expected,change,guard=()=>true,adopt=false){
