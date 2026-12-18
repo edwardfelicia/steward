@@ -688,6 +688,7 @@
   // in the saved-audio DB; no task depends on a reader dialog or source DOM.
   const lockName='steward-narration-queue-v42';
   let jobs=[],loadedEpoch=-1,run=null,scanning=null,timer=null,holding=false,restoring=false,serial=0,holdUntil=0,leaving=false;
+  const commands=new Set();
   let wake=null,wakePending=false;
   const store=()=>window.StewardSavedAudio, audio=()=>window.StewardReaderAudio, engine=()=>window.StewardNeuralSpeech;
   const scope=()=>store()?.status();
@@ -744,7 +745,7 @@
     if(!enabled())throw Error('Open Steward in a browser that supports local narration tasks.');
     const e=scope().epoch;
     // Commands in the working tab share its lock; other tabs must not mutate its job.
-    if(holding)return fn(()=>sameEpoch(e));
+    if(holding){const p=Promise.resolve().then(()=>fn(()=>sameEpoch(e)));commands.add(p);try{return await p;}finally{commands.delete(p);}}
     return navigator.locks.request(lockName,{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Narration is running in another Steward tab. Manage it there.');
       if(!sameEpoch(e))throw Error('Account changed.');
@@ -865,7 +866,7 @@
   }
   async function work(job){
     const e=scope().epoch,r=run={job,stopped:false,message:'Checking saved portions...',segment:job.segment||0,segments:job.segments||0,renderer:null};
-    const valid=()=>run===r&&!r.stopped&&!leaving&&sameEpoch(e)&&!!bookOf(job.bookId);
+    const valid=()=>run===r&&!r.stopped&&!leaving&&sameEpoch(e);
     const check=()=>{if(!valid())throw Error('Preparation interrupted.');};
     const checkpoint=async changes=>{check();Object.assign(job,changes);await store().queueWrite(job,valid);check();updateLocal(job);changed();};
     const info=message=>{r.message=message;wholeNotify();};
@@ -875,7 +876,7 @@
       let verified=[],done=0;
       // Previously saved portions and individual WAV segments are checked, not regenerated.
       for await(const doc of documents(job,ctx,check)){
-        check();const chunks=chunksFor(doc);let meta=await store().lookup(doc,job.voice);check();
+        check();if(!bookOf(job.bookId))throw Error('This book was removed from your library. Cancel its task.');const chunks=chunksFor(doc);let meta=await store().lookup(doc,job.voice);check();
         if(meta){
           await store().load(doc,job.voice);check();
           const draft=await store().draftLoad(job,doc,valid);if(draft.chunks.length)await store().discardDraft(draft.id,valid);
@@ -884,9 +885,9 @@
           r.segment=draft.chunks.length;r.segments=chunks.length;
           await checkpoint({done:Math.max(job.done,done),segment:r.segment,segments:r.segments});
           for(let i=draft.chunks.length;i<chunks.length;i++){
-            check();if(audioBusy()){suspendQueue();check();}
+            check();if(!bookOf(job.bookId))throw Error('This book was removed from your library. Cancel its task.');if(audioBusy()){suspendQueue();check();}
             if(!canRender(job))throw Error('Natural voice pack is not ready. Install it, then resume.');
-            if(!r.renderer)r.renderer=engine().createBatchRenderer();
+            if(!r.renderer){engine().dispose();r.renderer=engine().createBatchRenderer();}
             const c=chunks[i];info('Preparing portion '+(done+1)+' of '+job.total+' • segment '+(i+1)+'/'+chunks.length);
             const result=await r.renderer.render(c.text,job.voice,job.backend);check();
             const blob=engine().wav(result.samples,result.sampleRate);
@@ -920,7 +921,7 @@
         await work({...next});if(run||!sameEpoch(e)||leaving||audioBusy())break;
         // A failed checkpoint must not spin indefinitely.
         await refreshQueue();if(jobs.find(j=>j.key===next.key)?.auto&&jobs.find(j=>j.key===next.key)?.done===next.done)break;
-      }}finally{holding=false;}
+      }}finally{while(commands.size)await Promise.allSettled([...commands]);holding=false;}
     });}catch{}finally{if(jobs.some(j=>j.auto&&j.state!=='ready'&&canRender(j)))schedule(1500);}
   }
   broadcast?.addEventListener('message',()=>{if(!holding)void refreshQueue().then(()=>schedule());});

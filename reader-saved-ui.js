@@ -42,7 +42,7 @@ function mount({controls,kind,getSource}){
   button('whole').disabled=busy||running||!voice||!store.status().available;
   button('whole').textContent=state.state==='paused'?'Resume whole-book preparation':state.state==='ready'?'Check whole-book audio':'Prepare whole book';
   button('whole-pause').hidden=!running||!state.key;button('whole-cancel').hidden=!state.key||(!running&&state.state!=='paused');button('whole-minimize').hidden=!state.key||!running;
-  const progress=$('[data-whole-progress]');progress.hidden=!state.total;progress.value=state.total?Math.min(100,Math.floor((state.done+(state.segments?state.segment/state.segments:0))/state.total*100)):0;
+  const progress=$('[data-whole-progress]');progress.hidden=!state.total;progress.value=state.total?Math.min(state.state==='ready'?100:99,Math.floor((state.done+(state.segments?state.segment/state.segments:0))/state.total*100)):0;
   $('[data-whole-status]').textContent=state.message||'';
   const summary=bookId?store.bookSummary(bookId):{count:0,bytes:0};
   button('delete-book').hidden=!summary.count;button('delete-book').disabled=busy||running;
@@ -243,7 +243,7 @@ function mountQueue(){
    }
    row.querySelector('[data-task-title]').textContent=j.title;
    row.querySelector('[data-task-label]').textContent=voiceName(j.voice)+' • '+j.done+'/'+j.total+' portions'+(j.segments?' • '+j.segment+'/'+j.segments+' segments':'');
-   row.querySelector('progress').value=j.total?Math.min(100,Math.floor((j.done+(j.segments?j.segment/j.segments:0))/j.total*100)):0;
+   row.querySelector('progress').value=j.total?Math.min(j.state==='ready'?100:99,Math.floor((j.done+(j.segments?j.segment/j.segments:0))/j.total*100)):0;
    row.querySelector('[data-task-message]').textContent=j.message;
    row.querySelector('[data-queue-action="pause"]').hidden=!['preparing','queued'].includes(j.state);
    row.querySelector('[data-queue-action="resume"]').hidden=j.state!=='paused';

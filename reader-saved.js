@@ -238,7 +238,7 @@ async function draftAppend(draft,chunk,guard){
    const previous=q.result.find(r=>r.id===next.id);
    if((previous?.chunks.length||0)!==draft.chunks.length)throw Error('Preparation checkpoint changed. Resume the task.');
    if(m.result.reduce((n,r)=>n+r.bytes,0)+q.result.filter(r=>r.id!==next.id).reduce((n,r)=>n+r.bytes,0)+next.bytes>limit())throw Error('Saved audio storage limit reached. Increase the allowance or delete audio; completed work is kept.');
-   st.put(next);
+   st.put(next);tx.objectStore('jobs').put({...j.result,segment:next.chunks.length});
   }catch(e){error=e;tx.abort();}}
   m.onsuccess=q.onsuccess=j.onsuccess=write;
   tx.oncomplete=()=>{transactions.delete(tx);resolve(next);};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(error||Error('Audio checkpoint could not be saved; check available browser storage. Completed work is kept.'));};
