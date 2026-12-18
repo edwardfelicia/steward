@@ -182,7 +182,7 @@ function start(doc,voice,prefs,{word=0,prepareOnly=false}={}){
    let record=await window.StewardSavedAudio.load(doc,voice);
    if(!record&&window.StewardDriveArchive?.status().connected&&token===epoch&&session&&(wanted||preparing)){
     setState(prepareOnly?'preparing':'buffering','Checking your private Drive for matching narration...');
-    const meta=await window.StewardDriveArchive.restore(doc,voice,()=>token===epoch&&!!session&&(wanted||preparing));
+    const meta=await window.StewardDriveArchive.restore(doc,voice,()=>token===epoch&&!!session&&session.doc.key===doc.key);
     if(meta&&token===epoch)record=await window.StewardSavedAudio.load(doc,voice);
    }
    return record;

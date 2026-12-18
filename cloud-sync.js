@@ -445,21 +445,9 @@
         if(!valid()||result.user.uid!==uid)throw Error('Google account changed.');
         const accessToken=authApi.GoogleAuthProvider.credentialFromResult(result)?.accessToken;
         if(!accessToken)throw Error('Drive consent did not provide authorization.');
-        const enc=new TextEncoder(),magic=enc.encode('STWDRV1\n'),max=66*1024*1024;
-        const aad=id=>{if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid archive identity.');return enc.encode(JSON.stringify(['steward-drive-narration',1,uid,id]));};
-        const check=()=>{if(!valid())throw Error('Private sync or account changed.');};
-        const ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);check();
-        return {accessToken,ownerKey,valid,async seal(file,id){
-          check();if(!(file instanceof Blob)||file.size<14||file.size>max-36)throw Error('Archive exceeds its size limit.');
-          const plain=await file.arrayBuffer(),iv=crypto.getRandomValues(new Uint8Array(12));
-          try{check();const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(id),tagLength:128},key,plain);check();return new Blob([magic,iv,cipher],{type:'application/octet-stream'});}finally{new Uint8Array(plain).fill(0);}
-        },async open(file,id){
-          check();if(!(file instanceof Blob)||file.size<50||file.size>max)throw Error('Invalid encrypted archive.');
-          const prefix=new Uint8Array(await file.slice(0,20).arrayBuffer());if(!magic.every((x,i)=>prefix[i]===x))throw Error('Unknown encrypted archive format.');
-          const cipher=await file.slice(20).arrayBuffer();check();
-          let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:prefix.slice(8),additionalData:aad(id),tagLength:128},key,cipher);}catch{throw Error('Drive archive authentication failed. Check the account, recovery key and file.');}
-          try{check();return new Blob([plain],{type:'application/octet-stream'});}finally{new Uint8Array(plain).fill(0);}
-        }};
+        const ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);
+        if(!valid())throw Error('Private sync or account changed.');
+        return {accessToken,ownerKey,valid,...window.StewardDriveArchive.envelope(key,uid,valid)};
       }});
       firestore = storeApi.getFirestore(app);
       runTransaction = storeApi.runTransaction;

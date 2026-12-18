@@ -876,10 +876,12 @@
     wholeNotify();void syncWake();
     try{
       const ctx=await context(job,check);check();
+      const drive=window.StewardDriveArchive;if(drive?.status().connected){await drive.refresh(true);check();}
       let verified=[],done=0;
       // Previously saved portions and individual WAV segments are checked, not regenerated.
       for await(const doc of documents(job,ctx,check)){
         check();if(!bookOf(job.bookId))throw Error('This book was removed from your library. Cancel its task.');const chunks=chunksFor(doc);let meta=await store().lookup(doc,job.voice);check();
+        if(!meta&&drive?.status().connected){meta=await drive.restore(doc,job.voice,valid,false);check();}
         if(meta){
           await store().load(doc,job.voice);check();
           const draft=await store().draftLoad(job,doc,valid);if(draft.chunks.length)await store().discardDraft(draft.id,valid);
