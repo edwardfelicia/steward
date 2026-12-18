@@ -1,0 +1,20 @@
+.header-activity{position:relative;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:0;color:inherit;width:44px;height:44px;border-radius:10px;flex:0 0 auto;cursor:pointer}
+#activity-count{position:absolute;top:2px;right:1px;background:var(--accent);color:var(--paper);min-width:18px;height:18px;border-radius:12px;font-size:10px;line-height:18px;text-align:center;padding:0 3px}
+#activity-count[hidden]{display:none}
+#screen-activity .panel,#screen-storage .panel{overflow-wrap:anywhere}
+.activity-item{border-top:1px solid var(--line);padding:14px 0;display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.activity-item:first-child{border-top:0;padding-top:0}
+.activity-item p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.activity-item time{color:var(--muted);font-size:11px}
+.activity-item.unread strong:before{content:"";display:inline-block;background:var(--accent);width:7px;height:7px;border-radius:50%;margin-right:7px}
+.activity-item .btn{flex-shrink:0;min-height:44px}
+#activity-queue #narration-queue{position:static;inset:auto;width:auto;max-width:none;margin:12px 0 0;box-shadow:none;z-index:auto}
+#activity-queue #narration-queue[hidden]{display:none}
+#activity-live progress{width:100%}
+#screen-storage label,#screen-activity label{display:flex;align-items:center;gap:8px;min-height:44px}
+.books-add-source{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.books-add-source .btn{min-width:110px}
+@media(max-width:480px){.header-activity{width:40px;height:44px}.activity-item{gap:8px}.activity-item .btn{font-size:12px;padding:8px 10px}.books-add-source{justify-content:flex-start;width:100%}.books-add-source .btn{flex:1}}
+/* Share remains available under More and the footer; reserve header room for the bell. */
+.header-share-app{display:none!important}
+@media(max-width:600px){#screen-books .books-quick-epub{flex-wrap:wrap}.books-add-source{flex-basis:100%;justify-content:flex-start}.books-add-source .btn{flex:1;min-width:100px}.topbar-account{gap:4px}}

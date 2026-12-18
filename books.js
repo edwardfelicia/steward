@@ -433,11 +433,14 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
       <div class="books-quick-epub">
-        <div><strong>${list.length?"Add another EPUB":"Upload EPUB → review the plan → read"}</strong>
-          <p>Steward uses real EPUB chapters on your device. No AI or page mapping needed.</p></div>
-        <label class="btn primary books-file-button">Upload EPUB
-          <input id="books-quick-epub-upload" type="file" accept=".epub,application/epub+zip" hidden>
-        </label>
+        <div><strong>${list.length?"Add another book":"Add an EPUB or PDF"}</strong>
+          <p>Choose a local file or select from Google Drive. EPUB chapter plans are built on your device.</p></div>
+        <div class="books-add-source">
+          <label class="btn primary books-file-button">Local file
+            <input id="books-quick-epub-upload" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
+          </label>
+          <button type="button" class="btn secondary" data-file-action="drive-pick">Google Drive</button>
+        </div>
       </div>
       <div class="books-pills">${list.map(b=>`<button class="books-pill ${b.id===selectedId?"chosen":""}"
         type="button" data-book-action="select" data-id="${esc(b.id)}">${esc(b.title)}<small>${esc(readingStatus(b))}</small></button>`).join("")||"<p>No books added yet.</p>"}</div>
@@ -489,6 +492,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     selectedId=id;preview=null;preparedPrompt=null;
     render();
     return id;
+  }
+  function createFromPdf(name){
+    if(books().length>=35)return null;
+    const id=makeId("book"),title=String(name||"My PDF").replace(/\.pdf$/i,"").trim().slice(0,180)||"My PDF";
+    if(!modify(all=>all.push({id,title,type:"pdf",author:"",daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:currentDay(),plan:{title:"",sessions:[]},planVersion:1,completed:{},history:[],sessionProgress:{},currentPage:0,mediaSize:0,updatedAt:stamp()})))return null;
+    selectedId=id;preview=null;preparedPrompt=null;render();return id;
   }
   function cancelNewEpub(id){
     modify(all=>{
@@ -843,7 +852,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({render,aiPrompt,parseImport,openFromToday,
-    createFromEpub,cancelNewEpub,showAutomaticEpubPlan,showEpubPrompt,
+    createFromEpub,createFromPdf,cancelNewEpub,showAutomaticEpubPlan,showEpubPrompt,
     saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();
 })();

@@ -2,12 +2,16 @@
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
 // v37 adds on-device Read Aloud and device-local reader appearance controls.
 // EPUB structure-based automatic plans refresh cached reader code and work offline.
-const CACHE_NAME = "steward-shell-v44";
+const CACHE_NAME = "steward-shell-v45";
+const RELEASE=45,CONTROL="steward-release-control-v1";
 const PRELOAD = [
   "./",
   "./index.html",
   "./release.json",
   "./release-info.js",
+  "./activity.js",
+  "./activity.css",
+  "./reader-pocket.js",
   "./install.js",
   "./manifest.webmanifest",
   "./cloud-vault.js",
@@ -74,59 +78,72 @@ const PRELOAD = [
   "./assets/bibles/bsb-10.json"
 ];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRELOAD))
-      .then(() => self.skipWaiting())
-  );
+// Worker activation and user-selected app version are intentionally separate.
+// The pin persists across tabs, worker restarts and app reopening.
+const at=p=>new URL(p,self.registration.scope).href;
+const pinURL=()=>at("./__steward_release_pin__"),completeURL=()=>at("./__steward_shell_complete__"),name=v=>"steward-shell-v"+v;
+async function complete(v){
+ if(!Number.isSafeInteger(v)||v<45)return false;
+ const c=await caches.open(name(v));return !!(await c.match(completeURL()))&&!!(await c.match(at("./index.html")));
+}
+async function pinned(){
+ const r=await (await caches.open(CONTROL)).match(pinURL());if(!r)return null;
+ const v=Number(await r.text());return Number.isSafeInteger(v)&&v>=45?v:null;
+}
+async function select(v){await (await caches.open(CONTROL)).put(pinURL(),new Response(String(v)));}
+async function stage(){
+ if(await complete(RELEASE))return;
+ const c=await caches.open(CACHE_NAME);
+ await c.addAll(PRELOAD.map(p=>new Request(at(p),{cache:"reload",credentials:"same-origin"})));
+ const m=await (await c.match(at("./release.json"))).json(),html=await (await c.match(at("./index.html"))).text();
+ const end=await fetch(at("./release.json?latest="+Date.now()),{cache:"no-store",credentials:"omit"});
+ if(m.version!==RELEASE||!html.includes('data-release-version="'+RELEASE+'"')||!end.ok||(await end.json()).version!==RELEASE)throw Error("Published shell changed during staging.");
+ await c.put(completeURL(),new Response(String(RELEASE)));
+}
+self.addEventListener("install",event=>event.waitUntil(stage()));
+self.addEventListener("activate",event=>event.waitUntil((async()=>{
+ if(await pinned()===null){if(!await complete(RELEASE))throw Error("Incomplete shell");await select(RELEASE);}
+ const v=await pinned();
+ // Keep selected and staged releases; delete only obsolete app-shell caches.
+ for(const n of await caches.keys())if(/^steward-shell-v\d+$/.test(n)&&n!==name(v)&&n!==CACHE_NAME)await caches.delete(n);
+ await self.clients.claim();
+})()));
+self.addEventListener("message",event=>{
+ const m=event.data,port=event.ports?.[0],source=event.source;
+ if(m?.type!=="STEWARD_APPLY_RELEASE"||!port||!source?.url)return;
+ event.waitUntil((async()=>{
+  try{
+   if(!source.url.startsWith(self.registration.scope)||m.version!==RELEASE||!await complete(RELEASE))throw Error("The requested release is not staged yet. Check again online.");
+   const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+   if(windows.some(c=>c.id!==source.id&&c.url.startsWith(self.registration.scope)))throw Error("Close other Steward tabs or windows before updating.");
+   const chosen=await pinned();if(chosen!==null&&chosen>RELEASE)throw Error("An older release cannot replace the selected version.");
+   await select(RELEASE);await self.skipWaiting();port.postMessage({ok:true,version:RELEASE});
+  }catch(err){port.postMessage({ok:false,error:err.message||"Update unavailable."});}
+ })());
 });
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((names) => Promise.all(
-        names.filter((name) => name.startsWith("steward-shell-") && name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
-      ))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener("notificationclick",event=>{
+ event.notification.close();event.waitUntil((async()=>{
+  const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true}),c=windows.find(x=>x.url.startsWith(self.registration.scope));
+  if(c){await c.focus();c.postMessage({type:"STEWARD_OPEN_ACTIVITY"});}
+  else await self.clients.openWindow(at("./?activity=1"));
+ })());
 });
-
-self.addEventListener("fetch", (event) => {
-  const request = event.request;
-  if (request.method !== "GET") return;
-  const url = new URL(request.url);
-  const scope = new URL(self.registration.scope);
-  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
-
-  // A latest-version check must never be answered by an offline cache.
-  if (url.pathname === new URL("./release.json", scope).pathname && url.searchParams.has("latest")) return;
-
-  event.respondWith((async () => {
-    // Optional voice runtime is immutable and separately downloaded, never preloaded.
-    if(url.pathname.startsWith(new URL('./vendor/kokoro/',scope).pathname)){
-      const voiceCache=await caches.open('steward-natural-voices-v1');
-      const installed=await voiceCache.match(request);
-      if(installed)return installed;
-      return fetch(request);
-    }
-    const cache = await caches.open(CACHE_NAME);
-    try {
-      // Serve fresh code whenever the network is available; retain a backup.
-      const response = await fetch(request);
-      if (response.ok) {
-        await cache.put(request, response.clone());
-      }
-      return response;
-    } catch (error) {
-      // Never cache or return a fabricated Firestore/Google response.
-      const cached = await cache.match(request, { ignoreSearch: request.mode === "navigate" });
-      if (cached) return cached;
-      if (request.mode === "navigate") {
-        return await cache.match("./index.html") || Response.error();
-      }
-      return Response.error();
-    }
-  })());
+self.addEventListener("fetch",event=>{
+ const request=event.request;if(request.method!=="GET")return;
+ const url=new URL(request.url),scope=new URL(self.registration.scope);
+ if(url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
+ if(url.pathname===new URL("./release.json",scope).pathname&&url.searchParams.has("latest"))return;
+ event.respondWith((async()=>{
+  if(url.pathname.startsWith(new URL("./vendor/kokoro/",scope).pathname)){
+   const voiceCache=await caches.open("steward-natural-voices-v1");return await voiceCache.match(request)||fetch(request);
+  }
+  const v=await pinned()??RELEASE,c=await caches.open(name(v));
+  if(request.mode==="navigate")return await c.match(at("./index.html"))||new Response("Steward offline files are missing. Open online after browser recovery. Personal data was not cleared.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
+  const cached=await c.match(request,{ignoreSearch:true});if(cached)return cached;
+  // Optional public Bible packs are separate from the versioned code shell.
+  if(/^assets\/bibles\/webu-[a-zA-Z0-9_-]+\.json$/.test(url.pathname.slice(scope.pathname.length))){
+   try{const res=await fetch(request);if(res.ok)await c.put(request,res.clone());return res;}catch{return Response.error();}
+  }
+  return Response.error();
+ })());
 });

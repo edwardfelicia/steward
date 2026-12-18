@@ -30,7 +30,13 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
    if(m.appProperties.stewardArchive==='steward-drive-probe-v1')probes++;else if(m.appProperties.stewardArchive==='steward-book-v1')bookUploads++;else realUploads++;
    assert.equal(body.subarray(0,8).toString(),m.appProperties.stewardArchive==='steward-book-v1'?'STWBK01\n':'STWDRV1\n');return json(route,meta(f));
   }
-  const id=decodeURIComponent(u.pathname.split('/').pop()),f=files.get(id);if(!f)return json(route,{},404);
+  const id=decodeURIComponent(u.pathname.split('/').pop());
+  if(id==='selected-pdf-original'){
+   const body=Buffer.from('%PDF-1.4\nSelected lawful synthetic book\n%%EOF');
+   if(u.searchParams.get('alt')==='media')return route.fulfill({status:200,contentType:'application/pdf',headers:{'Access-Control-Allow-Origin':'*'},body});
+   return json(route,{id,name:'Selected original.pdf',mimeType:'application/pdf',size:String(body.length),trashed:false,capabilities:{canDownload:true},sha256Checksum:createHash('sha256').update(body).digest('hex')});
+  }
+  const f=files.get(id);if(!f)return json(route,{},404);
   if(method==='PATCH'){assert.deepEqual(request.postDataJSON(),{trashed:true});f.trashed=true;return json(route,{id,trashed:true});}
   if(u.searchParams.get('alt')==='media')return route.fulfill({status:200,contentType:'application/octet-stream',headers:{'Access-Control-Allow-Origin':'*'},body:f.body});
   return json(route,meta(f));
@@ -112,6 +118,24 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await q.evaluate(id=>StewardDriveArchive.restoreBook(id),id);
   await q.evaluate(id=>StewardDriveArchive.trashBook(id,()=>true),id);
   assert.equal(row.trashed,true);assert.equal(await q.evaluate(async id=>!!(await StewardBookFiles.get(id)),id),true);
+  // Mock the official Picker callback only. Fetch the exact selected file via
+  // production Drive request and production top-level Books click/import path.
+  await q.evaluate(()=>{
+   class View{setMimeTypes(v){if(!v.includes('application/pdf'))throw Error('Missing PDF filter');return this;}setIncludeFolders(){return this;}}
+   class Builder{addView(){return this;}setOAuthToken(t){if(t!=='synthetic-account-token')throw Error('Wrong account token');return this;}setDeveloperKey(){return this;}setAppId(){return this;}setOrigin(){return this;}setMaxItems(n){if(n!==1)throw Error('Wrong count');return this;}setTitle(){return this;}setCallback(fn){this.fn=fn;return this;}build(){return {setVisible:on=>{if(on)queueMicrotask(()=>this.fn({action:'picked',docs:[{id:'selected-pdf-original'}]}));}};}}
+   window.google={picker:{DocsView:View,PickerBuilder:Builder,ViewId:{DOCS:'docs'},Action:{PICKED:'picked',CANCEL:'cancel',ERROR:'error'},Response:{DOCUMENTS:'docs'},Document:{ID:'id'}}};
+   document.querySelector('[data-tab="books"]').click();
+  });
+  await q.locator('.books-quick-epub [data-file-action="drive-pick"]').click();
+  await q.waitForFunction(()=>StewardBridge.snapshot().books.some(b=>b.title==='Selected original'&&b.mediaSize>0));
+  assert.equal(await q.evaluate(async()=>{const b=StewardBridge.snapshot().books.find(b=>b.title==='Selected original');return (await StewardBookFiles.get(b.id)).name;}),'Selected original.pdf');
+  await q.locator('#books-quick-epub-upload').setInputFiles({name:'Local original.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nLocal synthetic file\n%%EOF')});
+  await q.waitForFunction(()=>StewardBridge.snapshot().books.some(b=>b.title==='Local original'&&b.mediaSize>0));
+  await q.locator('#activity-bell').click();await q.waitForFunction(()=>document.querySelector('#activity-inbox').textContent.includes('Book file ready'));
+  await q.locator('#activity-read').click();await q.waitForFunction(()=>document.querySelector('#activity-count').hidden);
+  await q.screenshot({path:'test-output/activity-inbox-360.png',fullPage:true});
+  await q.locator('[data-tab="storage"]').filter({visible:true}).first().click();
+  await q.waitForSelector('#screen-storage:not([hidden])');assert.equal(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   // Account switch hides stamped files and prevents cross-account backup.
   await p.evaluate(()=>{window.__stewardNarrationOwner='different-owner';window.dispatchEvent(new Event('steward:narration-owner'));});
   assert.equal(await p.evaluate(id=>StewardBookFiles.get(id),id),null);assert.equal(await p.evaluate(()=>StewardDriveArchive.status().connected),false);

@@ -49,6 +49,11 @@ try{
  await a.context.setOffline(true);
  await p.locator('#reader-bible-audio [data-ra="play"]').click();await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.saved&&StewardReaderAudio.snapshot().state==='playing');
  assert.equal(await p.evaluate(()=>__renders),0,'offline saved replay after reload must not rerun model');
+ await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.pocket&&StewardReaderAudio.snapshot().state==='playing');
+ await p.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+ assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().state),'playing','fully prepared pocket track must not pause merely when hidden');
+ await p.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+ assert.equal(await p.evaluate(()=>navigator.mediaSession?.metadata?.title),'Steward reading','generic media metadata');
  await a.context.setOffline(false);
  await p.evaluate(()=>StewardReaderAudio.stop());await gear(p);
  await p.screenshot({path:'test-output/saved-bible-voice-360.png',fullPage:true});
@@ -126,6 +131,10 @@ try{
  assert.equal(await p.evaluate(()=>__batchRenders),checkpoint.segments-2,'confirmed job automatically resumes without regenerating saved segments');
  assert.match(await p.evaluate(()=>__batchTexts[0]),/Another paragraph gives the checkpoint test/,'only unfinished segment restarts');
  assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),2,'all readable sections saved');
+ await p.locator('#activity-bell').click();await p.waitForFunction(()=>document.querySelector('#activity-inbox').textContent.includes('Book narration is ready'));
+ assert.equal(await p.locator('#activity-queue #narration-queue').count(),1,'one preparation manager moves into Activity');
+ // The guest fixture has not enabled Books in primary navigation. Return through the visible Activity link.
+ await p.locator('#screen-activity [data-tab="more"]').click();
  await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);
  await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
  const completeRenders=await p.evaluate(()=>__renders);

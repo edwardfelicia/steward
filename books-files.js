@@ -89,7 +89,9 @@
     let linked=false;
     const ok=bridge.updateBooks(all=>{const b=all.find(b=>b.id===id);if(window.StewardBookPackage.matches(b,meta)){b.driveFileDigest=meta.digest;linked=true;}});
     if(!ok||!linked)throw Error("Archive saved, but the plan could not be updated. Retry Backup & verify.");
-    window.StewardBooks?.render?.();refreshControls();return true;
+    window.StewardBooks?.render?.();refreshControls();
+    window.StewardActivity?.post('book-archive:'+meta.digest,'Book backup verified','An original book is encrypted in your private Drive. The local copy is kept.','books');
+    return true;
   }
   async function restoreArchive(id,parsed,key,guard){
     const t=accountToken();if(key!==await ownerKey(t)||!guard())throw Error("Book or account changed.");
@@ -105,7 +107,9 @@
       return record;
     });
     check(t);if(!guard())throw Error("Book changed after download; no reading progress was modified.");
-    window.StewardBooks?.render?.();refreshControls();return record;
+    window.StewardBooks?.render?.();refreshControls();
+    window.StewardActivity?.post('book-download:'+m.digest,'Book download completed','The exact original book is verified and available offline.','books');
+    return record;
   }
   const notice=message=>bridge.notice?.(message);
   async function analyzeEpub(file){
@@ -134,21 +138,23 @@
         <label class="btn secondary books-file-button">Choose EPUB or PDF
           <input id="books-digital-upload" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" data-id="${esc(book.id)}">
         </label>
+        <button class="btn secondary" type="button" data-file-action="drive-pick" data-id="${esc(book.id)}">Choose from Drive</button>
         <button class="btn primary" type="button" data-file-action="open" data-id="${esc(book.id)}">Continue scheduled reading</button>
-        <button class="btn text" type="button" data-file-action="export" data-id="${esc(book.id)}">Export device copy</button>
-        <button class="btn text" type="button" data-file-action="remove" data-id="${esc(book.id)}">Remove device copy</button>
       </div>
+      <details class="books-detail-toggle"><summary>Manage device copy</summary><div class="worship-actions"><button class="btn text" type="button" data-file-action="export" data-id="${esc(book.id)}">Export device copy</button><button class="btn text" type="button" data-file-action="remove" data-id="${esc(book.id)}">Remove device copy</button></div></details>
       <p class="books-hint">Last attached file size: ${book.mediaSize?(book.mediaSize/1048576).toFixed(1)+" MB":"none recorded"}.
         Your file picker may show Google Drive or other installed file providers. Browser storage may be cleared; keep your original backed up.</p>
       <details class="books-detail-toggle" id="book-drive-details">
         <summary>Private Google Drive book files</summary>
         <p class="books-hint" data-book-drive-status role="status">Connect your Drive to check private archives.</p>
+        <button class="btn text" type="button" data-tab="storage">Storage &amp; sync settings</button>
+        <details class="books-detail-toggle"><summary>Connection and automatic backup preferences</summary>
         <div class="worship-actions">
           <button class="btn secondary" type="button" data-file-action="drive-connect" data-id="${esc(book.id)}">Connect &amp; test Drive</button>
           <button class="btn text" type="button" data-file-action="drive-disconnect" data-id="${esc(book.id)}" hidden>Disconnect Drive</button>
         </div>
         <label><input type="checkbox" data-book-drive-auto disabled> Automatically back up my attached books</label>
-        <p class="books-hint">New files attached while signed in and previously verified files are backed up after opt-in. Use Backup &amp; verify for each older attachment once. Only use lawful private copies. Other devices fetch the matching file when you open a reading. Existing device copies are never replaced automatically.</p>
+        <p class="books-hint">New signed-in and verified attachments are backed up after opt-in. Use Backup &amp; verify once for older files. Only lawful private copies. Other devices fetch the matching book when needed.</p></details>
         <div class="worship-actions">
           <button class="btn secondary" type="button" data-file-action="drive-backup" data-id="${esc(book.id)}" disabled>Backup &amp; verify this book</button>
           <button class="btn secondary" type="button" data-file-action="drive-download" data-id="${esc(book.id)}" disabled>Download from Drive</button>
@@ -271,6 +277,27 @@
     document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),15000);
   }
+  async function importQuick(file){
+    const t=accountToken(),task=window.StewardActivity?.start('Importing a book','books');let newId=null;
+    try{
+      if(!file||file.size<=0||file.size>40000000)throw Error("Book files must be under 40 MB.");
+      if(/\.epub$/i.test(file.name)){
+        notice("Inspecting EPUB chapters to build your reading plan on this device…");
+        const outline=await analyzeEpub(file);check(t);
+        newId=window.StewardBooks?.createFromEpub?.(outline);
+        if(!newId)throw Error("Unable to add another book to the library.");
+        await saveFile(file,newId,outline);
+      }else if(/\.pdf$/i.test(file.name)){
+        newId=window.StewardBooks?.createFromPdf?.(file.name);
+        if(!newId)throw Error("Unable to add another book to the library.");
+        await saveFile(file,newId);
+      }else throw Error("Choose a .epub or .pdf file.");
+      check(t);window.StewardActivity?.finish(task,'Book file ready','The original is attached on this device. Review its reading plan.','books');return newId;
+    }catch(e){
+      if(newId&&sameAccount(t)){try{await remove(newId);}catch{}window.StewardBooks?.cancelNewEpub?.(newId);}
+      window.StewardActivity?.finish(task,'Book import needs attention','The book was not imported. Choose a supported local file or try again.','books');throw e;
+    }
+  }
   root.addEventListener("change",async event=>{
     if(event.target.matches?.('[data-book-drive-auto]')){
       const box=event.target,drive=window.StewardDriveArchive;
@@ -281,19 +308,8 @@
     const input=event.target,file=input.files?.[0],id=input.dataset.id;input.value="";
     if(!file)return;
     try{
-      if(event.target.id==="books-quick-epub-upload"){
-        if(!/\.epub$/i.test(file.name))throw Error("Choose an EPUB file.");
-        if(file.size<=0||file.size>40_000_000)throw Error("EPUB must be under 40 MB.");
-        notice("Inspecting EPUB chapters to build your reading plan on this device…");
-        const outline=await analyzeEpub(file);
-        const newId=window.StewardBooks?.createFromEpub?.(outline);
-        if(!newId)throw Error("Unable to add another book to the library.");
-        try{await saveFile(file,newId,outline);}
-        catch(error){
-          window.StewardBooks?.cancelNewEpub?.(newId);
-          throw error;
-        }
-      }else await saveFile(file,id);
+      if(event.target.id==="books-quick-epub-upload")await importQuick(file);
+      else await saveFile(file,id);
     }catch(e){notice("Book import failed: "+e.message);}
   });
   root.addEventListener("click",async event=>{
@@ -303,6 +319,16 @@
     try{
       const drive=window.StewardDriveArchive;
       if(action==="open")await readBook(id);
+      else if(action==="drive-pick"){
+        const t=accountToken();
+        if(!drive.status().connected){
+          if(!drive.status().available){notice("Sign in, unlock private sync and connect Drive in Storage & sync first. Or choose Local file and your device's Drive file provider.");document.querySelector('[data-tab="storage"]')?.click();return;}
+          if(!window.confirm("Connect your Google Drive using limited file access, test the connection, then choose one book?"))return;
+          await drive.connect();check(t);
+        }
+        const file=await drive.pickBookFile();check(t);
+        if(file){if(id)await saveFile(file,id);else await importQuick(file);}
+      }
       else if(action==="drive-connect"){
         if(!window.confirm('Connect your Google Drive with limited file access? Steward will upload, read, verify and trash a tiny synthetic encrypted test file. No personal book or narration is used for the test.'))return;
         await drive.connect();

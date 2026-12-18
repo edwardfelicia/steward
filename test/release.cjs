@@ -44,8 +44,11 @@ const fetch=async (url,options)=>{
  const value=mode==="newer"?newer:mode==="older"?older:manifest;
  return {ok:true,json:async()=>value};
 };
-const window={location:{href:"https://example.test/steward/?private=not-shared",reload(){reloads++}}};
-const context=vm.createContext({window,document:{getElementById:id=>nodes[id]||null,createElement:element},URL,Date,AbortController,setTimeout,clearTimeout,fetch});
+const {MessageChannel}=require("node:worker_threads");let busy=false,applies=0;
+const worker={postMessage(m,ports){applies++;assert.equal(m.type,"STEWARD_APPLY_RELEASE");ports[0].postMessage({ok:true,version:m.version});ports[0].close();}};
+const navigator={serviceWorker:{getRegistration:async()=>({active:worker,update:async()=>{}})}};
+const window={location:{href:"https://example.test/steward/?private=not-shared",reload(){reloads++}},confirm:()=>true,StewardReaderAudio:{snapshot:()=>({state:busy?"playing":"idle"})},StewardBridge:{saveBeforeUpdate:()=>true}};
+const context=vm.createContext({window,navigator,MessageChannel,document:{getElementById:id=>nodes[id]||null,createElement:element},URL,Date,AbortController,setTimeout,clearTimeout,fetch});
 vm.runInContext(read("release-info.js"),context);
 const status=nodes["release-check-status"],reload=nodes["release-reload"],list=nodes["release-history-list"];
 (async()=>{
@@ -62,7 +65,8 @@ const status=nodes["release-check-status"],reload=nodes["release-reload"],list=n
  assert.equal(reload.hidden,false);
  assert.equal(nodes["app-version"].dataset.releaseVersion,String(version),"Published version cannot relabel the loaded app");
  assert.equal(reloads,0,"Update never reloads automatically");
- reload.events.click();assert.equal(reloads,1);
+ busy=true;await window.StewardRelease.apply();assert.equal(reloads,0);assert.equal(applies,0);assert.match(status.textContent,/Pause playback/);
+ busy=false;await window.StewardRelease.apply();assert.equal(reloads,1);assert.equal(applies,1);
  mode="older";await window.StewardRelease.check();
  assert.match(status.textContent,/could not be confirmed/);
  assert.equal(reload.hidden,true);
