@@ -4,7 +4,7 @@
 
 Open a Bible passage or an imported DRM-free EPUB section, then choose **Listen**. The control becomes Pause / Resume. **Stop** preserves the listening place; **Restart passage** starts again. Listening never marks a passage read, a book session finished, or a worship task completed.
 
-In **Voice & playback settings**, choose **Download natural voices** for the recommended experience. The confirmation shows the exact download size: this release is approximately 142 MB. Use Wi-Fi and allow sufficient device storage. Nothing large downloads merely because you open Steward.
+In **gear > Voice & playback**, choose **Download natural voices** for the recommended experience. The confirmation shows the exact download size: this release is approximately 142 MB. Use Wi-Fi and allow sufficient device storage. Nothing large downloads merely because you open Steward.
 
 After installation, **Kokoro Heart (American English)** is the automatic recommendation. The pack includes 20 US and 8 UK voices. Heart is a recommendation, not a claim of an objectively best voice; use **Preview voice** to compare. The preview uses a fixed original sentence, not your book text.
 
@@ -22,7 +22,7 @@ For a Bible plan's highlighted passage, narration defaults to the planned verses
 
 ## Reading appearance
 
-Choose **Aa** in either reader. Text size ranges from 16-34 px. Choose book serif, clean sans-serif or a wider sans-serif. Adjust line height, paragraph spacing, letter/word spacing, margins and maximum text width. Left alignment is recommended on narrow screens; justification is optional. Bible text supports one verse per line or continuous text. EPUB paragraphs can be indented. Themes: Match Steward, Day, Warm paper, Sepia and Night.
+Choose the **gear icon** in either reader, then **Appearance**. Text size ranges from 16-34 px. Choose book serif, clean sans-serif or a wider sans-serif. Adjust line height, paragraph spacing, letter/word spacing, margins and maximum text width. Left alignment is recommended on narrow screens; justification is optional. Bible text supports one verse per line or continuous text. EPUB paragraphs can be indented. Themes: Match Steward, Day, Warm paper, Sepia and Night.
 
 Margins adapt to narrow screens. Preferences are saved locally and separately for Bible and books. **Reset appearance** affects only the current reader. **Use appearance in both readers** deliberately copies its settings. Existing quick size/theme controls use the same saved preferences. In the Bible, **Focus** reduces navigation clutter while reading. Advanced appearance and voice panels can be closed to return space to the text.
 
@@ -55,3 +55,7 @@ Implementation: [PR #40](https://github.com/edwardfelicia/steward/pull/40). See 
 v37 incorrectly assigned a Kokoro voice descriptor to the native browser speech-voice property. Real browsers reject that type before any inference starts, leaving a misleading playing state. v38 separates neural requests from native system utterances and catches voice-setup errors. The downloaded pack and all user files/preferences remain unchanged; do not redownload or clear site data for this repair.
 
 The original voice-engine test bypassed the shared Listen-button path, and the UI test used a permissive speech stub. The replacement regression retains native SpeechSynthesisUtterance and exercises Bible Listen, EPUB Listen, Preview, pause/resume and offline replay under the normal browser autoplay policy. Real-device latency and audible quality still require on-device acceptance.
+
+## Compact reader settings
+
+The gear opens a separate settings sheet with Appearance and Voice & playback sections. Settings are closed when a reader opens and do not reduce the underlying text area. Done, Escape or a tap outside closes the sheet and returns focus to the gear. Voice selection, speed, margins, fonts and all existing preferences are preserved. Book/chapter navigation and a compact playback row remain visible. Translation selection is inside Appearance.

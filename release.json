@@ -4,11 +4,12 @@
     {
       "version": 38,
       "date": "2026-12-18",
-      "title": "Natural voice playback repair",
+      "title": "Natural voice repair and more room to read",
       "changes": [
         "Fix Kokoro Listen and Preview stopping before playback when a browser rejects a natural voice as a system voice.",
         "Keep the downloaded natural voice pack, reader preferences, imported books and reading progress unchanged.",
-        "Test the actual Bible and EPUB Listen buttons with native browser speech types, not only the isolated voice engine."
+        "Test the actual Bible and EPUB Listen buttons with native browser speech types, not only the isolated voice engine.",
+        "Hide appearance and voice settings behind a small gear in a separate panel; keep the mobile reading area large and playback compact."
       ],
       "prs": []
     },
