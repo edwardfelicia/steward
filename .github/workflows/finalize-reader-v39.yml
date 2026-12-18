@@ -1,0 +1,53 @@
+name: Finalize approved v39 replay edge cases
+on:
+  push:
+    branches: [feat/buffered-listening-v39-20261218]
+    paths: [.github/workflows/finalize-reader-v39.yml]
+permissions:
+  contents: write
+jobs:
+  finalize:
+    if: github.ref == 'refs/heads/feat/buffered-listening-v39-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/buffered-listening-v39-20261218
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply bounded corrections and regression tests
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          def edit(name, old, new):
+              p=Path(name); s=p.read_text()
+              assert s.count(old)==1, 'Unexpected source: '+name
+              p.write_text(s.replace(old,new))
+          edit('reader-buffered.js',
+               'if(!session)return;let i=Math.min(index,session.chunks.length-1),time=currentOffset()+seconds;',
+               'if(!session)return;let i=Math.min(index,session.chunks.length-1);\n const atEnd=index>=session.chunks.length;\n let time=(atEnd?estimated(session.chunks[i]):currentOffset())+seconds;')
+          edit('reader-tools.js',
+               "      setContent:data=>{\n        selectedText='';audio.stopOwner(kind);",
+               "      setContent:data=>{\n        content.dataset.narrationScroll='false';\n        selectedText='';audio.stopOwner(kind);")
+          edit('reader-audio.js',
+               '    if(selected?.neural&&buffered){\n      clearInterval(tick);',
+               '    if(selected?.neural&&buffered){\n      if(prepareOnly){sleepRemaining=sleepDeadline?Math.max(0,sleepDeadline-now()):sleepRemaining;sleepDeadline=0;}\n      clearInterval(tick);')
+          edit('test/reader-buffered.cjs',
+               ' const q=harness({deferred:true});',
+               " const ending=harness();ending.a.start(doc('end-seek',3),'am_michael',prefs,{prepareOnly:true});await flush();\n ending.a.resume();await flush();\n for(let i=0;i<3;i++){ending.players.find(p=>!p.paused).end();await flush();}\n assert.equal(ending.a.snapshot().state,'ended');ending.a.skip(-5);\n assert.equal(ending.a.snapshot().elapsed,31,'back from end uses the final audio boundary, not its start');ending.a.clear();\n const limited=harness();limited.a.start(doc('too-long',200),'am_michael',prefs,{prepareOnly:true});\n assert.equal(limited.a.snapshot().state,'error');assert.equal(limited.calls.length,0,'prepare size limit applies before generating');limited.a.clear();\n const q=harness({deferred:true});")
+          PY
+          node --check reader-buffered.js
+          node --check reader-audio.js
+          node --check reader-tools.js
+          node test/reader-audio.cjs
+          node test/reader-buffered.cjs
+      - name: Commit scoped corrections to feature branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add reader-buffered.js reader-audio.js reader-tools.js test/reader-buffered.cjs
+          git diff --cached --check
+          git commit -m 'v39: correct replay from end, pause sleep during preparation and reset follow guards'
+          git push origin HEAD:feat/buffered-listening-v39-20261218
