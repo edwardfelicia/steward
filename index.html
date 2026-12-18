@@ -1023,9 +1023,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const days = Array.isArray(opt.workDays)
       ? [...new Set(opt.workDays.map(Number).filter(n => Number.isInteger(n)&&n>=0&&n<=6))]
       : [1,2,3,4,5];
+    const bibleArchives={};
+    for(const code of ['ESV','LSB','NASB','NASB2020','CSB','NKJV']){
+      const links=raw.bibleArchives?.[code];if(!links||typeof links!=='object')continue;
+      const entry={};for(const slot of ['file','json']){const v=links[slot];if(v&&/^[a-f0-9]{64}$/.test(v.digest||'')&&(slot==='json'?v.kind==='json':['epub','pdf'].includes(v.kind))&&Number.isSafeInteger(v.size)&&v.size>0&&v.size<=(slot==='json'?20000000:40000000))entry[slot]={kind:v.kind,digest:v.digest,size:v.size};}if(Object.keys(entry).length)bibleArchives[code]=entry;
+    }
     return {
       schema: 2,
-      plans, activePlanId, planProgress, familyPrep,
+      plans, activePlanId, planProgress, familyPrep,bibleArchives,
       familyFocusId:validId.test(raw.familyFocusId||"")?raw.familyFocusId:"",
       read: cleanStamps(raw.read),
       prepared: cleanStamps(raw.prepared),
@@ -2177,6 +2182,17 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if(d&&d.routines.presence!==Boolean(done)){d.routines.presence=Boolean(done);touch();renderToday();}
       return true;
     },
+    updateBibleArchive: (code,slot,link,expected) => {
+      if(!['ESV','LSB','NASB','NASB2020','CSB','NKJV'].includes(code)||!['file','json'].includes(slot))return false;
+      const old=state.worship,current=old.bibleArchives?.[code]?.[slot]||null;
+      if(JSON.stringify(current)!==JSON.stringify(expected||null))return false;
+      const draft=JSON.parse(JSON.stringify(old));draft.bibleArchives||={};draft.bibleArchives[code]||={};
+      if(link)draft.bibleArchives[code][slot]=link;else delete draft.bibleArchives[code][slot];
+      const next=cleanWorship(draft);
+      if(link&&JSON.stringify(next.bibleArchives?.[code]?.[slot])!==JSON.stringify(link))return false;
+      state.worship=next;if(!save()){state.worship=old;return false;}
+      window.dispatchEvent(new Event('steward:bible-archives-updated'));return true;
+    },
     updateWorship: (mutator) => {
       if (typeof mutator !== 'function') return false;
       const draft = JSON.parse(JSON.stringify(state.worship));
@@ -2254,6 +2270,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./reader-compact.js" defer></script>
   <script src="./reader-saved.js" defer></script>
   <script src="./book-drive-package.js" defer></script>
+  <script src="./bible-drive-package.js" defer></script>
   <script src="./reader-drive.js" defer></script>
   <script src="./reader-pocket.js" defer></script>
   <script src="./reader-buffered.js" defer></script>

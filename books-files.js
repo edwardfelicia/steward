@@ -72,6 +72,21 @@
     const t=accountToken(),key=await ownerKey(t);await window.StewardLocalReader?.pauseBookQueue?.(id);check(t);
     return modifyFile(id,()=>sameAccount(t),r=>{if(r?.driveOwner&&r.driveOwner!==key)throw Error("This file belongs to a different signed-in account.");return null;});
   }
+  // Imported Bible rows share this existing file store, but never a book plan.
+  // Legacy navigation/position upgrades must not silently adopt a file.
+  const bibleId=id=>/^personal-bible-(ESV|LSB|NASB|NASB2020|CSB|NKJV)$/.test(id||'');
+  const fileStamp=r=>r&&JSON.stringify([r.id,r.storedAt||'',r.kind,r.name,r.size,r.driveOwner||'',r.fileDigest||'']);
+  async function changeBibleFile(id,expected,patch,guard=()=>true,adopt=false){
+    if(!bibleId(id))throw Error('Invalid Bible file.');
+    const t=accountToken(),key=await ownerKey(t);
+    return modifyFile(id,()=>sameAccount(t)&&guard(),r=>{
+      if(r?.driveOwner&&r.driveOwner!==key)throw Error('A different account owns this local Bible file.');
+      if(fileStamp(r)!==fileStamp(expected))throw Error('The Bible file changed. No copy was replaced.');
+      const next=typeof patch==='function'?patch(r):patch;
+      if(!next||next.id!==id)throw Error('Invalid Bible file change.');
+      return {...next,driveOwner:adopt?key:(r?.driveOwner||'')};
+    });
+  }
   const bookById=id=>bridge.snapshot().books.find(b=>b.id===id);
   async function archiveCandidate(id,key,allowLegacy){
     const t=accountToken();if(!key||key!==await ownerKey(t)||!bookById(id))throw Error("Book account changed.");
@@ -373,7 +388,7 @@
       fileStatus.textContent=(r?'Device copy available. ':'No device copy. ')+(match?'Matching Drive archive listed ('+(match.bytes/1048576).toFixed(1)+' MiB). Use Backup & verify before deleting your only copy.':book.driveFileDigest?(s.connected?'No matching archive in the current Drive catalog.':'Synced edition fingerprint recorded. Connect Drive to check the archive.'):'No linked Drive backup yet.')+(r&&!r.driveOwner?' Older attachment: use Backup & verify once.':'');
     }catch{if(n===controlRun&&panel.isConnected)fileStatus.textContent='Local file status is unavailable.';}
   }
-  window.StewardBookFiles=Object.freeze({get,remove,put,renderControls,readBook,getOutline,saveFile,archiveCandidate,confirmArchive,restoreArchive,refreshControls});
+  window.StewardBookFiles=Object.freeze({get,remove,put,renderControls,readBook,getOutline,saveFile,archiveCandidate,confirmArchive,restoreArchive,refreshControls,changeBibleFile});
   window.StewardDriveArchive?.subscribe(refreshControls);
   window.addEventListener('steward:books-updated',()=>void refreshControls());
   window.StewardBooks?.render?.();refreshControls();

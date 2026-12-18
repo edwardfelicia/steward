@@ -52,6 +52,7 @@ const PRELOAD = [
   "./reader-compact.js",
   "./reader-saved.js",
   "./book-drive-package.js",
+  "./bible-drive-package.js",
   "./reader-drive.js",
   "./reader-saved-ui.js",
   "./reader-buffered.js",
