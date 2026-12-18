@@ -318,7 +318,7 @@ async function backupBibleCore(code,slot,ctx,allowLegacy=false,automatic=false,r
  // An automatic backup must not silently change a previously linked edition.
  // Only a deliberate library review or a new explicit import can choose a
  // different edition; an automatic restore never replaces a local copy.
- if(automatic&&expected&&r.fileDigest===expected.digest&&r.kind===expected.kind||automatic&&expected&&slot==='json'&&r.fileDigest===expected.digest){
+ if(automatic&&expected&&r.fileDigest===expected.digest&&(r.kind===expected.kind||slot==='json')){
   const prior=await biblePkg().key(code,expected.kind,expected.digest);check();
   if(bibleRemote.some(x=>x.appProperties.stewardKey===prior&&x.appProperties.fileKind===expected.kind))return true;
  }
@@ -340,10 +340,10 @@ async function backupBibleCore(code,slot,ctx,allowLegacy=false,automatic=false,r
 }
 // One explicit review of the precise current library. Older unscoped files
 // are not silently adopted, and other accounts' stamped files are excluded.
-async function backupLibrary(approve,enableAuto=true){
+async function backupLibrary(approve,enableAuto=true,meteredApproved=false){
  const ctx=bookContext();if(bookBusy||active||picking)throw Error('A Drive operation is active. Try again after it finishes.');
  bookBusy=true;bookPaused=false;bookNotice='Checking your attached library…';emit();
- const result={verified:0,failed:0,skipped:0};let task=null;
+ const result={verified:0,failed:0,skipped:0,issues:[]};let task=null;
  try{
   await refresh(true);ctx.check();const entries=[];
   for(const b of root.StewardBridge?.snapshot?.().books||[]){
@@ -355,18 +355,18 @@ async function backupLibrary(approve,enableAuto=true){
    const c=await bible().archiveCandidate(code,slot,ctx.c.session.ownerKey,true);ctx.check();
    if(c)entries.push({type:'bible',id:code,slot,label:code+' ('+c.kind.toUpperCase()+')',kind:c.kind,size:c.size,legacy:!c.record.driveOwner,stamp:reviewStamp(c.record)});
   }
-  if(!await approve(entries.map(({stamp,...r})=>r))){bookNotice='Library backup cancelled. No files uploaded.';emit();return null;}
-  ctx.check();
+  const approval=await approve(entries.map(({stamp,...r})=>r));if(!approval){bookNotice='Library backup cancelled. No files uploaded.';emit();return null;}
+  ctx.check();meteredApproved=meteredApproved||approval?.metered===true;
   if(enableAuto){const key=ctx.c.session.ownerKey;localStorage.setItem('steward.drive-books-auto.'+key,'1');localStorage.setItem('steward.drive-bibles-auto.'+key,'1');bookAuto=bibleAuto=true;}
   task=root.StewardActivity?.start('Verifying attached library backups','storage');
   for(const [i,r] of entries.entries()){
    ctx.check();
-   if(root.document?.hidden){result.skipped=entries.length-i;break;}
+   if(root.document?.hidden||root.StewardActivity?.metered()&&!meteredApproved){result.skipped=entries.length-i;break;}
    try{
     bookNotice='Verifying library file '+(i+1)+' of '+entries.length+'…';emit();
     const yes=r.type==='book'?await backupBookCore(r.id,ctx,true,false,r.stamp):await backupBibleCore(r.id,r.slot,ctx,true,false,r.stamp);
     if(yes)result.verified++;else result.skipped++;
-   }catch(err){if(err.authExpired||!ctx.valid())throw err;result.failed++;}
+   }catch(err){if(err.authExpired||!ctx.valid())throw err;result.failed++;result.issues.push({label:r.label,message:String(err.message||'Verification failed.').slice(0,180)});}
    root.StewardActivity?.progress(task,(i+1)/entries.length*100);
   }
   bookNotice=result.verified+' library files verified, '+result.failed+' need attention, '+result.skipped+' not processed. Local files are kept.';

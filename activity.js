@@ -129,12 +129,28 @@ $('storage-connect').onclick=async()=>{
 };
 $('storage-disconnect').onclick=()=>window.StewardDriveArchive.disconnect();
 $('storage-retry').onclick=()=>{window.StewardDriveArchive.retryBooks();window.StewardDriveArchive.retry();};
+function approveLibrary(entries,enableAuto){
+ return new Promise(resolve=>{
+  const dialog=node('dialog',undefined,'reader-cleanup-dialog library-review-dialog'),heading=node('h2','Review your library backup');
+  const message=node('p',entries.length+' attached file(s), '+mib(entries.reduce((sum,r)=>sum+r.size,0))+'. Confirm all are your lawful personal copies. Older device-only files are included. '+(enableAuto?'New signed-in books and imported Bibles will also back up automatically. ':'')+'A reviewed local Bible edition may replace its linked edition, but old cloud copies and local files are kept.');
+  const list=node('ul');for(const r of entries)list.append(node('li',r.label+' · '+mib(r.size)+(r.legacy?' · older attachment':'')));
+  if(!entries.length)list.append(node('li','No existing attached files. You can still enable future automatic backups.'));
+  const net=metered(),meter=node('p',net?'Detected mobile data or data-saving mode. Continue this backup using the current connection?':'');
+  meter.hidden=!net;
+  const actions=node('div',undefined,'data-actions'),cancel=node('button','Cancel','btn secondary'),accept=node('button',enableAuto?'Enable & back up':'Back up all','btn primary');
+  cancel.type=accept.type='button';actions.append(cancel,accept);dialog.append(heading,message,list,meter,actions);document.body.append(dialog);
+  let done=false;const finish=value=>{if(done)return;done=true;dialog.close();dialog.remove();resolve(value);};
+  cancel.onclick=()=>finish(false);accept.onclick=()=>finish({metered:net});dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});
+  const ownerChanged=()=>finish(false);window.addEventListener('steward:narration-owner',ownerChanged,{once:true});dialog.addEventListener('close',()=>{window.removeEventListener('steward:narration-owner',ownerChanged);finish(false);},{once:true});
+  dialog.showModal();
+ });
+}
 async function reviewLibrary(enableAuto){
  const d=window.StewardDriveArchive;
- try{await d.backupLibrary(entries=>{
-  const names=entries.map(r=>'• '+r.label+' — '+mib(r.size)).join('\n');
-  return window.confirm('Back up these '+entries.length+' attached files to your private Drive? Confirm they are your lawful personal copies, including older device-only attachments. '+(enableAuto?'New signed-in books and imported Bibles will also back up automatically. ':'')+'If a local Bible edition differs, the reviewed copy becomes the linked edition; older cloud copies are retained. No files will be deleted.\n\n'+(names||'No attached library files found.'));
- },enableAuto);}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
+ try{
+  const result=await d.backupLibrary(entries=>approveLibrary(entries,enableAuto),enableAuto);
+  if(result?.issues?.length){const target=$('storage-library-issues');target.replaceChildren();for(const item of result.issues)target.append(node('p',item.label+': '+item.message));target.hidden=false;}else $('storage-library-issues').hidden=true;
+ }catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
 }
 $('storage-library').onclick=()=>void reviewLibrary(false);
 $('storage-books').onchange=async e=>{

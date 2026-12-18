@@ -149,12 +149,16 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await p.evaluate(()=>StewardDriveArchive.backupLibrary(()=>false,true));assert.equal(bibleUploads,0,'cancel must not adopt legacy Bible files');
   assert.equal(await p.evaluate(()=>StewardDriveArchive.status().bibleAuto),false);
   await p.evaluate(()=>document.querySelector('[data-tab="storage"]').click());
-  await p.locator('#storage-books').check();
+  await p.locator('#storage-books').check();await p.locator('.library-review-dialog button').filter({hasText:'Enable & back up'}).click();
   await p.waitForFunction(()=>StewardDriveArchive.status().bibleAuto&&!StewardDriveArchive.status().bookBusy&&!!StewardBible.archiveLink('ESV','json')&&!!StewardBible.archiveLink('NASB','file'));
   assert.equal(bibleUploads,2,'one Settings opt-in uploads both personal Bible formats');
   assert.ok(await p.evaluate(()=>StewardBridge.snapshot().books.find(b=>b.id==='book-legacy-library').driveFileDigest),'one review links legacy book');
   assert.equal(await p.evaluate(async()=> (await StewardBible.getPersonalFile('NASB')).position),'4','backup preserves local Bible reading position');
   assert.ok([...files.values()].filter(f=>f.appProperties.stewardArchive==='steward-bible-v1').every(f=>!f.body.includes(Buffer.from('Original private test verse.'))&&!f.body.includes(Buffer.from('old-private.pdf'))));
+  await p.evaluate(()=>StewardBridge.updateWorship(w=>{w.options.translation='LSB';}));
+  await p.locator('#bible-import-input').setInputFiles({name:'new-private.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({id:'LSB',books:[{name:'Mark',chapters:[['New synthetic signed-in verse.']]}]}))});
+  await p.waitForFunction(()=>!!StewardBible.archiveLink('LSB','json')&&!StewardDriveArchive.status().bookBusy);
+  assert.equal(bibleUploads,3,'new signed-in Bible automatically archives after library opt-in');
   const privateLinks=await p.evaluate(()=>StewardBridge.snapshot().worship.bibleArchives);
   const fresh=await pageFor(),z=fresh.page;
   await z.evaluate(links=>StewardBridge.updateWorship(w=>{w.bibleArchives=links;w.options.translation='ESV';}),privateLinks);
