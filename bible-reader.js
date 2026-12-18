@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v45";
+  const SHELL_CACHE = "steward-shell-v46";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -233,7 +233,7 @@
   }
   async function savePersonalFile(code,file) {
     if(!window.StewardBookFiles?.changeBibleFile)throw new Error("Local file storage has not loaded.");
-    const t=accountToken(),previous=await window.StewardBookFiles.get(personalFileKey(code))||null;checkAccount(t);
+    const t=accountToken(),previous=await window.StewardBookFiles.get(personalFileKey(code))||null,link=archiveLink(code,'file');checkAccount(t);
     if(file.size<=0||file.size>40_000_000)throw new Error("EPUB/PDF file limit is 40 MB.");
     const name=String(file.name||"");
     const kind=/\.epub$/i.test(name)?"epub":/\.pdf$/i.test(name)?"pdf":null;
@@ -243,7 +243,7 @@
       throw new Error("EPUB file has an invalid ZIP signature.");
     if(kind==="pdf"&&String.fromCharCode(...header.slice(0,5))!=="%PDF-")
       throw new Error("PDF file signature is invalid.");
-    if(!window.confirm("Confirm you are entitled to use this DRM-free "+code+" file locally in Steward. No copyrighted text will be shared with other users."))return false;
+    if(!window.confirm("Confirm you are entitled to use this DRM-free "+code+" file privately in Steward. "+(link?"If this is a new edition, it will replace the linked edition after backup; the previous archive is kept. ":"")+"No copyrighted text will be shared with other users."))return false;
     let navigation=null;
     if(code==="ESV"&&kind==="epub"&&window.StewardLocalReader?.inspectBibleEpub){
       try {
@@ -256,7 +256,8 @@
     }
     const digest=window.crypto?.subtle?await window.StewardBookPackage.hash(await file.arrayBuffer()):'';checkAccount(t);
     await window.StewardBookFiles.changeBibleFile(personalFileKey(code),previous,{id:personalFileKey(code),kind,name,size:file.size,blob:file,navigation,navigationCheckedAt:code==='ESV'&&kind==='epub'?new Date().toISOString():null,storedAt:new Date().toISOString(),position:'0',fileDigest:digest},()=>accountValid(t),true);
-    checkAccount(t);window.dispatchEvent(new Event('steward:book-file-saved'));
+    checkAccount(t);if(link&&(link.digest!==digest||link.kind!==kind)&&!bridge.updateBibleArchive(code,'file',null,link))throw Error('Bible saved locally; the linked edition changed. Review library backup.');
+    window.dispatchEvent(new Event('steward:book-file-saved'));
     return true;
   }
   async function readPersonalFile(code) {
@@ -476,11 +477,11 @@
       <div class="bible-attribution">${code==="BSB"?"Berean Standard Bible · Public Domain · BSB Publishing, LLC":
         code==="WEB"?"World English Bible Updated · Public Domain · eBible.org · 66-book selection":
         plannedOnly?"ESV · Your personal EPUB · Exact planned passage":
-        "Imported personal copy · Kept only on this device"}</div>`;
+        "Imported personal copy · Private offline reading"}</div>`;
     statusHost.textContent=code==="BSB"?"Complete BSB available offline after app download.":
       code==="WEB"?"WEB Updated is public domain. Save the full Bible offline in Settings.":
       plannedOnly?"Your scheduled ESV verses opened automatically from your offline EPUB.":
-      "Reading your locally imported copy; the file stays on this device.";
+      "Reading your locally imported copy; optional encrypted Drive backup is managed in Settings.";
     renderedChapter=chapterRef();
     readerTools?.setContent({id:"bible:"+code+":"+chapterRef()+":"+(current.selection||""),title:code+" "+chapterRef()+(current.selection?" - "+current.selection:""),
       blocks:Array.from(textHost.querySelectorAll(".bible-verse")).map(row=>({
@@ -496,6 +497,7 @@
     }
   }
   function missingTranslation(code,record,file=null) {
+    const linked=archiveLink(code,'json')||archiveLink(code,'file');
     const publicText=PUBLIC.has(code);
     statusHost.textContent=publicText?"Public-domain text not fully downloaded.":
       file?.navigation?.format==="crossway-esv-verses-v1"?"Personal ESV EPUB installed for automatic Scripture navigation.":
@@ -515,6 +517,7 @@
         <a class="worship-link" href="${escapeHtml(externalLink(code,current.selection))}" target="_blank" rel="noopener noreferrer">Read online ↗</a>
         ${code==="WEB"?'<button type="button" class="btn secondary" data-bible-action="save-web">Install WEB Updated offline</button>':""}
         ${file?'<button type="button" class="btn primary" data-bible-action="open-owned">Read my offline EPUB/PDF</button>':""}
+        ${!publicText&&linked&&!file&&!record?'<button type="button" class="btn primary" data-bible-action="drive-download">Download my Bible from Drive</button>':''}
         ${publicText?'':'<button type="button" class="btn secondary" data-bible-action="import">Import my copy</button>'}
         <button type="button" class="btn text" data-bible-action="switch-bsb">Use offline BSB</button>
       </div>
@@ -542,7 +545,14 @@
       if(code==="BSB")book=await loadBsbBook(current.book,index);
       else if(code==="WEB")book=await loadWebBook(current.book);
       else {
-        personal=await getPersonalFile(code);
+        personal=await getPersonalFile(code);stored=await getImport(code);
+        if(ticket!==readerTicket)return;
+        const slot=archiveLink(code,'json')?'json':archiveLink(code,'file')?'file':null,drive=window.StewardDriveArchive;
+        if(!personal&&!stored&&slot&&drive?.status().connected&&!window.StewardActivity?.metered()){
+          statusHost.textContent='Downloading your matching private Bible from Drive…';
+          try{const r=await drive.restoreBible(code,slot,()=>ticket===readerTicket&&preference()===code);if(ticket!==readerTicket)return;if(r){if(slot==='file')personal=r;else stored=r;}}
+          catch(error){if(ticket!==readerTicket)return;missingTranslation(code,null);statusHost.textContent=error.message;return;}
+        }
         if(code==="ESV"&&personal?.kind==="epub"&&
            personal.navigation?.format==="crossway-esv-verses-v1"){
           try {
@@ -557,7 +567,6 @@
           }catch(error){navigationError=error;}
         }
         if(!mapped){
-          stored=await getImport(code);
           book=stored?.books?.find(b=>b.name===current.book)||null;
         }
       }
@@ -676,7 +685,7 @@
           const entries=Object.entries(c).filter(([k])=>/^[1-9][0-9]*$/.test(k)).sort((a,b)=>Number(a[0])-Number(b[0]));
           for(const [v,text] of entries) if(Number(v)<=190)verses[Number(v)-1]=typeof text==="string"?text:String(text?.text||"");
         }
-        parsed.push(verses.slice(0,190).map(v=>String(v||"").slice(0,5000)));
+        parsed.push(Array.from(verses.slice(0,190),v=>String(v||"").slice(0,5000)));
       }
       if(parsed.some(v=>v.some(Boolean))){books.push({name:match.name,chapters:parsed});seen.add(match.name);}
     }
@@ -700,7 +709,7 @@
     }
     if(!/\.json$/i.test(name))throw new Error("Choose .json, .epub or .pdf.");
     if(file.size>20_000_000)throw new Error("Structured JSON Bible import limit is 20 MB.");
-    const previous=await getImport(code);checkAccount(t);
+    const previous=await getImport(code),link=archiveLink(code,'json');checkAccount(t);
     const m=await loadManifest();
     let parsed;
     try{parsed=JSON.parse(await file.text());}
@@ -710,10 +719,11 @@
     const detected=String(parsed?.id||parsed?.abbrev||"").toUpperCase();
     if(VALID.includes(detected)&&detected!==code)
       throw new Error("File identifies itself as "+detected+". Select that translation first.");
-    if(!window.confirm("Confirm you have the right to import this "+code+" Bible text for personal local use."))return;
+    if(!window.confirm("Confirm you have the right to import this "+code+" Bible text for personal use. "+(link?"A new edition will replace the linked edition after backup; the previous archive is kept.":"")))return;
     checkAccount(t);const normalized=normalizedBooks({books},m),digest=window.crypto?.subtle?await window.StewardBookPackage.hash(JSON.stringify({books:normalized})):'';checkAccount(t);
     await changeImport(code,previous,()=>({id:code,displayName:label(code),books:normalized,storedAt:new Date().toISOString(),fileDigest:digest}),()=>accountValid(t)&&preference()===code,true);
-    checkAccount(t);window.dispatchEvent(new Event('steward:book-file-saved'));
+    checkAccount(t);if(link&&link.digest!==digest&&!bridge.updateBibleArchive(code,'json',null,link))throw Error('Bible saved locally; the linked edition changed. Review library backup.');
+    window.dispatchEvent(new Event('steward:book-file-saved'));
     renderSettings();if(readerActive)render();
     bridge.notice?.(code+" structured Bible saved on this device ("+books.length+" books).");
   }
@@ -837,14 +847,14 @@
    <li>Return to Steward and select <strong>Import EPUB/PDF/JSON</strong> below to upload that EPUB.</li>
  </ol>
  <p>When the import status confirms <strong>automatic navigation ready</strong>, both Quick Bible and the scheduled Private/Family Scripture readings open the matching book, chapter and verses directly.</p>
- <p class="bible-footnote">Import under Bible translation, not Books. The file stays on this device, so repeat the import on other devices. Other EPUB editions might not have compatible verse markers and will instead use the general reader.</p>
+ <p class="bible-footnote">Import under Bible translation, not Books. Optional encrypted library backup in Storage &amp; sync lets another device retrieve this copy when needed. Other EPUB editions might not have compatible verse markers and will instead use the general reader.</p>
  </details>`:""}
         ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import EPUB/PDF/JSON</button>
           <button type="button" class="btn secondary" id="bible-read-owned" hidden>Read imported EPUB/PDF</button>
           <button type="button" class="btn text" id="bible-remove-owned" hidden>Remove EPUB/PDF</button>
-          <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button>`:""}
+          <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button><button type="button" class="btn text" data-tab="storage">Library sync settings</button>`:""}
       </div></div>
-      <p class="bible-footnote">ESV, LSB, NASB 1995, NASB 2020, CSB and NKJV are copyrighted. Steward does not redistribute them. Purchased ebooks may be DRM-protected or restricted from import; use only files you're entitled to store. BSB and WEB Updated are public domain. Personal files remain on this device.</p>
+      <p class="bible-footnote">ESV, LSB, NASB 1995, NASB 2020, CSB and NKJV are copyrighted. Steward does not redistribute them. Purchased ebooks may be DRM-protected or restricted from import; use only files you're entitled to store. BSB and WEB Updated are public domain. Personal files remain local by default and can be privately encrypted and backed up with your consent.</p>
       <p class="bible-footnote">Publisher editions and permissions:
         <a href="https://www.crossway.org/bibles/" target="_blank" rel="noopener noreferrer">ESV</a> ·
         <a href="https://lsbible.org/" target="_blank" rel="noopener noreferrer">LSB</a> ·
@@ -908,7 +918,7 @@
     if(event.target.closest("#bible-remove-owned")){
       const code=preference();
       if(PUBLIC.has(code))return;
-      if(!window.confirm("Remove your personal "+code+" EPUB/PDF from this device?"))return;
+      if(!window.confirm("Remove your personal "+code+" EPUB/PDF from this device? Any existing encrypted Drive backup is kept."))return;
       try{await window.StewardBookFiles.remove(personalFileKey(code));renderSettings();bridge.notice?.("Device copy removed.");}
       catch(e){bridge.notice?.(e.message);}
       return;
@@ -919,7 +929,7 @@
     if(event.target.closest("#bible-remove-import")){
       const code=preference();
       if(PUBLIC.has(code))return;
-      if(!window.confirm(`Remove your locally imported ${code} file from this device?`))return;
+      if(!window.confirm(`Remove your locally imported ${code} file from this device? Any existing encrypted Drive backup is kept.`))return;
       try{await removeImport(code);renderSettings();bridge.notice?.(code+" local copy removed.");}
       catch(e){bridge.notice?.(e.message);}
     }
@@ -1008,6 +1018,20 @@
     if(a==="close"){close();return;}
     if(a==="prev"){changeChapter(-1);return;}
     if(a==="next"){changeChapter(1);return;}
+    if(a==="drive-download"){
+      const code=preference(),ticket=readerTicket,drive=window.StewardDriveArchive,slot=archiveLink(code,'json')?'json':'file';
+      const valid=()=>ticket===readerTicket&&preference()===code;
+      try{
+        if(!drive?.status().connected){
+          if(!drive?.status().available){bridge.notice?.('Sign in and unlock private sync, then connect Drive in Settings.');return;}
+          if(!window.confirm('Connect your private Drive to download the exact Bible you backed up?'))return;
+          await drive.connect();if(!valid())return;
+        }
+        if(window.StewardActivity?.metered()&&!window.confirm('Download your Bible using the current connection?'))return;
+        const restored=await drive.restoreBible(code,slot,valid);if(!valid())return;
+        if(restored)render();else statusHost.textContent='No matching Drive archive. Back up the original in Storage & sync first.';
+      }catch(e){if(valid())statusHost.textContent=e.message;}return;
+    }
     if(a==="import"){fileInput.click();return;}
     if(a==="open-owned"){
       try{await readPersonalFile(preference());}catch(e){bridge.notice?.(e.message);}

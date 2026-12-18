@@ -77,13 +77,13 @@ const mib=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
 function renderStorage(){
  const d=window.StewardDriveArchive?.status?.(),s=window.StewardSavedAudio?.status?.();
  if(!d)return;
- $('storage-drive-status').textContent=(d.bookNotice||d.notice||'Sign in and unlock private sync to connect.')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
+ $('storage-drive-status').textContent=(d.bookNotice||d.notice||'Sign in and unlock private sync to connect.')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' personal Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
  $('storage-connect').hidden=d.connected;$('storage-connect').disabled=!d.available||d.connecting;
  $('storage-connect').textContent=d.connecting?'Testing Drive…':'Connect & test Drive';
  $('storage-disconnect').hidden=!d.connected&&!d.connecting;
  $('storage-retry').hidden=!d.connected||!(d.paused||d.bookPaused);
- $('storage-books').checked=d.bookAuto;$('storage-audio').checked=d.auto;
- $('storage-books').disabled=$('storage-audio').disabled=!d.connected;
+ $('storage-books').checked=d.bookAuto&&d.bibleAuto;$('storage-books').indeterminate=!!d.bookAuto!==!!d.bibleAuto;$('storage-audio').checked=d.auto;
+ $('storage-books').disabled=!d.connected||d.bookBusy;$('storage-audio').disabled=!d.connected;$('storage-library').disabled=!d.connected||d.bookBusy||d.active||d.picking;
  $('storage-unmetered').checked=read(METER,true)!==false;
  if(s)$('storage-local-status').textContent=s.count+' saved audio portions · '+mib(s.bytes)+' / '+mib(s.limit);
  const compact=window.StewardCompactAudio;
@@ -129,7 +129,19 @@ $('storage-connect').onclick=async()=>{
 };
 $('storage-disconnect').onclick=()=>window.StewardDriveArchive.disconnect();
 $('storage-retry').onclick=()=>{window.StewardDriveArchive.retryBooks();window.StewardDriveArchive.retry();};
-for(const [id,method,what] of [['storage-books','setBookAuto','original books'],['storage-audio','setAuto','saved narration']])$(id).onchange=e=>{
+async function reviewLibrary(enableAuto){
+ const d=window.StewardDriveArchive;
+ try{await d.backupLibrary(entries=>{
+  const names=entries.map(r=>'• '+r.label+' — '+mib(r.size)).join('\n');
+  return window.confirm('Back up these '+entries.length+' attached files to your private Drive? Confirm they are your lawful personal copies, including older device-only attachments. '+(enableAuto?'New signed-in books and imported Bibles will also back up automatically. ':'')+'If a local Bible edition differs, the reviewed copy becomes the linked edition; older cloud copies are retained. No files will be deleted.\n\n'+(names||'No attached library files found.'));
+ },enableAuto);}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
+}
+$('storage-library').onclick=()=>void reviewLibrary(false);
+$('storage-books').onchange=async e=>{
+ if(e.target.checked){await reviewLibrary(true);}
+ else{try{window.StewardDriveArchive.setLibraryAuto(false);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();}
+};
+for(const [id,method,what] of [['storage-audio','setAuto','saved narration']])$(id).onchange=e=>{
  if(e.target.checked&&!window.confirm('Automatically encrypt and archive your lawful '+what+' to private Drive? Existing local files stay. Your Drive quota is used.')){e.target.checked=false;return;}
  try{window.StewardDriveArchive[method](e.target.checked);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();
 };

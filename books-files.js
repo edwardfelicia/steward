@@ -169,7 +169,7 @@
           <button class="btn text" type="button" data-file-action="drive-disconnect" data-id="${esc(book.id)}" hidden>Disconnect Drive</button>
         </div>
         <label><input type="checkbox" data-book-drive-auto disabled> Automatically back up my attached books</label>
-        <p class="books-hint">New signed-in and verified attachments are backed up after opt-in. Use Backup &amp; verify once for older files. Only lawful private copies. Other devices fetch the matching book when needed.</p></details>
+        <p class="books-hint">New signed-in and verified attachments are backed up after opt-in. Back up your entire library in Storage &amp; sync once for older attachments. Only lawful private copies. Other devices fetch the matching book when needed.</p></details>
         <div class="worship-actions">
           <button class="btn secondary" type="button" data-file-action="drive-backup" data-id="${esc(book.id)}" disabled>Backup &amp; verify this book</button>
           <button class="btn secondary" type="button" data-file-action="drive-download" data-id="${esc(book.id)}" disabled>Download from Drive</button>
@@ -247,10 +247,16 @@
       notice("Set up a reading plan first. Steward opens only the session you planned.");return;
     }
     let record=await get(id);if(!valid())return;
-    if(!record&&book.driveFileDigest&&window.StewardDriveArchive?.status().connected){
-      notice("Downloading the matching encrypted book from Google Drive…");
-      record=await window.StewardDriveArchive.restoreBook(id,valid);if(!valid())return;
-      book=bookById(id);session=book.plan.sessions.find(s=>s.id===session.id);if(!session)return;
+    if(!record&&book.driveFileDigest){
+      const drive=window.StewardDriveArchive;
+      if(!drive?.status().connected&&drive?.status().available&&window.confirm("This book is backed up in your private Drive. Connect and download it for offline reading?")){
+        await drive.connect();if(!valid())return;
+      }
+      if(drive?.status().connected&&(!window.StewardActivity?.metered()||window.confirm("Download this book ("+(book.mediaSize/1048576).toFixed(1)+" MiB) using the current connection?"))){
+        notice("Downloading the matching encrypted book from Google Drive…");
+        record=await drive.restoreBook(id,valid);if(!valid())return;
+        book=bookById(id);session=book.plan.sessions.find(s=>s.id===session.id);if(!session)return;
+      }
     }
     if(!record){
       notice(book.driveFileDigest?"Connect Drive and download the matching archived book, or attach your original file.":"This device needs an EPUB/PDF copy. Attach the original file or back it up on your other device first.");
@@ -316,7 +322,7 @@
   root.addEventListener("change",async event=>{
     if(event.target.matches?.('[data-book-drive-auto]')){
       const box=event.target,drive=window.StewardDriveArchive;
-      if(box.checked&&!window.confirm('Automatically encrypt and back up your lawful attached EPUB/PDF files to personal Drive? This includes new signed-in attachments and previously verified files. Older local files need individual Backup & verify. Original files stay on your device. This uses your Drive quota, not Firebase Storage.')){box.checked=false;return;}
+      if(box.checked&&!window.confirm('Automatically encrypt and back up your lawful attached EPUB/PDF files to personal Drive? This includes new signed-in attachments and previously verified files. Older local files can be included together in the library backup review. Original files stay on your device. This uses your Drive quota, not Firebase Storage.')){box.checked=false;return;}
       try{drive.setBookAuto(box.checked);}catch(e){notice(e.message);refreshControls();}return;
     }
     if(!["books-digital-upload","books-quick-epub-upload"].includes(event.target.id))return;
@@ -385,7 +391,7 @@
       const r=await get(id),match=s.connected&&book.driveFileDigest?await window.StewardDriveArchive.matchingBook(id):null;if(n!==controlRun||!panel.isConnected)return;
       getButton('drive-backup').disabled=!s.connected||!r||busy;
       getButton('drive-download').disabled=!s.connected||!!r||!book.driveFileDigest;
-      fileStatus.textContent=(r?'Device copy available. ':'No device copy. ')+(match?'Matching Drive archive listed ('+(match.bytes/1048576).toFixed(1)+' MiB). Use Backup & verify before deleting your only copy.':book.driveFileDigest?(s.connected?'No matching archive in the current Drive catalog.':'Synced edition fingerprint recorded. Connect Drive to check the archive.'):'No linked Drive backup yet.')+(r&&!r.driveOwner?' Older attachment: use Backup & verify once.':'');
+      fileStatus.textContent=(r?'Device copy available. ':'No device copy. ')+(match?'Matching Drive archive listed ('+(match.bytes/1048576).toFixed(1)+' MiB). Use Backup & verify before deleting your only copy.':book.driveFileDigest?(s.connected?'No matching archive in the current Drive catalog.':'Synced edition fingerprint recorded. Connect Drive to check the archive.'):'No linked Drive backup yet.')+(r&&!r.driveOwner?' Older attachment: include it in the library backup review.':'');
     }catch{if(n===controlRun&&panel.isConnected)fileStatus.textContent='Local file status is unavailable.';}
   }
   window.StewardBookFiles=Object.freeze({get,remove,put,renderControls,readBook,getOutline,saveFile,archiveCandidate,confirmArchive,restoreArchive,refreshControls,changeBibleFile});

@@ -1,6 +1,19 @@
 {
-  "version": 45,
+  "version": 46,
   "history": [
+    {
+      "version": 46,
+      "date": "2026-12-19",
+      "title": "One library sync for books and Bibles",
+      "priority": "normal",
+      "changes": [
+        "Set up book and imported Bible backups together in Settings. Review all current attachments once instead of configuring each book separately.",
+        "Personal Bible EPUB/PDF and normalized JSON imports can use the same verified private Drive connection and exact-edition encryption. Public BSB and WEB use their existing offline downloads.",
+        "Open a linked reading to retrieve its missing original file, with connection and detected-mobile-data prompts when needed. Local copies, plans, positions and cloud archives are never automatically deleted.",
+        "Saved narration backup remains separately optional; the controlled update process and notifications remain in place."
+      ],
+      "prs": []
+    },
     {
       "version": 45,
       "date": "2026-12-18",
