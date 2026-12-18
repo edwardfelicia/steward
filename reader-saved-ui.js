@@ -25,29 +25,35 @@ function mount({controls,kind,getSource}){
  compactApi?.supported().then(ok=>{compact.disabled=!ok;$('[data-saved-compact-status]').textContent=ok?'New recordings can use 48 kbps Opus when supported. Existing WAV is untouched. Unsupported segments retain WAV.':'This browser cannot encode/play the compact format; saving uses WAV.';});
  compact.addEventListener('change',()=>{if(compact.checked&&!window.confirm('Save new narration in smaller, lossy Opus audio when supported? Existing WAV recordings remain unchanged. Use a modern browser on the receiving device.')){compact.checked=false;return;}try{compactApi.setEnabled(compact.checked);}catch{compact.checked=false;}});
  window.addEventListener('steward:compact-mode',()=>{compact.checked=!!compactApi?.enabled();});
- let revision=0,lookupRun=0,record=null,doc=null,voice='',pending=null,busy=false,ownerEpoch=store.status().epoch;
+ let revision=0,lookupRun=0,record=null,cloudMatch=null,doc=null,voice='',pending=null,busy=false,ownerEpoch=store.status().epoch;
  let oldVoice=audio.snapshot().voice?.key||'',writing=false,startingSave=false,visibleCount=30;
  const message=text=>{$('[data-saved-status]').textContent=text;};
  function cancel(){revision++;pending=null;busy=false;writing=false;button('cancel').hidden=true;}
  function currentDoc(){try{const source=getSource();return source?audio.prepare(source):null;}catch{return null;}}
  const drive=window.StewardDriveArchive,driveBox=document.createElement('details');driveBox.className='reader-advanced';
- driveBox.innerHTML='<summary>Private Google Drive archives (pilot)</summary><p class="reader-help" data-drive-status role="status"></p><div class="reader-secondary-actions"><button type="button" data-drive-connect>Connect &amp; test Drive</button><button type="button" data-drive-disconnect hidden>Disconnect</button><button type="button" data-drive-retry hidden>Retry archive</button><button type="button" data-drive-trash hidden>Trash this reading’s Drive archive</button></div><label class="reader-help"><input type="checkbox" data-drive-auto disabled> Automatically archive saved narration to my Drive</label><p class="reader-help">Private sync must be unlocked. This is an opt-in pilot; ordinary reading and listening remain local by default. Drive uses your own storage, not Firebase Storage. Connection creates, reads, and trashes a tiny encrypted test file; no book text or audio is used for the test. Matching audio is fetched when you press Listen. Connect again when Google authorization expires. Local deletion never removes cloud copies.</p>';
+ driveBox.innerHTML='<summary>Private Google Drive archives (pilot)</summary><p class="reader-help" data-drive-status role="status"></p><div class="reader-secondary-actions"><button type="button" data-drive-connect>Connect &amp; test Drive</button><button type="button" data-drive-disconnect hidden>Disconnect</button><button type="button" data-drive-retry hidden>Retry archive</button><button type="button" data-drive-fetch hidden>Download this reading</button><button type="button" data-drive-trash hidden>Trash this reading’s Drive archive</button></div><label class="reader-help"><input type="checkbox" data-drive-auto disabled> Automatically archive saved narration to my Drive</label><p class="reader-help">Private sync must be unlocked. This is an opt-in pilot; ordinary reading and listening remain local by default. Drive uses your own storage, not Firebase Storage. Connection creates, reads, and trashes a tiny encrypted test file; no book text or audio is used for the test. Matching audio is fetched when you press Listen. Connect again when Google authorization expires. Local deletion never removes cloud copies.</p>';
  host.append(driveBox);
  const ds=s=>driveBox.querySelector(s);
  function driveView(){
   const s=drive?.status();if(!s)return;
-  ds('[data-drive-status]').textContent=!s.configured?'Drive API / OAuth setup is not enabled yet. Local audio still works.':(s.notice||'Connect with your Steward Google account and unlocked private sync.')+(s.connected?' '+s.count+' cloud portions, '+size(s.bytes)+'.':'');
+  ds('[data-drive-status]').textContent=!s.configured?'Drive API / OAuth setup is not enabled yet. Local audio still works.':(s.notice||'Connect with your Steward Google account and unlocked private sync.')+(s.connected?' '+s.count+' cloud portions, '+size(s.bytes)+'.'+(s.freeBytes!==null?' Drive available: '+size(s.freeBytes)+'.':''):'');
   ds('[data-drive-connect]').hidden=s.connected;ds('[data-drive-connect]').disabled=!s.configured||!s.available||s.connecting;ds('[data-drive-connect]').textContent=s.connecting?'Testing Drive…':'Connect & test Drive';
   ds('[data-drive-disconnect]').hidden=!s.connected&&!s.connecting;ds('[data-drive-retry]').hidden=!s.connected||!s.paused;
   ds('[data-drive-auto]').disabled=!s.connected;ds('[data-drive-auto]').checked=s.auto;
-  ds('[data-drive-trash]').hidden=!s.connected||!doc||!voice;
+  ds('[data-drive-trash]').hidden=!s.connected||!doc||!voice;ds('[data-drive-trash]').disabled=busy;ds('[data-drive-fetch]').hidden=!s.connected||!doc||!voice||!!record;ds('[data-drive-fetch]').disabled=busy;
  }
  ds('[data-drive-connect]').onclick=async()=>{if(!window.confirm('Connect your Google Drive for encrypted Steward narration archives? Steward will request limited access and create, download, verify and move a tiny synthetic connection-test file to Drive Trash. No personal book or audio is included in the test. Your Firebase plan remains unchanged.'))return;try{await drive.connect();}catch(e){message(e.message);}driveView();};
  ds('[data-drive-disconnect]').onclick=()=>drive.disconnect();
+ ds('[data-drive-fetch]').onclick=async()=>{
+  if(busy||!doc||!voice)return;const selected=doc,selectedVoice=voice,n=++revision;busy=true;controlsState();message('Checking Drive for the exact reading...');
+  try{const result=await drive.restore(selected,selectedVoice,()=>n===revision);
+   if(n===revision)message(result?'Downloaded and verified. Audio ready for offline listening.':'No matching Drive archive yet. Prepare on the other device first.');
+  }catch(err){if(n===revision)message(err.message);}finally{if(n===revision){busy=false;controlsState();void lookup();}}
+ };
  ds('[data-drive-retry]').onclick=()=>drive.retry();
  ds('[data-drive-auto]').onchange=ev=>{if(ev.target.checked&&!window.confirm('Automatically encrypt and upload your current and newly saved narration to your private Google Drive while connected? This uses your Drive quota. Only use lawful private copies. Local files are kept.')){ev.target.checked=false;return;}try{drive.setAuto(ev.target.checked);}catch(e){message(e.message);}driveView();};
  ds('[data-drive-trash]').onclick=async()=>{try{await drive.trashReading(doc,voice,(count,bytes)=>window.confirm('Move '+count+' matching narration archive(s) ('+size(bytes)+') to Google Drive Trash? This will turn off automatic archiving. Local audio, book and progress stay.'));}catch(e){message(e.message);}driveView();};
- drive?.subscribe(driveView);window.addEventListener('steward:voices',driveView);
+ let lastCatalog=-1;drive?.subscribe(()=>{driveView();const v=drive.status().catalogVersion;if(v!==lastCatalog){lastCatalog=v;void lookup();}});window.addEventListener('steward:voices',driveView);
  function controlsState(){
   driveView();
   const ready=store.status().available;
@@ -55,7 +61,7 @@ function mount({controls,kind,getSource}){
   button('import').disabled=busy||!doc||!ready;
   button('export').disabled=busy||!record||!ready;
   button('cancel').hidden=!pending;
-  badge.hidden=!record;badge.textContent=record?'Audio ready - '+voiceName(record.voice):'';
+  badge.hidden=!record&&!cloudMatch;badge.textContent=record?'Audio ready - '+voiceName(record.voice):cloudMatch?'Drive audio available - '+voiceName(voice):'';
   wholeUI();
  }
  function wholeUI(){
@@ -90,9 +96,9 @@ function mount({controls,kind,getSource}){
   $('[data-saved-items]').replaceChildren(...rows);button('more').hidden=entries.length<=visibleCount;
  }
  async function lookup(){
-  const n=++lookupRun;record=null;controlsState();
+  const n=++lookupRun;record=null;cloudMatch=null;controlsState();
   if(!doc||!voice||!store.status().available)return;
-  try{const r=await store.lookup(doc,voice);if(n!==lookupRun)return;record=r;controlsState();if(r&&!busy)message('Audio ready. Listen reuses this saved narration, including after reopening Steward.');}
+  try{const r=await store.lookup(doc,voice);if(n!==lookupRun)return;record=r;if(!r&&drive?.status().connected){const match=await drive.matching(doc,voice);if(n!==lookupRun)return;cloudMatch=match;}controlsState();if(r&&!busy)message('Audio ready. Listen reuses this saved narration, including after reopening Steward.');else if(cloudMatch&&!busy)message('A matching encrypted Drive archive is available. Listen downloads it, or choose Download this reading for offline use.');}
   catch(e){if(n===lookupRun&&!busy)message(e.message);}
  }
  function refresh(){

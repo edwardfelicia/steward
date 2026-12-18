@@ -16,7 +16,7 @@ const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,hea
  const broken=new Uint8Array(await encrypted.arrayBuffer());broken[broken.length-1]^=1;
  await assert.rejects(()=>session.open(new Blob([broken]),key),/authentication failed/);
  const digest=Buffer.from(await crypto.subtle.digest('SHA-256',await encrypted.arrayBuffer())).toString('hex');
- const row={id:'syntheticDriveId1',size:String(encrypted.size),sha256Checksum:digest,ownedByMe:true,trashed:false,appProperties:{stewardArchive:'steward-narration-v1',stewardKey:key,voice:'am_michael'}};
+ const row={id:'syntheticDriveId1',size:String(encrypted.size),sha256Checksum:digest,ownedByMe:true,shared:false,trashed:false,appProperties:{stewardArchive:'steward-narration-v1',stewardKey:key,voice:'am_michael'}};
  let calls=[],badLocation=false,space=1000000,probeRow=null,uploadMeta=null,uploadBlob=null;
  const mock=async(url,opts)=>{
   const u=new URL(url);calls.push([u.pathname,opts.method||'GET']);

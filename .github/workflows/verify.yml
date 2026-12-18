@@ -88,6 +88,7 @@ jobs:
           node test/reader-browser.cjs
           node test/saved-audio-browser.cjs
           node test/reader-compact-browser.cjs
+          node test/reader-drive-browser.cjs
       - name: Retain reader screenshots for visual acceptance
         if: always()
         uses: actions/upload-artifact@v4
