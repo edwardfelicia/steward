@@ -12,7 +12,9 @@
         "v50 milestone: collapse book switching and additions into compact disclosures, put administration and removal behind settings, and close completed setup controls. Preserve current reading, explicit completion, notes, files and encrypted archives.",
         "v48 and v49 are development milestones delivered together in this v50 release; neither is a separately deployed version."
       ],
-      "prs": []
+      "prs": [
+        52
+      ]
     },
     {
       "version": 47,
@@ -25,7 +27,9 @@
         "Private worship can show Scripture or prayer one at a time; family worship resumes its guided step on the same passage. Help and the reference-only AI study prompt are beginner friendly and confessionally Reformed Baptist.",
         "Returning Drive authorization remembers a successful first connection test without retaining tokens; Google may still require a reconnect. Explain the Picker key requirements and retain local file selection."
       ],
-      "prs": []
+      "prs": [
+        51
+      ]
     },
     {
       "version": 46,
