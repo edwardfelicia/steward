@@ -1,28 +1,65 @@
-// Real local synthesis with public model assets and original synthetic text only.
+// Exercise UI -> shared controller -> real Kokoro -> native audio.
+// Keep native SpeechSynthesisUtterance intact and normal autoplay restrictions.
 const {chromium}=require('playwright');
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=process.cwd();
+function zip(files){const chunks=[],central=[];let offset=0;for(const [name,text]of Object.entries(files)){const n=Buffer.from(name),d=Buffer.from(text);let crc=0xffffffff;for(const b of d){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}crc=(crc^0xffffffff)>>>0;const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(20,4);h.writeUInt32LE(crc,14);h.writeUInt32LE(d.length,18);h.writeUInt32LE(d.length,22);h.writeUInt16LE(n.length,26);const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt32LE(crc,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);chunks.push(h,n,d);central.push(c,n);offset+=h.length+n.length+d.length;}const directory=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(Object.keys(files).length,8);end.writeUInt16LE(Object.keys(files).length,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...chunks,directory,end]);}
+const epub=zip({'mimetype':'application/epub+zip','META-INF/container.xml':'<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>','book.opf':'<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Original reader test</dc:title></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/></spine></package>','one.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>A quiet reading</title></head><body><h1>A quiet reading</h1><p>This original paragraph tests a comfortable reading experience, with clear words and room to breathe.</p><p>A second original paragraph checks separate spacing, typography and spoken navigation.</p></body></html>'}).toString('base64');
 const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]));if(!p.startsWith(root+path.sep)&&p!==root){res.writeHead(403).end();return;}if(p===root)p=path.join(root,'index.html');const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.wasm':'application/wasm'}[path.extname(p)]||'application/octet-stream';fs.readFile(p,(e,b)=>{res.writeHead(e?404:200,{'Content-Type':mime});res.end(e?'Not found':b);});});
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
-try{const context=await browser.newContext({viewport:{width:780,height:900}}),page=await context.newPage(),requests=[];page.on('dialog',d=>d.accept());
-context.on('request',r=>requests.push({url:r.url(),method:r.method(),body:r.postData()}));
-await page.goto('http://127.0.0.1:'+server.address().port+'/');
-await page.waitForFunction(()=>window.StewardNeuralSpeech&&window.StewardReaderAudio);
-await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
-await page.evaluate(()=>{window.__installPromise=window.StewardNeuralSpeech.install();});
-await page.waitForFunction(()=>window.StewardNeuralSpeech.status().installed,null,{timeout:300000});
-assert.equal(await page.evaluate(()=>window.StewardNeuralSpeech.voices().length),28);
-assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Heart/);
-async function speak(voice){
- await page.evaluate(id=>{window.__naturalResult='pending';const u={text:'This original test sentence checks clear and comfortable local narration in Steward.',voice:window.StewardNeuralSpeech.voices().find(v=>v.voiceURI==='kokoro:'+id),rate:1,volume:.2,onstart(){window.__naturalResult='started';},onend(){window.__naturalResult='ended';},onerror(e){window.__naturalResult='error:'+e.error;}};window.StewardNeuralSpeech.speak(u);},voice);
- await page.waitForFunction(()=>window.__naturalResult!=='pending',null,{timeout:150000});
- const result=await page.evaluate(()=>window.__naturalResult);assert.ok(['started','ended'].includes(result),'real voice starts: '+result);
- await page.evaluate(()=>window.StewardNeuralSpeech.dispose());
-}
-await speak('af_heart');
-const before=requests.length;await context.setOffline(true);await speak('bf_emma');
-assert.ok(!requests.slice(before).some(r=>r.method!=='GET'||r.body),'offline narration sends no text');
-assert.ok(!requests.some(r=>r.url.includes('original%20test')||r.url.includes('original+test')));
-assert.ok(!requests.some(r=>r.body?.includes('original test sentence')));
-console.log('Real Kokoro Heart (US) and Emma (UK) generated playable local audio; fresh worker offline playback passed; no text upload.');
-await context.close();}finally{await browser.close();server.close();}})().catch(e=>{console.error(e);server.close();process.exitCode=1;});
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const browser=await chromium.launch({headless:true});
+ try {
+  const context=await browser.newContext({viewport:{width:360,height:900}}),page=await context.newPage(),requests=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  context.on('request',r=>requests.push({url:r.url(),method:r.method(),body:r.postData()}));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/');
+  await page.waitForFunction(()=>window.StewardNeuralSpeech&&window.StewardReaderAudio&&window.StewardBible);
+  assert.equal(await page.evaluate(()=>Function.prototype.toString.call(SpeechSynthesisUtterance).includes('[native code]')),true,'real browser constructor, no permissive stub');
+  await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
+  await page.evaluate(()=>window.StewardBible.open('John 1:1-3'));
+  await page.waitForSelector('.bible-verse');
+  await page.locator('#reader-bible-audio .reader-audio-options > summary').click();
+  await page.locator('#reader-bible-audio [data-neural-install]').click();
+  await page.waitForFunction(()=>window.StewardNeuralSpeech.status().installed,null,{timeout:300000});
+  assert.equal(await page.evaluate(()=>window.StewardNeuralSpeech.voices().length),28);
+  assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Heart/);
+  await page.locator('#reader-bible-audio .reader-audio-options > summary').click();
+  const beforeState=await page.evaluate(()=>JSON.stringify(window.StewardBridge.snapshot()));
+  async function playing(owner,preview=false){
+   await page.waitForFunction(({owner,preview})=>{const s=window.StewardReaderAudio.snapshot();return s.state==='error'||(s.owner===owner&&s.preview===preview&&(s.state==='ended'||/^(Reading aloud\.|Previewing your voice settings\.)/.test(s.message)));},{owner,preview},{timeout:150000});
+   const state=await page.evaluate(()=>window.StewardReaderAudio.snapshot());
+   assert.notEqual(state.state,'error',state.message);assert.equal(state.owner,owner);assert.equal(state.preview,preview);
+   assert.equal(errors.length,0,errors.join('\n'));
+  }
+  // This actual button click failed in v37 before the worker even received text.
+  await page.locator('#reader-bible-audio [data-ra="play"]').click();await playing('bible');
+  await page.locator('#reader-bible-audio [data-ra="play"]').click();
+  assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'paused');
+  await page.locator('#reader-bible-audio [data-ra="play"]').click();await playing('bible');
+  await page.locator('#reader-bible-audio [data-ra="stop"]').click();
+  assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'idle');
+  await page.locator('#reader-bible-audio .reader-audio-options > summary').click();
+  await page.locator('#reader-bible-audio [data-ra="preview"]').click();await playing('bible',true);
+  await page.locator('#reader-bible-audio [data-ra="stop"]').click();
+  assert.equal(await page.evaluate(()=>JSON.stringify(window.StewardBridge.snapshot())),beforeState,'listening/preview never completes worship');
+  await page.evaluate(data=>window.StewardLocalReader.openFile(new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],'original-test.epub',{type:'application/epub+zip'}),{kind:'epub',title:'Original reading test',fileId:'original-test'}),epub);
+  await page.waitForSelector('#local-reader-body .books-epub-chapter');
+  await page.locator('#reader-book-audio [data-ra="play"]').click();await playing('book');
+  await page.locator('#reader-book-audio [data-ra="stop"]').click();
+  await page.locator('#reader-book-audio .reader-audio-options > summary').click();
+  await page.locator('#reader-book-audio [data-ra-pref="voice"]').selectOption('kokoro:bf_emma|en-GB');
+  await page.locator('#reader-book-audio .reader-audio-options > summary').click();
+  await page.evaluate(()=>window.StewardNeuralSpeech.dispose());
+  const beforeRequests=requests.length;await context.setOffline(true);
+  await page.locator('#reader-book-audio [data-ra="play"]').click();await playing('book');
+  assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Emma/);
+  await page.locator('[data-reader-action="close"]').click();
+  assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().owner),'');
+  assert.ok(!requests.slice(beforeRequests).some(r=>r.method!=='GET'||r.body),'offline narration sends no text');
+  assert.ok(!requests.some(r=>(r.body||'').includes('original paragraph')));
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('Native browser + actual Listen/Preview buttons: real Heart Bible/EPUB, pause/resume, stop, fresh-worker Emma offline, manual completion and cleanup PASS.');
+  await context.close();
+ } finally {await browser.close();server.close();}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1;});
