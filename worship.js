@@ -798,6 +798,7 @@
     openPrivate:()=>goWorship("private"),
     openFamily:()=>goWorship("family"),
     refresh:render,completeFamilyPassage,
+    hasPassage:id=>!!getPassage(id),
     noteFor:id=>progressFor(worship()).notes[id]?.text||"",
     saveReaderNote:(id,text)=>{if(getPassage(id))saveNotes(id,text);},
     workOnShift:()=>onShift(worship())

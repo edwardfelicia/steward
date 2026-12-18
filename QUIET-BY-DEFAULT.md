@@ -10,3 +10,9 @@ Permanent release acceptance criteria, not just one screen redesign.
 - Google Picker: existing project steward-4b721, enable Google Picker API and Drive API. For website-restricted API keys, allow https://edwardfelicia.github.io/* and https://docs.google.com/*; API restrictions must include Google Picker API (and Drive API if used with the key). See https://developers.google.com/workspace/drive/picker/guides/web-picker . Do not remove other Firebase key restrictions or expose OAuth secrets. Local file remains the fallback.
 - Protect the current data, files, progress, private sync, recovery key, and offline caches. No automatic deletion or forced upgrade. Automated code, privacy, browser and real neural checks gate a stable release; external Google authorization and physical device acceptance are separate.
 - Review reusable feedback for this checklist and the handoff after each release. No new major modules until reliability and everyday usability are refined.
+
+## v48 refinement
+
+Owner confirmed the real Google Picker import issue is resolved after permitting Google Picker API and Google Drive API on the existing Firebase browser key. Application restrictions were None, so missing API permissions are the likely cause, not a missing referrer. Do not change a working key without a planned security review. On restricted keys the documented referrer requirements still apply. Reconnect is user-initiated; no long-lived token is stored.
+
+The normal storage view should summarize readiness and backup state. Put technical counts, disconnect, permissions help and backup changes behind a labelled disclosure. Keep error recovery reachable. Never lose contextual Bible reference, verse position, or an existing private note when resuming the same account and plan.

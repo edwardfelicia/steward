@@ -460,13 +460,13 @@ async function pickBookFile(){
     picker=new p.PickerBuilder().addView(view).setOAuthToken(ctx.c.session.accessToken).setDeveloperKey(key).setAppId(appId).setOrigin(root.location.origin).setMaxItems(1).setTitle('Choose an EPUB or PDF').setCallback(data=>{
      if(data.action===p.Action.CANCEL)finish(null,null);
      else if(data.action===p.Action.PICKED){const docs=data[p.Response.DOCUMENTS]||[];if(docs.length!==1)finish(Error('Select one book at a time.'));else finish(null,docs[0][p.Document.ID]);}
-     else if(data.action===p.Action.ERROR||data.error)finish(Error('Google Picker configuration needs attention. In Google Cloud, enable Picker API and allow this website and https://docs.google.com/* on the browser API key. Choose Local file if needed.'));
+     else if(data.action===p.Action.ERROR||data.error)finish(Error('Google Picker configuration needs attention. In Google Cloud, enable Picker and Drive APIs and allow them in the browser key. If website restrictions are used, allow this website and https://docs.google.com/*. Choose Local file if needed.'));
     }).build();picker.setVisible(true);
    }catch(e){finish(e);}
   });
   ctx.check();if(!id){activity?.finish(task);return null;}
   const file=await ctx.c.client.selectedBook(id,n=>activity?.progress(task,n));ctx.check();activity?.finish(task,'Drive book downloaded','The selected file is ready to attach locally.','books');return file;
- }catch(e){activity?.finish(task,'Drive import needs attention','Check Google Picker API and browser key website restrictions (including docs.google.com), or choose Local file.','books');if(e.authExpired)failure(e);throw e;}
+ }catch(e){activity?.finish(task,'Drive import needs attention','Check Picker and Drive API permissions on the browser key; if website-restricted, also check docs.google.com. Or choose Local file.','books');if(e.authExpired)failure(e);throw e;}
  finally{if(ctx.valid()){picking=false;emit();}}
 }
 function voices(){return connected()?Array.from(new Set(remote.map(f=>f.appProperties.voice))).map(id=>({name:'Kokoro '+id.slice(3).replace(/^./,c=>c.toUpperCase())+' (Drive audio)',voiceURI:'kokoro:'+id,lang:id[0]==='a'?'en-US':'en-GB',localService:true,neural:true,savedOnly:true})):[];}

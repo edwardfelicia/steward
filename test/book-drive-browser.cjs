@@ -149,7 +149,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await p.evaluate(()=>StewardDriveArchive.backupLibrary(()=>false,true));assert.equal(bibleUploads,0,'cancel must not adopt legacy Bible files');
   assert.equal(await p.evaluate(()=>StewardDriveArchive.status().bibleAuto),false);
   await p.evaluate(()=>document.querySelector('[data-tab="storage"]').click());
-  await p.locator('#storage-books').check();await p.locator('.library-review-dialog button').filter({hasText:'Enable & back up'}).click();
+  await p.locator('#storage-backup-settings>summary').click();await p.locator('#storage-books').check();await p.locator('.library-review-dialog button').filter({hasText:'Enable & back up'}).click();
   await p.waitForFunction(()=>StewardDriveArchive.status().bibleAuto&&!StewardDriveArchive.status().bookBusy&&!!StewardBible.archiveLink('ESV','json')&&!!StewardBible.archiveLink('NASB','file'));
   assert.equal(bibleUploads,2,'one Settings opt-in uploads both personal Bible formats');
   assert.ok(await p.evaluate(()=>StewardBridge.snapshot().books.find(b=>b.id==='book-legacy-library').driveFileDigest),'one review links legacy book');
