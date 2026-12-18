@@ -147,3 +147,17 @@
 .reader-cleanup-dialog::backdrop{background:#0007}
 .reader-cleanup-dialog h2{font-size:20px;margin:0 0 12px}
 .reader-cleanup-dialog button{min-height:44px;padding:8px 12px;border:1px solid var(--line,#888);border-radius:8px;background:var(--soft,#eee);color:var(--ink,#222);font:inherit;cursor:pointer}
+
+/* Compact narration manager is available across app screens; reader gear
+   handles status when a native modal reader occupies the top layer. */
+.narration-queue{position:fixed;right:14px;bottom:20px;z-index:65;width:min(370px,calc(100vw - 28px));max-height:70dvh;overflow:auto;border:1px solid var(--line,#aaa);border-radius:14px;box-shadow:0 8px 28px #0002;background:var(--paper,#fff);color:var(--ink,#222);font:13px/1.45 system-ui,sans-serif}
+.narration-queue[hidden]{display:none}
+.narration-queue>summary{cursor:pointer;padding:12px;min-height:44px;box-sizing:border-box;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.narration-queue>summary:before{content:'♪';font-size:16px}
+.narration-queue>summary [data-queue-overview]{font-size:11px;font-weight:500;margin-left:auto}
+.narration-queue-body{padding:0 12px 12px}
+.narration-queue-item{border-top:1px solid var(--line,#aaa);padding:10px 0;overflow-wrap:anywhere}
+.narration-queue-item progress{width:100%;accent-color:var(--accent,#387451)}
+.narration-queue button{min-height:44px;max-width:100%;border:1px solid var(--line,#aaa);border-radius:8px;background:var(--paper,#fff);color:var(--ink,#222);font:inherit;padding:8px 12px;cursor:pointer}
+.narration-queue-wake{display:flex;gap:8px;align-items:center;min-height:44px}
+@media(max-width:780px){.narration-queue{bottom:calc(82px + env(safe-area-inset-bottom));right:8px;width:min(350px,calc(100vw - 16px));max-height:65dvh}}

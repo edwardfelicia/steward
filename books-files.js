@@ -31,7 +31,7 @@
     }finally{db.close();}
   }
   const get=id=>transact("readonly",store=>store.get(id));
-  const remove=id=>transact("readwrite",store=>store.delete(id));
+  const remove=async id=>{await window.StewardLocalReader?.pauseBookQueue?.(id);return transact("readwrite",store=>store.delete(id));};
   const put=item=>transact("readwrite",store=>store.put(item));
   const notice=message=>bridge.notice?.(message);
   async function analyzeEpub(file){
@@ -83,6 +83,7 @@
     const original=bridge.snapshot().books.find(book=>book.id===bookId);
     if(!original)throw Error("Book was removed before import.");
     const outline=kind==="epub"?(knownOutline||await analyzeEpub(input)):null;
+    await window.StewardLocalReader?.pauseBookQueue?.(bookId);
     await put({id:bookId,kind,name,size:input.size,blob:input,outline,
       storedAt:new Date().toISOString()});
     const saved=bridge.updateBooks(all=>{

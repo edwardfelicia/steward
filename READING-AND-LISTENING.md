@@ -88,3 +88,8 @@ v40 adds opt-in saved audio and private desktop-to-phone narration files. See [S
 ## v41 reader setup
 
 The gear has three tabs: **Appearance** (presets plus detailed typography), **Playback** (voice, style, speed, volume, skips, sleep and follow; advanced settings and downloads collapsed), and **Saved audio** (prepare, save, transfer and storage). Preferences remain device-local; presets are optional and do not change the current theme or font. Michael remains the automatic US male recommendation. No voice pack redownload is required. For EPUB-wide preparation and completion cleanup, see [Saved narration](SAVED-NARRATION.md).
+
+
+## v42 narration task manager
+
+Whole-book preparation is no longer tied to the reader. Once confirmed, use Close reader & continue, or navigate elsewhere in Steward. The compact Audio preparation manager displays queued, active, paused and ready tasks. Playback takes priority and the queue resumes afterward. A saved checkpoint is validated before reuse. See [Saved narration](SAVED-NARRATION.md). Browser suspension and lock-screen/closed-app execution are not guaranteed.

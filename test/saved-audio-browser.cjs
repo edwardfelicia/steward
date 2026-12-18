@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=process.cwd();fs.mkdirSync('test-output',{recursive:true});
 function zip(files){const chunks=[],central=[];let offset=0;for(const [name,text]of Object.entries(files)){const n=Buffer.from(name),d=Buffer.from(text);let crc=0xffffffff;for(const b of d){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}crc=(crc^0xffffffff)>>>0;const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(20,4);h.writeUInt32LE(crc,14);h.writeUInt32LE(d.length,18);h.writeUInt32LE(d.length,22);h.writeUInt16LE(n.length,26);const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt32LE(crc,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);chunks.push(h,n,d);central.push(c,n);offset+=h.length+n.length+d.length;}const directory=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(Object.keys(files).length,8);end.writeUInt16LE(Object.keys(files).length,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...chunks,directory,end]);}
-const epub=zip({'mimetype':'application/epub+zip','META-INF/container.xml':'<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>','book.opf':'<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Original reader test</dc:title></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>','one.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>A quiet reading</title></head><body><h1>A quiet reading</h1><p>This original paragraph tests a comfortable reading experience, with clear words and room to breathe.</p><p>A second original paragraph checks separate spacing, typography and spoken navigation.</p></body></html>','two.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Another section</title></head><body><h1>Another section</h1><p>The next section tests safe narration cleanup.</p></body></html>'}).toString('base64');
+const epub=zip({'mimetype':'application/epub+zip','META-INF/container.xml':'<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>','book.opf':'<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Original reader test</dc:title></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>','one.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>A quiet reading</title></head><body><h1>A quiet reading</h1><p>This original paragraph tests a comfortable reading experience, with clear words and room to breathe.</p><p>A second original paragraph checks separate spacing, typography and spoken navigation.</p></body></html>','two.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Another section</title></head><body><h1>Another section</h1><p>The next section tests safe narration cleanup.</p><p>Another paragraph gives the checkpoint test a third audio segment.</p></body></html>'}).toString('base64');
 const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]));if(file!==root&&!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}if(file===root)file=path.join(root,'index.html');const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.wasm':'application/wasm'}[path.extname(file)]||'application/octet-stream';fs.readFile(file,(e,b)=>{res.writeHead(e?404:200,{'Content-Type':mime});res.end(e?'Not found':b);});});
 const neuralSource=fs.readFileSync('reader-neural.js','utf8');
 const wavStart=neuralSource.indexOf('function wav('),wavEnd=neuralSource.indexOf('\nfunction ',wavStart+10);
@@ -12,7 +12,8 @@ const fakeEngine=`(function(){${wavFunction}
  window.__renders=0;
  const voices=[{name:'Kokoro Michael',voiceURI:'kokoro:am_michael',lang:'en-US',localService:true,neural:true}];
  window.StewardNeuralSpeech={supported:true,voices:()=>window.__noModel?[]:voices,wav,mount(){},cancel(){},dispose(){},cancelGeneration(){},
- render:async()=>{window.__renders++;if(window.__noModel||localStorage.getItem('forbid-render'))throw Error('Unexpected model use');await new Promise(r=>setTimeout(r,20));
+ createBatchRenderer(){let closed=false;return {dispose(){closed=true;},async render(...args){window.__batchRenders=(window.__batchRenders||0)+1;(window.__batchTexts||=[]).push(args[0]);if(window.__holdThird&&window.__batchRenders>1)await new Promise(()=>{});const result=await window.StewardNeuralSpeech.render(...args);if(closed)throw Error('cancelled batch');return result;}};},
+ render:async()=>{window.__renders++;if(window.__noModel||localStorage.getItem('forbid-render'))throw Error('Unexpected model use');await new Promise(r=>setTimeout(r,window.__renderDelay||20));
  const samples=new Float32Array(24000);for(let i=0;i<samples.length;i++)samples[i]=.02*Math.sin(i/20);return {samples,sampleRate:24000,generationMs:20,backend:'test'};}};
 })();`;
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true});
@@ -94,15 +95,48 @@ try{
  await p.locator('#reader-book-audio [data-saved="whole"]').click();
  await p.waitForFunction(()=>StewardLocalReader.wholeStatus().state==='paused');
  assert.equal(await p.evaluate(()=>__renders),beforeBatch,'already saved portion is verified without synthesis');
+ // Resume, then interrupt after the first segment of the second portion.
+ await p.evaluate(()=>{window.__renderDelay=200;const fn=()=>{const j=StewardLocalReader.queueStatus().jobs[0];if(j?.state==='preparing'&&j.segment===1&&j.segments>1){window.removeEventListener('steward:whole-audio',fn);StewardLocalReader.pauseJob(j.key);}};window.addEventListener('steward:whole-audio',fn);});
  await p.locator('#reader-book-audio [data-saved="whole"]').click();
- await p.waitForFunction(()=>StewardLocalReader.wholeStatus().state==='ready',null,{timeout:45000});
+ await p.waitForFunction(()=>{const j=StewardLocalReader.queueStatus().jobs[0];return j?.state==='paused'&&j.segment===1;});
+ const checkpoint=await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0]);assert.ok(checkpoint.segments>1);
+ const previousRenders=await p.evaluate(()=>__batchRenders);
+ // Reload with the task manually paused; progress must survive, no autoplay.
+ await p.reload();await p.waitForFunction(()=>StewardLocalReader?.queueStatus().jobs[0]?.state==='paused');
+ assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0].segment),1);
+ assert.equal(await p.evaluate(()=>window.__batchRenders||0),0);
+ await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);
+ await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
+ await p.evaluate(()=>{window.__renderDelay=1000;window.__holdThird=true;});
+ await p.locator('#reader-book-audio [data-saved="whole"]').click();
+ await p.waitForFunction(()=>window.__batchRenders===1);
+ // This is the owner's reported workflow: close the reader while synthesis
+ // is underway and verify that the task continues outside its dialog.
+ await p.locator('#reader-book-audio [data-saved="whole-minimize"]').click();
+ assert.equal(await p.locator('#steward-file-reader').isVisible(),false);
+ await p.waitForFunction(()=>{const j=StewardLocalReader.queueStatus().jobs[0];return j?.state==='preparing'&&j.segment===2;});
+ assert.equal(await p.locator('#narration-queue').isVisible(),true);
+ assert.match(await p.evaluate(()=>__batchTexts[0]),/next section tests safe narration cleanup/,'first checkpoint reused; reader close did not cancel generation');
+ await p.waitForFunction(()=>window.__batchRenders===2);
+ await p.locator('#narration-queue > summary').click();
+ await p.screenshot({path:'test-output/narration-queue-active-360.png',fullPage:true});
+ // Confirmed work automatically resumes after page reload, while manually
+ // paused work stayed paused above. No model call for the two saved segments.
+ await p.reload();await p.waitForFunction(()=>StewardLocalReader?.queueStatus().jobs[0]?.state==='ready',null,{timeout:45000});
+ assert.equal(await p.evaluate(()=>__batchRenders),checkpoint.segments-2,'confirmed job automatically resumes without regenerating saved segments');
+ assert.match(await p.evaluate(()=>__batchTexts[0]),/Another paragraph gives the checkpoint test/,'only unfinished segment restarts');
  assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),2,'all readable sections saved');
+ await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);
+ await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
  const completeRenders=await p.evaluate(()=>__renders);
  await p.locator('#reader-book-audio [data-saved="whole"]').click();
- await p.waitForFunction(()=>StewardLocalReader.wholeStatus().state==='ready',null,{timeout:45000});
+ await p.waitForFunction(()=>StewardLocalReader.queueStatus().jobs[0]?.state==='ready',null,{timeout:45000});
  assert.equal(await p.evaluate(()=>__renders),completeRenders,'checking whole-book audio reuses both portions');
  assert.equal(await p.evaluate(id=>Object.keys(StewardBridge.snapshot().books.find(b=>b.id===id).completed).length,bookId),0,'preparation does not complete reading');
  await p.screenshot({path:'test-output/whole-book-settings-360.png',fullPage:true});
+ await done(p,'book');await p.evaluate(()=>StewardLocalReader.close());
+ await p.screenshot({path:'test-output/narration-queue-360.png',fullPage:true});
+ await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-1'),bookId);await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
  await done(p,'book');
  await p.evaluate(id=>StewardBookFiles.readBook(id,'whole-2'),bookId);
  await p.waitForSelector('#reader-book-audio .reader-saved-badge:not([hidden])');

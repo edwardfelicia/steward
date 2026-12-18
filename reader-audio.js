@@ -218,7 +218,7 @@
     }catch{fail("Speech could not start. Choose an installed voice and press Play again.");}
   }
   function begin(prepareOnly=false) {
-    window.StewardLocalReader?.pauseWhole?.('Whole-book preparation paused for playback. Completed portions are kept.');
+    window.StewardLocalReader?.suspendQueue?.();
     if(!supported){fail("Read Aloud is not supported by this browser. Reading appearance settings still work.");return;}
     if(!doc?.words.length){fail("No readable text is available in this section.");return;}
     if(cursor>=doc.words.length)cursor=0;
@@ -278,7 +278,7 @@
     next=sanitize(next);
     const wasBuffered=usingBuffered,wasActive=['playing','buffering','preparing'].includes(state),wasPreparing=state==='preparing';
     const voiceChanged=before.voice!==next.voice||before.backend!==next.backend;
-    if(voiceChanged)window.StewardLocalReader?.pauseWhole?.('Voice or performance mode changed. Resume with your chosen voice.');
+    if(voiceChanged)window.StewardLocalReader?.suspendQueue?.();
     if(wasBuffered&&voiceChanged){cursor=position();savePlace();cancelCurrent();if(!wasActive){state='paused';message='Voice or engine changed. Prepare again or tap Listen.';}}
     const restart=wasActive&&(wasBuffered?voiceChanged:["voice","rate","pitch","volume","pauseMs"].some(k=>before[k]!==next[k]));
     if(restart){cursor=position();savePlace();cancelCurrent();}
@@ -309,7 +309,7 @@
     voices:availableVoices,refreshVoices,snapshot,play,pause,stop,reset,skip,skipSegment,
     prepareReading:source=>play(source,{prepareOnly:true}),userScrolled,
     resumeFollowing:()=>{followSuppressed=false;followCurrent(doc?.blocks[doc?.words[position()]?.segment]?.element);emit();},
-    resume:()=>{window.StewardLocalReader?.pauseWhole?.('Whole-book preparation paused for playback.');if(doc&&['paused','ready'].includes(state)){if(usingBuffered)buffered.resume();else{cancelCurrent();begin();}}},
+    resume:()=>{window.StewardLocalReader?.suspendQueue?.();if(doc&&['paused','ready'].includes(state)){if(usingBuffered)buffered.resume();else{cancelCurrent();begin();}}},
     seekPercent:value=>{if(usingBuffered)buffered.seekPercent(bounded(value,0,100,0));else if(doc)seekWords(bounded(value,0,100,0)/100*doc.words.length);},
     restart:()=>seekWords(0),setPreferences,
     stopOwner:owner=>{if(doc?.owner===owner)reset();},

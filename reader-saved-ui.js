@@ -10,7 +10,7 @@ function mount({controls,kind,getSource}){
  const target=controls.querySelector('.reader-settings-scroll');if(!target)return null;
  const host=document.createElement('section');host.className='reader-saved-card';host.setAttribute('aria-label','Saved narration');
  host.innerHTML='<h3>Save narration for later</h3><p class="reader-help">Prepare once, then listen without generating it again. Saved audio stays on this device.</p>'+
- (kind==='book'?'<div data-whole-card hidden class="reader-whole-card"><strong>Whole book</strong><p class="reader-help">Prepare every readable EPUB section, not only your planned reading. Steward checks storage first and resumes using completed portions.</p><div class="reader-secondary-actions"><button type="button" data-saved="whole">Prepare whole book</button><button type="button" data-saved="whole-pause" hidden>Pause preparation</button><button type="button" data-saved="whole-cancel" hidden>Cancel preparation</button></div><progress data-whole-progress max="100" value="0" hidden aria-label="Whole book preparation progress"></progress><p data-whole-status class="reader-help" role="status" aria-live="polite"></p><button type="button" data-saved="delete-book" hidden>Delete this book’s saved audio</button></div>':'')+
+ (kind==='book'?'<div data-whole-card hidden class="reader-whole-card"><strong>Whole book</strong><p class="reader-help">Prepare every readable EPUB section, not only your planned reading. Steward checks storage first and saves each generated segment. Close the reader or continue using Steward while it prepares.</p><div class="reader-secondary-actions"><button type="button" data-saved="whole">Prepare whole book</button><button type="button" data-saved="whole-pause" hidden>Pause preparation</button><button type="button" data-saved="whole-cancel" hidden>Cancel preparation</button><button type="button" data-saved="whole-minimize" hidden>Close reader &amp; continue</button></div><progress data-whole-progress max="100" value="0" hidden aria-label="Whole book preparation progress"></progress><p data-whole-status class="reader-help" role="status" aria-live="polite"></p><button type="button" data-saved="delete-book" hidden>Delete this book’s saved audio</button></div>':'')+
  '<strong>Current reading</strong>'+
  '<div class="reader-secondary-actions"><button type="button" data-saved="save">Prepare &amp; save on this device</button><button type="button" data-saved="cancel" hidden>Cancel save</button></div><details class="reader-advanced"><summary>Transfer narration between devices</summary><div class="reader-secondary-actions"><button type="button" data-saved="export" disabled>Export saved narration</button><button type="button" data-saved="import">Import narration file</button></div></details>'+
  '<input type="file" data-saved-file accept=".steward-audio,application/octet-stream" hidden><p class="reader-help" data-saved-status role="status" aria-live="polite"></p>'+
@@ -37,12 +37,12 @@ function mount({controls,kind,getSource}){
  function wholeUI(){
   if(kind!=='book')return;
   const state=window.StewardLocalReader?.wholeStatus?.()||{},bookId=doc?.catalog?.bookId;
-  const active=!!(bookId&&state.available&&state.bookId===bookId),running=['scanning','preparing'].includes(state.state);
+  const active=!!(bookId&&state.available&&state.bookId===bookId),running=['scanning','preparing','queued'].includes(state.state);
   $('[data-whole-card]').hidden=!active;
   button('whole').disabled=busy||running||!voice||!store.status().available;
   button('whole').textContent=state.state==='paused'?'Resume whole-book preparation':state.state==='ready'?'Check whole-book audio':'Prepare whole book';
-  button('whole-pause').hidden=!running;button('whole-cancel').hidden=!running&&state.state!=='paused';
-  const progress=$('[data-whole-progress]');progress.hidden=!state.total;progress.value=state.total?Math.round(state.done/state.total*100):0;
+  button('whole-pause').hidden=!running||!state.key;button('whole-cancel').hidden=!state.key||(!running&&state.state!=='paused');button('whole-minimize').hidden=!state.key||!running;
+  const progress=$('[data-whole-progress]');progress.hidden=!state.total;progress.value=state.total?Math.min(state.state==='ready'?100:99,Math.floor((state.done+(state.segments?state.segment/state.segments:0))/state.total*100)):0;
   $('[data-whole-status]').textContent=state.message||'';
   const summary=bookId?store.bookSummary(bookId):{count:0,bytes:0};
   button('delete-book').hidden=!summary.count;button('delete-book').disabled=busy||running;
@@ -115,13 +115,14 @@ function mount({controls,kind,getSource}){
  host.addEventListener('click',async e=>{
   const del=e.target.closest('[data-saved-delete]');
   if(del){const r=store.list().find(x=>x.id===del.dataset.savedDelete);if(r&&window.confirm('Delete saved narration for '+r.label+'? Your original book, notes and reading progress stay.')){
-   try{if(r.context?.bookId)window.StewardLocalReader?.cancelBookAudio?.(r.context.bookId);await store.remove(r.id);message('Saved audio removed. Original files and progress are unchanged.');}catch(err){message(err.message);}}return;}
+   try{if(r.context?.bookId)await window.StewardLocalReader?.pauseBookQueue?.(r.context.bookId);await store.remove(r.id);message('Saved audio removed. Original files and progress are unchanged.');}catch(err){message(err.message);}}return;}
   const action=e.target.closest('[data-saved]')?.dataset.saved;
   if(action==='more'){visibleCount+=30;library();return;}
   if(action==='refresh'){await store.refresh();refresh();return;}
   if(action==='whole'){try{await window.StewardLocalReader.prepareWhole();}catch(err){$('[data-whole-status]').textContent=err.message;}return;}
   if(action==='whole-pause'){window.StewardLocalReader.pauseWhole();return;}
-  if(action==='whole-cancel'){window.StewardLocalReader.cancelWhole();return;}
+  if(action==='whole-cancel'){await window.StewardLocalReader.cancelWhole();return;}
+  if(action==='whole-minimize'){window.StewardLocalReader.close();return;}
   if(action==='delete-book'){if(doc?.catalog?.bookId)manageBook(doc.catalog.bookId);return;}
   if(action==='import'){$('[data-saved-file]').click();return;}
   if(action==='cancel'){cancel();audio.pause('Save preparation cancelled. No recording was saved.');message('Save cancelled. Completed temporary audio may still be used in this reading.');controlsState();return;}
@@ -182,7 +183,7 @@ function manageBook(id,{completion=false,signature=null,epoch=store.status().epo
  if(!book||!summary.count||!store.status().available||epoch!==store.status().epoch)return;
  const dialog=document.createElement('dialog');cleanupDialog=dialog;dialog.className='reader-cleanup-dialog';dialog.setAttribute('aria-label',completion?'Book complete':'Manage saved book audio');
  const heading=document.createElement('h2');heading.textContent=completion?'Book complete':'Saved narration';
- const p=document.createElement('p');p.textContent=(completion?'Delete saved narration for ':'Manage saved narration for ')+book.title+'? '+size(summary.bytes)+' in '+summary.count+' saved portions ('+summary.voices.map(voiceName).join(', ')+'). Your book, notes and reading progress stay. Copies exported or on other devices are not removed.';
+ const p=document.createElement('p');p.textContent=(completion?'Delete saved narration for ':'Manage saved narration for ')+book.title+'? '+size(summary.bytes)+' in '+summary.count+' saved portions ('+summary.voices.map(voiceName).join(', ')+'). Your book, notes and reading progress stay. Copies exported or on other devices are not removed. Pending preparation and unfinished segment checkpoints for this book are also cancelled and removed.';
  const actions=document.createElement('div');actions.className='reader-secondary-actions';
  for(const [key,label] of [['delete','Delete narration'],['keep','Keep narration'],['later','Not now']]){
   const btn=document.createElement('button');btn.type='button';btn.dataset.cleanup=key;btn.textContent=label;if(key==='later')btn.autofocus=true;actions.append(btn);
@@ -200,7 +201,7 @@ function manageBook(id,{completion=false,signature=null,epoch=store.status().epo
   if(!guard()){status.textContent='Account or completion changed. Nothing deleted.';return;}
   deleting=true;for(const btn of actions.children)btn.disabled=true;
   try{
-   window.StewardLocalReader?.cancelBookAudio?.(id);
+   await window.StewardLocalReader?.cancelBookAudio?.(id);
    const result=await store.removeBook(id,summary.ids,guard);
    window.StewardBridge?.notice?.('Deleted '+result.count+' saved narration portions ('+size(result.bytes)+' of audio). Book and reading history kept.');
    finish();
@@ -219,5 +220,52 @@ async function promptCompletedBook(before,after){
   seen.add(signature);manageBook(after.id,{completion:true,signature,epoch});
  }catch{/* Unknown edition/coverage: leave manual cleanup available. */}
 }
+// An app-wide compact task manager, outside reader dialogs. Native modal
+// readers still expose their own per-book status through the gear.
+function mountQueue(){
+ if(document.getElementById('narration-queue'))return;
+ const panel=document.createElement('details');panel.id='narration-queue';panel.className='narration-queue';panel.hidden=true;
+ panel.innerHTML='<summary aria-label="Audio preparation tasks"><span data-queue-title>Audio preparation</span><span data-queue-overview></span></summary><section class="narration-queue-body"><p class="reader-help">Continue using Steward. If the browser suspends or closes the app, saved segments resume when you reopen it. Listening takes priority over preparation.</p><div data-queue-items></div><p class="reader-help" data-queue-scan hidden></p><label class="narration-queue-wake"><input type="checkbox" data-queue-wake> Keep screen awake while preparing (optional)</label><p class="reader-help" data-queue-wake-status></p><button type="button" data-queue-minimize>Minimize</button></section>';
+ document.body.append(panel);
+ const items=panel.querySelector('[data-queue-items]'),rows=new Map();
+ const api=()=>window.StewardLocalReader;
+ function render(){
+  const s=api()?.queueStatus?.();if(!s)return;
+  panel.hidden=!s.available||(!s.jobs.length&&!s.scanning);if(panel.hidden){panel.open=false;items.replaceChildren();rows.clear();return;}
+  const live=s.jobs.find(j=>j.state==='preparing'),queued=s.jobs.filter(j=>j.state==='queued').length;
+  panel.querySelector('[data-queue-overview]').textContent=live?live.done+'/'+live.total+' portions':queued?queued+' queued':s.scanning?'Checking storage':s.jobs.every(j=>j.state==='ready')?'Audio ready':s.jobs.length+' tasks';
+  const seen=new Set();
+  for(const j of s.jobs){
+   seen.add(j.key);let row=rows.get(j.key);
+   if(!row){row=document.createElement('div');row.className='narration-queue-item';row.dataset.job=j.key;
+    row.innerHTML='<strong data-task-title></strong><p data-task-label class="reader-help"></p><progress max="100" value="0" aria-label="Audio preparation progress"></progress><p data-task-message class="reader-help"></p><div class="reader-secondary-actions"><button type="button" data-queue-action="pause">Pause</button><button type="button" data-queue-action="resume">Resume</button><button type="button" data-queue-action="cancel">Cancel</button></div>';
+    rows.set(j.key,row);items.append(row);
+   }
+   row.querySelector('[data-task-title]').textContent=j.title;
+   row.querySelector('[data-task-label]').textContent=voiceName(j.voice)+' • '+j.done+'/'+j.total+' portions'+(j.segments?' • '+j.segment+'/'+j.segments+' segments':'');
+   row.querySelector('progress').value=j.total?Math.min(j.state==='ready'?100:99,Math.floor((j.done+(j.segments?j.segment/j.segments:0))/j.total*100)):0;
+   row.querySelector('[data-task-message]').textContent=j.message;
+   row.querySelector('[data-queue-action="pause"]').hidden=!['preparing','queued'].includes(j.state);
+   row.querySelector('[data-queue-action="resume"]').hidden=j.state!=='paused';
+   row.querySelector('[data-queue-action="cancel"]').textContent=j.state==='ready'?'Dismiss':'Cancel';
+  }
+  for(const [key,row] of rows)if(!seen.has(key)){row.remove();rows.delete(key);}
+  const scan=panel.querySelector('[data-queue-scan]');scan.hidden=!s.scanning;scan.textContent=s.scanning?s.scanning.title+': '+s.scanning.message:'';
+  const checkbox=panel.querySelector('[data-queue-wake]');checkbox.checked=s.keepAwake;checkbox.disabled=!s.wakeSupported;
+  panel.querySelector('[data-queue-wake-status]').textContent=!s.wakeSupported?'Screen wake lock is unavailable in this browser.':s.wakeActive?'Screen awake while this task runs.':'Wake lock is best effort while Steward is visible.';
+ }
+ panel.addEventListener('click',e=>{
+  if(e.target.closest('[data-queue-minimize]')){panel.open=false;return;}
+  const action=e.target.closest('[data-queue-action]')?.dataset.queueAction,key=e.target.closest('[data-job]')?.dataset.job;
+  if(!key)return;
+  const j=api().queueStatus().jobs.find(j=>j.key===key);
+  if(action==='pause')void api().pauseJob(key);
+  if(action==='resume')void api().resumeJob(key);
+  if(action==='cancel')void api().cancelJob(key,j?.state!=='ready');
+ });
+ panel.querySelector('[data-queue-wake]').addEventListener('change',e=>api()?.setKeepAwake(e.target.checked));
+ window.addEventListener('steward:whole-audio',render);render();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountQueue,{once:true});else mountQueue();
 window.StewardSavedAudioUI=Object.freeze({mount,manageBook,promptCompletedBook,coversBook});
 })();

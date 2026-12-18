@@ -86,6 +86,17 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Emma/);
   await page.locator('[data-reader-action="close"]').click();
   assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().owner),'');
+  // Verify the independent production batch worker can infer offline, even
+  // when the regular reader is reset, without starting playback.
+  const batch=await page.evaluate(async()=>{
+    const worker=StewardNeuralSpeech.createBatchRenderer();try{
+      const pending=worker.render('This is a private local preparation test.','am_michael','cpu');
+      StewardReaderAudio.reset();
+      const result=await pending;
+      return {samples:result.samples.length,rate:result.sampleRate,state:StewardReaderAudio.snapshot().state};
+    }finally{worker.dispose();}
+  });
+  assert.ok(batch.samples>0&&batch.rate>0);assert.equal(batch.state,'idle');
   assert.ok(!requests.slice(beforeRequests).some(r=>r.method!=='GET'||r.body),'offline narration sends no text');
   assert.ok(!requests.some(r=>(r.body||'').includes('original paragraph')));
   assert.equal(errors.length,0,errors.join('\n'));
