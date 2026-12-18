@@ -18,3 +18,5 @@
 /* Share remains available under More and the footer; reserve header room for the bell. */
 .header-share-app{display:none!important}
 @media(max-width:600px){#screen-books .books-quick-epub{flex-wrap:wrap}.books-add-source{flex-basis:100%;justify-content:flex-start}.books-add-source .btn{flex:1;min-width:100px}.topbar-account{gap:4px}}
+
+.library-review-dialog{max-width:min(520px,calc(100vw - 24px));max-height:85dvh;overflow:auto}.library-review-dialog ul{max-height:32dvh;overflow:auto;padding-left:24px;overflow-wrap:anywhere}.library-review-dialog .data-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}

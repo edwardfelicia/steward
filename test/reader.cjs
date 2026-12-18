@@ -90,7 +90,7 @@ async function main(){
  let personalESV={id:'personal-bible-ESV',kind:'epub',size:1000,blob:{}};
  win.StewardBookFiles={
    async get(id){return id==='personal-bible-ESV'?personalESV:null;},
-   async put(record){personalESV=record;}
+   async changeBibleFile(id,expected,change,guard){assert.equal(id,personalESV.id);assert.ok(guard());personalESV=change(personalESV);return personalESV;}
  };
  win.StewardLocalReader={
    async inspectBibleEpub(){

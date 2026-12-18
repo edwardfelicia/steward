@@ -1,4 +1,4 @@
-/* Steward Bible: offline public-domain BSB; licensed translation selection and device-only imports. */
+/* Steward Bible: public-domain offline packs and optional encrypted private translation archives. */
 (function stewardBibleReader() {
   "use strict";
   const bridge = window.StewardBridge;
@@ -30,14 +30,22 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v45";
+  const SHELL_CACHE = "steward-shell-v46";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
   let manifestPromise;
   let webManifestPromise;
   const chunkCache = new Map();
-  const localBibleCache = new Map();
+  let fileEpoch=0;
+  const accountToken=()=>({epoch:fileEpoch,uid:window.__stewardNarrationOwner});
+  const accountValid=t=>t.epoch===fileEpoch&&t.uid===window.__stewardNarrationOwner;
+  const checkAccount=t=>{if(!accountValid(t))throw Error('Bible account changed.');};
+  const ownerKey=async(t=accountToken())=>{const key=t.uid&&window.crypto?.subtle?await window.StewardBookPackage.hash('steward-drive-consent:'+t.uid):'';checkAccount(t);return key;};
+  const invalidate=()=>{fileEpoch++;++readerTicket;readerTools?.clear('Account changed.');if(readerActive)leavePage({discard:true});};
+  let observedOwner=window.__stewardNarrationOwner||null;
+  window.addEventListener('steward:narration-owner',()=>{const next=window.__stewardNarrationOwner||null;if(next!==observedOwner){observedOwner=next;invalidate();}});
+  window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner')invalidate();});
   let current = {book:"Mark",chapter:1,from:1,to:8,selection:"Mark 1:1-8"};
   let independentReading=false;
   const readingKey="steward.bible.independentPosition.v1";
@@ -206,26 +214,27 @@
   const label = code => NAMES[code] || code;
   const personalFileKey=code=>"personal-bible-"+code;
   async function getPersonalFile(code) {
-    if(PUBLIC.has(code))return null;
+    if(PUBLIC.has(code))return null;const t=accountToken();
     try{
       const record=await window.StewardBookFiles?.get?.(personalFileKey(code))||null;
       // Users who imported ESV before this release must not have to upload it
       // again. Upgrade the private device record automatically on first use.
       if(code==="ESV"&&record?.kind==="epub"&&!record.navigationCheckedAt&&
-         window.StewardLocalReader?.inspectBibleEpub&&window.StewardBookFiles?.put){
+         window.StewardLocalReader?.inspectBibleEpub&&window.StewardBookFiles?.changeBibleFile){
         let navigation=null;
         try{navigation=await window.StewardLocalReader.inspectBibleEpub(record.blob);}
         catch{}
         const updated={...record,navigation,
           navigationCheckedAt:new Date().toISOString()};
-        await window.StewardBookFiles.put(updated);
+        checkAccount(t);await window.StewardBookFiles.changeBibleFile(record.id,record,r=>({...r,navigation,navigationCheckedAt:updated.navigationCheckedAt}),()=>accountValid(t));
         return updated;
       }
-      return record;
+      checkAccount(t);return record;
     }catch{return null;}
   }
   async function savePersonalFile(code,file) {
-    if(!window.StewardBookFiles?.put)throw new Error("Local file storage has not loaded.");
+    if(!window.StewardBookFiles?.changeBibleFile)throw new Error("Local file storage has not loaded.");
+    const t=accountToken(),previous=await window.StewardBookFiles.get(personalFileKey(code))||null,link=archiveLink(code,'file');checkAccount(t);
     if(file.size<=0||file.size>40_000_000)throw new Error("EPUB/PDF file limit is 40 MB.");
     const name=String(file.name||"");
     const kind=/\.epub$/i.test(name)?"epub":/\.pdf$/i.test(name)?"pdf":null;
@@ -235,7 +244,7 @@
       throw new Error("EPUB file has an invalid ZIP signature.");
     if(kind==="pdf"&&String.fromCharCode(...header.slice(0,5))!=="%PDF-")
       throw new Error("PDF file signature is invalid.");
-    if(!window.confirm("Confirm you are entitled to use this DRM-free "+code+" file locally in Steward. No copyrighted text will be shared with other users."))return false;
+    if(!window.confirm("Confirm you are entitled to use this DRM-free "+code+" file privately in Steward. "+(link?"If this is a new edition, it will replace the linked edition after backup; the previous archive is kept. ":"")+"No copyrighted text will be shared with other users."))return false;
     let navigation=null;
     if(code==="ESV"&&kind==="epub"&&window.StewardLocalReader?.inspectBibleEpub){
       try {
@@ -246,14 +255,14 @@
         bridge.notice?.("Automatic ESV navigation is unavailable for this edition. It will still open as an EPUB.");
       }
     }
-    await window.StewardBookFiles.put({id:personalFileKey(code),kind,name,size:file.size,
-      blob:file,navigation,
-      navigationCheckedAt:code==="ESV"&&kind==="epub"?new Date().toISOString():null,
-      storedAt:new Date().toISOString(),position:"0"});
+    const digest=window.crypto?.subtle?await window.StewardBookPackage.hash(await file.arrayBuffer()):'';checkAccount(t);
+    await window.StewardBookFiles.changeBibleFile(personalFileKey(code),previous,{id:personalFileKey(code),kind,name,size:file.size,blob:file,navigation,navigationCheckedAt:code==='ESV'&&kind==='epub'?new Date().toISOString():null,storedAt:new Date().toISOString(),position:'0',fileDigest:digest},()=>accountValid(t),true);
+    checkAccount(t);if(link&&(link.digest!==digest||link.kind!==kind)&&!bridge.updateBibleArchive(code,'file',null,link))throw Error('Bible saved locally; the linked edition changed. Review library backup.');
+    window.dispatchEvent(new Event('steward:book-file-saved'));
     return true;
   }
   async function readPersonalFile(code) {
-    const record=await getPersonalFile(code);
+    const t=accountToken(),record=await getPersonalFile(code);checkAccount(t);
     if(!record)throw new Error("No EPUB/PDF file for this edition on this device.");
     if(record.navigation?.format==="crossway-esv-verses-v1"&&code==="ESV"){
       render();
@@ -264,7 +273,7 @@
     await window.StewardLocalReader.openFile(record.blob,{
       title:label(code),kind:record.kind,fileName:record.name,
       position:record.position,onPosition:async value=>{
-        try{await window.StewardBookFiles.put({...record,position:String(value)});}
+        try{await window.StewardBookFiles.changeBibleFile(record.id,record,r=>({...r,position:String(value)}),()=>accountValid(t));}
         catch(e){console.warn("Could not save personal Bible reading position:",e);}
       }
     });
@@ -282,48 +291,75 @@
     });
   }
   async function getImport(code) {
-    if (localBibleCache.has(code)) return localBibleCache.get(code);
-    if (PUBLIC.has(code)) return null;
+    if(PUBLIC.has(code)||!VALID.includes(code))return null;
+    const t=accountToken();let db;
     try {
-      const db=await openDatabase();
-      const record=await new Promise((resolve,reject)=>{
-        const tx=db.transaction(DB_STORE,"readonly");
-        const req=tx.objectStore(DB_STORE).get(code);
-        req.onsuccess=()=>resolve(req.result||null);
-        req.onerror=()=>reject(req.error);
+      db=await openDatabase();const record=await new Promise((resolve,reject)=>{
+        const req=db.transaction(DB_STORE,"readonly").objectStore(DB_STORE).get(code);
+        req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);
       });
-      db.close();
-      localBibleCache.set(code,record);
-      return record;
-    } catch (error) {
-      console.warn("Could not read private local translation:",error);
-      return null;
+      checkAccount(t);return record?.driveOwner&&record.driveOwner!==await ownerKey(t)?null:record;
+    } catch(error){console.warn('Could not read local Bible:',error.message);return null;}finally{db?.close();}
+  }
+  const jsonStamp=r=>r&&JSON.stringify([r.id,r.storedAt||'',r.driveOwner||'',r.fileDigest||'']);
+  async function changeImport(code,expected,change,guard=()=>true,adopt=false){
+    if(PUBLIC.has(code)||!VALID.includes(code))throw Error('Invalid personal Bible translation.');
+    const t=accountToken(),key=await ownerKey(t),db=await openDatabase();
+    try{return await new Promise((resolve,reject)=>{
+      if(!accountValid(t)||!guard()){reject(Error('Bible account changed.'));return;}
+      const tx=db.transaction(DB_STORE,'readwrite'),st=tx.objectStore(DB_STORE);
+      let reason=null,result=null;
+      const cancel=()=>{try{tx.abort();}catch{}};
+      const storage=e=>{if(e.key==='steward.cloud.owner')cancel();};
+      const changed=()=>{if(!guard())cancel();};
+      window.addEventListener('steward:narration-owner',cancel);window.addEventListener('storage',storage);window.addEventListener('steward:data-updated',changed);window.addEventListener('steward:bible-archives-updated',changed);
+      const done=()=>{window.removeEventListener('steward:narration-owner',cancel);window.removeEventListener('storage',storage);window.removeEventListener('steward:data-updated',changed);window.removeEventListener('steward:bible-archives-updated',changed);};
+      const q=st.get(code);q.onsuccess=()=>{try{
+        const r=q.result||null;if(!accountValid(t)||!guard()||jsonStamp(r)!==jsonStamp(expected))throw Error('Bible record changed; no local copy replaced.');
+        if(r?.driveOwner&&r.driveOwner!==key)throw Error('A different account owns this Bible record.');
+        const next=change(r);if(next===null)st.delete(code);else{result={...next,driveOwner:adopt?key:(r?.driveOwner||'')};st.put(result);}
+      }catch(e){reason=e;cancel();}};
+      tx.oncomplete=()=>{done();resolve(result);};tx.onabort=tx.onerror=()=>{done();reject(reason||tx.error||Error('Bible storage change cancelled.'));};
+    });}finally{db.close();}
+  }
+  async function removeImport(code){
+    const t=accountToken(),r=await getImport(code);checkAccount(t);if(r)await changeImport(code,r,()=>null,()=>accountValid(t));
+  }
+  function archiveLink(code,slot){return bridge.snapshot().worship.bibleArchives?.[code]?.[slot]||null;}
+  const sameLink=(a,b)=>JSON.stringify(a||null)===JSON.stringify(b||null);
+  async function archiveCandidate(code,slot,key,allowLegacy=false){
+    const t=accountToken();if(!window.StewardBiblePackage?.CODES.includes(code)||!['file','json'].includes(slot)||!key||key!==await ownerKey(t))throw Error('Bible account changed.');
+    const r=slot==='file'?await window.StewardBookFiles?.get(personalFileKey(code)):await getImport(code);checkAccount(t);
+    if(!r||!r.driveOwner&&!allowLegacy)return null;
+    if(slot==='file')return {record:r,kind:r.kind,name:r.name,blob:r.blob,size:r.size,code,slot};
+    // Archive the normalized verse structure already saved by the reader, not
+    // the arbitrary original JSON wrapper or local note/position metadata.
+    const books=normalizedBooks({books:r.books},await loadManifest());checkAccount(t);
+    if(!books.length)throw Error('Bible verse structure is empty.');
+    const blob=new Blob([JSON.stringify({books})],{type:'application/json'});
+    return {record:r,kind:'json',name:code+'.json',blob,size:blob.size,code,slot};
+  }
+  async function confirmBibleArchive(c,m,key,expected,guard){
+    const t=accountToken();if(key!==await ownerKey(t)||!guard())throw Error('Bible account changed.');
+    const valid=()=>accountValid(t)&&guard()&&sameLink(archiveLink(c.code,c.slot),expected);
+    if(c.slot==='file')await window.StewardBookFiles.changeBibleFile(c.record.id,c.record,r=>({...r,fileDigest:m.digest}),valid,true);
+    else await changeImport(c.code,c.record,r=>({...r,fileDigest:m.digest}),valid,true);
+    if(!valid()||!bridge.updateBibleArchive(c.code,c.slot,{kind:m.kind,digest:m.digest,size:m.size},expected))throw Error('Bible archive saved but could not be linked. Retry library backup.');
+    return true;
+  }
+  async function restoreBibleArchive(code,slot,parsed,key,guard){
+    const t=accountToken(),m=parsed.meta;
+    if(key!==await ownerKey(t)||!guard())throw Error('Bible account changed.');
+    const valid=()=>accountValid(t)&&guard();
+    if(slot==='json'){
+      const raw=JSON.parse(await parsed.blob.text()),books=normalizedBooks(raw,await loadManifest());checkAccount(t);
+      if(!books.length||JSON.stringify({books})!==await parsed.blob.text())throw Error('Invalid normalized Bible archive.');
+      return changeImport(code,null,()=>({id:code,displayName:label(code),books,storedAt:new Date().toISOString(),fileDigest:m.digest}),valid,true);
     }
-  }
-  async function putImport(record) {
-    const db=await openDatabase();
-    try {
-      await new Promise((resolve,reject)=>{
-        const tx=db.transaction(DB_STORE,"readwrite");
-        tx.objectStore(DB_STORE).put(record);
-        tx.oncomplete=()=>resolve();
-        tx.onerror=()=>reject(tx.error||new Error("Cannot save Bible offline."));
-        tx.onabort=()=>reject(tx.error||new Error("Bible import cancelled."));
-      });
-      localBibleCache.set(record.id,record);
-    } finally { db.close(); }
-  }
-  async function removeImport(code) {
-    const db=await openDatabase();
-    try {
-      await new Promise((resolve,reject)=>{
-        const tx=db.transaction(DB_STORE,"readwrite");
-        tx.objectStore(DB_STORE).delete(code);
-        tx.oncomplete=()=>resolve();
-        tx.onerror=()=>reject(tx.error||new Error("Cannot delete saved Bible."));
-      });
-      localBibleCache.delete(code);
-    } finally {db.close();}
+    const file=new File([parsed.blob],m.name,{type:parsed.blob.type});
+    let navigation=null;if(code==='ESV'&&m.kind==='epub'){try{navigation=await window.StewardLocalReader.inspectBibleEpub(file);}catch{}}
+    checkAccount(t);
+    return window.StewardBookFiles.changeBibleFile(personalFileKey(code),null,{id:personalFileKey(code),kind:m.kind,name:m.name,size:m.size,blob:file,navigation,navigationCheckedAt:code==='ESV'&&m.kind==='epub'?new Date().toISOString():null,storedAt:new Date().toISOString(),position:'0',fileDigest:m.digest},valid,true);
   }
   async function loadManifest() {
     if (!manifestPromise) {
@@ -442,11 +478,11 @@
       <div class="bible-attribution">${code==="BSB"?"Berean Standard Bible · Public Domain · BSB Publishing, LLC":
         code==="WEB"?"World English Bible Updated · Public Domain · eBible.org · 66-book selection":
         plannedOnly?"ESV · Your personal EPUB · Exact planned passage":
-        "Imported personal copy · Kept only on this device"}</div>`;
+        "Imported personal copy · Private offline reading"}</div>`;
     statusHost.textContent=code==="BSB"?"Complete BSB available offline after app download.":
       code==="WEB"?"WEB Updated is public domain. Save the full Bible offline in Settings.":
       plannedOnly?"Your scheduled ESV verses opened automatically from your offline EPUB.":
-      "Reading your locally imported copy; the file stays on this device.";
+      "Reading your locally imported copy; optional encrypted Drive backup is managed in Settings.";
     renderedChapter=chapterRef();
     readerTools?.setContent({id:"bible:"+code+":"+chapterRef()+":"+(current.selection||""),title:code+" "+chapterRef()+(current.selection?" - "+current.selection:""),
       blocks:Array.from(textHost.querySelectorAll(".bible-verse")).map(row=>({
@@ -462,6 +498,7 @@
     }
   }
   function missingTranslation(code,record,file=null) {
+    const linked=archiveLink(code,'json')||archiveLink(code,'file');
     const publicText=PUBLIC.has(code);
     statusHost.textContent=publicText?"Public-domain text not fully downloaded.":
       file?.navigation?.format==="crossway-esv-verses-v1"?"Personal ESV EPUB installed for automatic Scripture navigation.":
@@ -474,13 +511,14 @@
       <p>${publicText?
         "This public-domain translation is not installed. BSB is available as a fallback.":
         file?.navigation?.format==="crossway-esv-verses-v1"?"Your ESV EPUB is locally indexed by chapter and verse. Open any Scripture plan passage to navigate directly there.":
-        file?"Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's general book reader. This edition is not yet verse-mapped.":
+        file?`Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's general book reader. This edition is not yet verse-mapped.`:
         "This translation is not included for offline reading. You can read it online, import a lawfully obtained copy, or switch to the offline BSB."}</p>
       ${record?'<p>Partial structured JSON import: this chapter is not included.</p>':''}
       <div class="worship-actions">
         <a class="worship-link" href="${escapeHtml(externalLink(code,current.selection))}" target="_blank" rel="noopener noreferrer">Read online ↗</a>
         ${code==="WEB"?'<button type="button" class="btn secondary" data-bible-action="save-web">Install WEB Updated offline</button>':""}
         ${file?'<button type="button" class="btn primary" data-bible-action="open-owned">Read my offline EPUB/PDF</button>':""}
+        ${!publicText&&linked&&!file&&!record?'<button type="button" class="btn primary" data-bible-action="drive-download">Download my Bible from Drive</button>':''}
         ${publicText?'':'<button type="button" class="btn secondary" data-bible-action="import">Import my copy</button>'}
         <button type="button" class="btn text" data-bible-action="switch-bsb">Use offline BSB</button>
       </div>
@@ -508,7 +546,14 @@
       if(code==="BSB")book=await loadBsbBook(current.book,index);
       else if(code==="WEB")book=await loadWebBook(current.book);
       else {
-        personal=await getPersonalFile(code);
+        personal=await getPersonalFile(code);stored=await getImport(code);
+        if(ticket!==readerTicket)return;
+        const slot=archiveLink(code,'json')?'json':archiveLink(code,'file')?'file':null,drive=window.StewardDriveArchive;
+        if(!personal&&!stored&&slot&&drive?.status().connected&&!window.StewardActivity?.metered()){
+          statusHost.textContent='Downloading your matching private Bible from Drive…';
+          try{const r=await drive.restoreBible(code,slot,()=>ticket===readerTicket&&preference()===code);if(ticket!==readerTicket)return;if(r){if(slot==='file')personal=r;else stored=r;}}
+          catch(error){if(ticket!==readerTicket)return;missingTranslation(code,null);statusHost.textContent=error.message;return;}
+        }
         if(code==="ESV"&&personal?.kind==="epub"&&
            personal.navigation?.format==="crossway-esv-verses-v1"){
           try {
@@ -523,7 +568,6 @@
           }catch(error){navigationError=error;}
         }
         if(!mapped){
-          stored=await getImport(code);
           book=stored?.books?.find(b=>b.name===current.book)||null;
         }
       }
@@ -642,7 +686,7 @@
           const entries=Object.entries(c).filter(([k])=>/^[1-9][0-9]*$/.test(k)).sort((a,b)=>Number(a[0])-Number(b[0]));
           for(const [v,text] of entries) if(Number(v)<=190)verses[Number(v)-1]=typeof text==="string"?text:String(text?.text||"");
         }
-        parsed.push(verses.slice(0,190).map(v=>String(v||"").slice(0,5000)));
+        parsed.push(Array.from(verses.slice(0,190),v=>String(v||"").slice(0,5000)));
       }
       if(parsed.some(v=>v.some(Boolean))){books.push({name:match.name,chapters:parsed});seen.add(match.name);}
     }
@@ -650,7 +694,7 @@
   }
   async function importFile(file) {
     if(!file)return;
-    const code=preference();
+    const t=accountToken(),code=preference();
     if(PUBLIC.has(code))throw new Error("Public-domain translations use their separate offline download controls.");
     const name=String(file.name||"");
     if(/\.(pdf|epub)$/i.test(name)){
@@ -666,6 +710,7 @@
     }
     if(!/\.json$/i.test(name))throw new Error("Choose .json, .epub or .pdf.");
     if(file.size>20_000_000)throw new Error("Structured JSON Bible import limit is 20 MB.");
+    const previous=await getImport(code),link=archiveLink(code,'json');checkAccount(t);
     const m=await loadManifest();
     let parsed;
     try{parsed=JSON.parse(await file.text());}
@@ -675,8 +720,11 @@
     const detected=String(parsed?.id||parsed?.abbrev||"").toUpperCase();
     if(VALID.includes(detected)&&detected!==code)
       throw new Error("File identifies itself as "+detected+". Select that translation first.");
-    if(!window.confirm("Confirm you have the right to import this "+code+" Bible text for personal local use."))return;
-    await putImport({id:code,displayName:label(code),books,storedAt:new Date().toISOString()});
+    if(!window.confirm("Confirm you have the right to import this "+code+" Bible text for personal use. "+(link?"A new edition will replace the linked edition after backup; the previous archive is kept.":"")))return;
+    checkAccount(t);const normalized=normalizedBooks({books},m),digest=window.crypto?.subtle?await window.StewardBookPackage.hash(JSON.stringify({books:normalized})):'';checkAccount(t);
+    await changeImport(code,previous,()=>({id:code,displayName:label(code),books:normalized,storedAt:new Date().toISOString(),fileDigest:digest}),()=>accountValid(t)&&preference()===code,true);
+    checkAccount(t);if(link&&link.digest!==digest&&!bridge.updateBibleArchive(code,'json',null,link))throw Error('Bible saved locally; the linked edition changed. Review library backup.');
+    window.dispatchEvent(new Event('steward:book-file-saved'));
     renderSettings();if(readerActive)render();
     bridge.notice?.(code+" structured Bible saved on this device ("+books.length+" books).");
   }
@@ -800,14 +848,14 @@
    <li>Return to Steward and select <strong>Import EPUB/PDF/JSON</strong> below to upload that EPUB.</li>
  </ol>
  <p>When the import status confirms <strong>automatic navigation ready</strong>, both Quick Bible and the scheduled Private/Family Scripture readings open the matching book, chapter and verses directly.</p>
- <p class="bible-footnote">Import under Bible translation, not Books. The file stays on this device, so repeat the import on other devices. Other EPUB editions might not have compatible verse markers and will instead use the general reader.</p>
+ <p class="bible-footnote">Import under Bible translation, not Books. Optional encrypted library backup in Storage &amp; sync lets another device retrieve this copy when needed. Other EPUB editions might not have compatible verse markers and will instead use the general reader.</p>
  </details>`:""}
         ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import EPUB/PDF/JSON</button>
           <button type="button" class="btn secondary" id="bible-read-owned" hidden>Read imported EPUB/PDF</button>
           <button type="button" class="btn text" id="bible-remove-owned" hidden>Remove EPUB/PDF</button>
-          <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button>`:""}
+          <button type="button" class="btn text" id="bible-remove-import" hidden>Remove device copy</button><button type="button" class="btn text" data-tab="storage">Library sync settings</button>`:""}
       </div></div>
-      <p class="bible-footnote">ESV, LSB, NASB 1995, NASB 2020, CSB and NKJV are copyrighted. Steward does not redistribute them. Purchased ebooks may be DRM-protected or restricted from import; use only files you're entitled to store. BSB and WEB Updated are public domain. Personal files remain on this device.</p>
+      <p class="bible-footnote">ESV, LSB, NASB 1995, NASB 2020, CSB and NKJV are copyrighted. Steward does not redistribute them. Purchased ebooks may be DRM-protected or restricted from import; use only files you're entitled to store. BSB and WEB Updated are public domain. Personal files remain local by default and can be privately encrypted and backed up with your consent.</p>
       <p class="bible-footnote">Publisher editions and permissions:
         <a href="https://www.crossway.org/bibles/" target="_blank" rel="noopener noreferrer">ESV</a> ·
         <a href="https://lsbible.org/" target="_blank" rel="noopener noreferrer">LSB</a> ·
@@ -871,7 +919,7 @@
     if(event.target.closest("#bible-remove-owned")){
       const code=preference();
       if(PUBLIC.has(code))return;
-      if(!window.confirm("Remove your personal "+code+" EPUB/PDF from this device?"))return;
+      if(!window.confirm("Remove your personal "+code+" EPUB/PDF from this device? Any existing encrypted Drive backup is kept."))return;
       try{await window.StewardBookFiles.remove(personalFileKey(code));renderSettings();bridge.notice?.("Device copy removed.");}
       catch(e){bridge.notice?.(e.message);}
       return;
@@ -882,7 +930,7 @@
     if(event.target.closest("#bible-remove-import")){
       const code=preference();
       if(PUBLIC.has(code))return;
-      if(!window.confirm(`Remove your locally imported ${code} file from this device?`))return;
+      if(!window.confirm(`Remove your locally imported ${code} file from this device? Any existing encrypted Drive backup is kept.`))return;
       try{await removeImport(code);renderSettings();bridge.notice?.(code+" local copy removed.");}
       catch(e){bridge.notice?.(e.message);}
     }
@@ -971,6 +1019,20 @@
     if(a==="close"){close();return;}
     if(a==="prev"){changeChapter(-1);return;}
     if(a==="next"){changeChapter(1);return;}
+    if(a==="drive-download"){
+      const code=preference(),ticket=readerTicket,drive=window.StewardDriveArchive,slot=archiveLink(code,'json')?'json':'file';
+      const valid=()=>ticket===readerTicket&&preference()===code;
+      try{
+        if(!drive?.status().connected){
+          if(!drive?.status().available){bridge.notice?.('Sign in and unlock private sync, then connect Drive in Settings.');return;}
+          if(!window.confirm('Connect your private Drive to download the exact Bible you backed up?'))return;
+          await drive.connect();if(!valid())return;
+        }
+        if(window.StewardActivity?.metered()&&!window.confirm('Download your Bible using the current connection?'))return;
+        const restored=await drive.restoreBible(code,slot,valid);if(!valid())return;
+        if(restored)render();else statusHost.textContent='No matching Drive archive. Back up the original in Storage & sync first.';
+      }catch(e){if(valid())statusHost.textContent=e.message;}return;
+    }
     if(a==="import"){fileInput.click();return;}
     if(a==="open-owned"){
       try{await readPersonalFile(preference());}catch(e){bridge.notice?.(e.message);}
@@ -1031,7 +1093,7 @@
     if(readerActive)render();
   });
   window.StewardBible=Object.freeze({open,openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
-    ensureWebOffline:installWebOffline});
+    ensureWebOffline:installWebOffline,archiveCandidate,confirmBibleArchive,restoreBibleArchive,archiveLink,getImport,getPersonalFile});
   readerTools=window.StewardReaderTools?.mount({kind:"bible",root:dialog,content:textHost,
     before:noteWorkspace,appearanceHost:optionsPanel})||null;
   renderSettings();

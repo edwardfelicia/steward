@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const origin='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({headless:true});
-  const files=new Map(),pending=new Map();let serial=0,deny=false,realUploads=0,bookUploads=0,probes=0;
+  const files=new Map(),pending=new Map();let serial=0,deny=false,realUploads=0,bookUploads=0,bibleUploads=0,probes=0;
  const json=(route,data,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(data)});
  const meta=f=>{const {body,...out}=f;return out;};
  async function routeAPI(route){
@@ -27,8 +27,8 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   if(u.pathname==='/upload/drive/v3/files'&&method==='PUT'){
    const id=u.searchParams.get('upload_id'),m=pending.get(id),body=request.postDataBuffer();assert.ok(m&&body);
    const f={id,ownedByMe:true,shared:false,trashed:false,appProperties:m.appProperties,size:String(body.length),sha256Checksum:createHash('sha256').update(body).digest('hex'),body};files.set(id,f);pending.delete(id);
-   if(m.appProperties.stewardArchive==='steward-drive-probe-v1')probes++;else if(m.appProperties.stewardArchive==='steward-book-v1')bookUploads++;else realUploads++;
-   assert.equal(body.subarray(0,8).toString(),m.appProperties.stewardArchive==='steward-book-v1'?'STWBK01\n':'STWDRV1\n');return json(route,meta(f));
+   if(m.appProperties.stewardArchive==='steward-drive-probe-v1')probes++;else if(m.appProperties.stewardArchive==='steward-book-v1')bookUploads++;else if(m.appProperties.stewardArchive==='steward-bible-v1')bibleUploads++;else realUploads++;
+   assert.equal(body.subarray(0,8).toString(),m.appProperties.stewardArchive==='steward-bible-v1'?'STWBI01\n':m.appProperties.stewardArchive==='steward-book-v1'?'STWBK01\n':'STWDRV1\n');return json(route,meta(f));
   }
   const id=decodeURIComponent(u.pathname.split('/').pop());
   if(id==='selected-pdf-original'){
@@ -136,9 +136,50 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await q.screenshot({path:'test-output/activity-inbox-360.png',fullPage:true});
   await q.locator('[data-tab="storage"]').filter({visible:true}).first().click();
   await q.waitForSelector('#screen-storage:not([hidden])');assert.equal(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  // A single Settings review adopts older, unscoped book and Bible rows.
+  await p.evaluate(async()=>{
+   const file=new File(['%PDF-1.4\nPrivate synthetic Bible PDF\n%%EOF'],'old-private.pdf',{type:'application/pdf'});
+   await StewardBookFiles.put({id:'personal-bible-NASB',kind:'pdf',name:file.name,size:file.size,blob:file,position:'4',storedAt:'legacy'});
+   const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('steward.local-bibles.v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('translations',{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+   await new Promise((resolve,reject)=>{const tx=db.transaction('translations','readwrite');tx.objectStore('translations').put({id:'ESV',displayName:'Synthetic personal translation',books:[{name:'Mark',chapters:[['Original private test verse.','Second original test verse.']]}],storedAt:'legacy'});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
+   const bookId='book-legacy-library',pdf=new File(['%PDF-1.4\nOld personal book\n%%EOF'],'old-book.pdf',{type:'application/pdf'});
+   StewardBridge.updateBooks(all=>all.push({id:bookId,title:'Old personal book',type:'pdf',mediaSize:pdf.size,plan:{title:'Plan',sessions:[{id:'first',label:'First',pageStart:1,pageEnd:1}]}}));
+   await StewardBookFiles.put({id:bookId,kind:'pdf',name:pdf.name,size:pdf.size,blob:pdf,storedAt:'legacy'});
+  });
+  await p.evaluate(()=>StewardDriveArchive.backupLibrary(()=>false,true));assert.equal(bibleUploads,0,'cancel must not adopt legacy Bible files');
+  assert.equal(await p.evaluate(()=>StewardDriveArchive.status().bibleAuto),false);
+  await p.evaluate(()=>document.querySelector('[data-tab="storage"]').click());
+  await p.locator('#storage-books').check();await p.locator('.library-review-dialog button').filter({hasText:'Enable & back up'}).click();
+  await p.waitForFunction(()=>StewardDriveArchive.status().bibleAuto&&!StewardDriveArchive.status().bookBusy&&!!StewardBible.archiveLink('ESV','json')&&!!StewardBible.archiveLink('NASB','file'));
+  assert.equal(bibleUploads,2,'one Settings opt-in uploads both personal Bible formats');
+  assert.ok(await p.evaluate(()=>StewardBridge.snapshot().books.find(b=>b.id==='book-legacy-library').driveFileDigest),'one review links legacy book');
+  assert.equal(await p.evaluate(async()=> (await StewardBible.getPersonalFile('NASB')).position),'4','backup preserves local Bible reading position');
+  assert.ok([...files.values()].filter(f=>f.appProperties.stewardArchive==='steward-bible-v1').every(f=>!f.body.includes(Buffer.from('Original private test verse.'))&&!f.body.includes(Buffer.from('old-private.pdf'))));
+  await p.evaluate(()=>StewardBridge.updateWorship(w=>{w.options.translation='LSB';}));
+  await p.locator('#bible-import-input').setInputFiles({name:'new-private.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({id:'LSB',books:[{name:'Mark',chapters:[['New synthetic signed-in verse.']]}]}))});
+  await p.waitForFunction(()=>!!StewardBible.archiveLink('LSB','json')&&!StewardDriveArchive.status().bookBusy);
+  assert.equal(bibleUploads,3,'new signed-in Bible automatically archives after library opt-in');
+  const privateLinks=await p.evaluate(()=>StewardBridge.snapshot().worship.bibleArchives);
+  const fresh=await pageFor(),z=fresh.page;
+  await z.evaluate(links=>StewardBridge.updateWorship(w=>{w.bibleArchives=links;w.options.translation='ESV';}),privateLinks);
+  await z.evaluate(()=>StewardDriveArchive.connect());
+  await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));
+  await z.waitForFunction(()=>document.querySelector('#bible-text')?.textContent.includes('Original private test verse.'));
+  assert.equal(await z.evaluate(()=>StewardDriveArchive.status().bibleAuto),false,'restoring does not authorize automatic upload');
+  await z.evaluate(()=>StewardBible.leavePage());
+  await z.evaluate(()=>StewardDriveArchive.restoreBible('NASB','file'));
+  assert.match(await z.evaluate(async()=> (await StewardBible.getPersonalFile('NASB')).blob.text()),/Private synthetic Bible PDF/);
+  await z.evaluate(()=>StewardDriveArchive.disconnect());
+  await fresh.context.setOffline(true);await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));await z.waitForFunction(()=>document.querySelector('#bible-text')?.textContent.includes('Original private test verse.'));
+  await fresh.context.setOffline(false);await fresh.context.close();
+  const wrong=await pageFor(9),x=wrong.page;await x.evaluate(links=>StewardBridge.updateWorship(w=>{w.bibleArchives=links;}),privateLinks);await x.evaluate(()=>StewardDriveArchive.connect());
+  await assert.rejects(()=>x.evaluate(()=>StewardDriveArchive.restoreBible('ESV','json')),/authentication failed/);
+  assert.equal(await x.evaluate(()=>StewardBible.getImport('ESV')),null);await wrong.context.close();
+  console.log('Library sync browser PASS: cancelled review, one Settings consent, legacy EPUB/PDF and Bible adoption, encrypted JSON/PDF restore, automatic Scripture opening, offline reading and wrong-key refusal.');
   // Account switch hides stamped files and prevents cross-account backup.
   await p.evaluate(()=>{window.__stewardNarrationOwner='different-owner';window.dispatchEvent(new Event('steward:narration-owner'));});
   assert.equal(await p.evaluate(id=>StewardBookFiles.get(id),id),null);assert.equal(await p.evaluate(()=>StewardDriveArchive.status().connected),false);
+  assert.equal(await p.evaluate(()=>StewardBible.getImport('ESV')),null);assert.equal(await p.evaluate(()=>StewardBible.getPersonalFile('NASB')),null);
   assert.equal(a.errors.length,0,a.errors.join('\n'));assert.equal(b.errors.length,0,b.errors.join('\n'));
   console.log('Book Drive browser PASS: explicit legacy adoption, independent auto-PDF backup, encrypted exact EPUB/PDF restore, real offline reader, filename/progress preservation, wrong key/edition rejection, no overwrite, account isolation, and separate cloud trash (intercepted API only).');
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
