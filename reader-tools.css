@@ -1,0 +1,63 @@
+/* v37: compact controls, readable text, and theme-safe narration highlights. */
+.bible-reader-page,.books-reader-dialog{--reading-size:19px;--reading-line:1.8;--reading-gap:1em;--reading-margin:16px;--reading-width:68ch;--reading-letter:0em;--reading-word:0em;--reading-align:left}
+.reader-tools,.reader-appearance-host{--rt-bg:var(--paper);--rt-ink:var(--ink);--rt-muted:var(--muted);--rt-line:var(--line);--rt-soft:var(--soft);--rt-accent:var(--accent);color:var(--rt-ink);background:var(--rt-bg);font-family:system-ui,-apple-system,sans-serif;min-width:0}
+.books-reader-dialog .reader-tools,.books-reader-dialog .reader-appearance-host{--rt-bg:var(--book-bg);--rt-ink:var(--book-ink);--rt-muted:var(--book-muted);--rt-line:var(--book-line);--rt-soft:var(--book-soft);--rt-accent:var(--book-accent)}
+.reader-tools{flex:0 0 auto;border-block:1px solid var(--rt-line);padding:8px 0;font-size:12px}
+.books-reader-dialog .reader-tools{padding:8px 16px}
+.reader-audio-bar{display:grid;grid-template-columns:minmax(70px,1.2fr) minmax(65px,1fr) minmax(65px,1fr) minmax(45px,.7fr);gap:6px;max-width:580px}
+.reader-tools button,.reader-appearance-host button{min-height:44px;border:1px solid var(--rt-line);border-radius:9px;background:var(--rt-soft);color:var(--rt-ink);padding:7px 9px;font:inherit;font-weight:650;cursor:pointer;white-space:normal}
+.reader-tools .reader-play{background:var(--rt-accent);color:var(--rt-bg);border-color:var(--rt-accent)}
+.reader-tools button:disabled,.reader-appearance-host input:disabled,.reader-appearance-host select:disabled{opacity:.5;cursor:default}
+.reader-tools :is(button,input,select,summary):focus-visible,.reader-appearance-host :is(button,input,select):focus-visible{outline:3px solid var(--rt-accent);outline-offset:2px}
+.reader-audio-status{font-size:11px;line-height:1.45;color:var(--rt-muted);margin:5px 0;overflow-wrap:anywhere}
+.reader-audio-progress{margin:5px 0}
+.reader-audio-progress label{display:flex;gap:8px;justify-content:space-between;font-size:10px;color:var(--rt-muted);line-height:1.4}
+.reader-audio-progress label span{text-align:right}
+.reader-tools input[type="range"],.reader-appearance-host input[type="range"]{accent-color:var(--rt-accent);width:100%;min-width:0;min-height:28px;padding:0;margin:0;background:transparent}
+.reader-audio-progress input[type="range"]{min-height:24px}
+.reader-audio-options>summary,.reader-voice-help>summary{cursor:pointer;min-height:36px;display:list-item;list-style-position:inside;padding:8px 0;font-weight:650;color:var(--rt-ink)}
+.reader-audio-options>summary{font-size:12px}
+.reader-settings-scroll{max-height:min(40dvh,390px);overflow:auto;overscroll-behavior:contain;padding:3px 5px 10px 0;scrollbar-gutter:stable}
+.reader-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;min-width:0}
+.reader-settings-grid>label{display:grid;gap:5px;color:var(--rt-muted);font-size:11px;font-weight:650;min-width:0;margin:0;line-height:1.4}
+.reader-settings-grid select,.reader-settings-grid input[type="search"]{width:100%;max-width:100%;min-width:0;min-height:44px;border:1px solid var(--rt-line);border-radius:8px;background:var(--rt-bg);color:var(--rt-ink);font-size:13px;padding:7px 8px}
+.reader-settings-grid .reader-check{display:flex;align-items:flex-start;gap:8px;min-height:44px;font-weight:500}
+.reader-check input{flex:none;width:19px;height:19px;accent-color:var(--rt-accent);margin:0}
+.reader-setting-wide{grid-column:1/-1}
+.reader-help{font-size:11px;line-height:1.55;margin:6px 0 12px;color:var(--rt-muted);overflow-wrap:anywhere}
+.reader-settings-grid output{font-variant-numeric:tabular-nums;color:var(--rt-ink);font-weight:500}
+.reader-secondary-actions{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.reader-secondary-actions button{font-size:11px}
+.reader-appearance-host{flex:0 0 auto;max-height:min(40dvh,390px);overflow:auto;overscroll-behavior:contain}
+.reader-appearance-fields{width:100%;flex:1 0 100%;padding:10px 2px}
+.books-reader-dialog .reader-appearance-host{padding:8px 16px;border-bottom:1px solid var(--book-line)}
+.reader-speaking{outline:2px solid var(--rt-accent,var(--book-accent,var(--accent)));outline-offset:2px;border-radius:4px;background:var(--rt-soft,var(--book-soft,var(--soft)))!important}
+/* Control colors must never alter the text or note fields. */
+#screen-bible .bible-reader-page .bible-text,.books-reader-dialog .books-reader-body{padding-inline:min(var(--reading-margin),12vw)}
+#screen-bible .bible-reader-page .bible-verse-list,.books-reader-dialog .books-epub-chapter{font-family:var(--reading-font,Georgia,serif);font-size:var(--reading-size);line-height:var(--reading-line);max-width:var(--reading-width);letter-spacing:var(--reading-letter);word-spacing:var(--reading-word);text-align:var(--reading-align);margin-inline:auto}
+#screen-bible .bible-reader-page .bible-verse{font-size:inherit;line-height:inherit;margin-block-end:var(--reading-gap)}
+.books-reader-dialog .books-epub-chapter :is(p,blockquote){margin-block-end:var(--reading-gap)}
+.books-reader-dialog[data-reading-indent="true"] .books-epub-chapter p+p{text-indent:1.25em}
+#screen-bible .bible-reader-page[data-reading-layout="continuous"] .bible-verse{display:inline;padding:0;margin:0;border-radius:3px}
+#screen-bible .bible-reader-page[data-reading-layout="continuous"] .bible-verse:after{content:" "}
+#screen-bible .bible-reader-page[data-reading-layout="continuous"] .bible-verse-num{font-size:.65em;vertical-align:super;margin-inline:.4em .2em}
+.bible-reader-page[data-reader-theme="warm"]{--paper:#fff9ef;--bg:#fff9ef;--ink:#332f29;--muted:#6b6155;--line:#dfd2bc;--line-strong:#cbbba1;--soft:#f2e8d7;--soft-2:#faf2e5;--accent:#685228;--accent-dark:#4b3c20;background:var(--paper);color:var(--ink);color-scheme:light}
+.bible-reader-page[data-reader-theme="sepia"]{--paper:#f3e6cc;--bg:#f3e6cc;--ink:#352a1e;--muted:#63523c;--line:#d1bc98;--line-strong:#b59a70;--soft:#e6d4b2;--soft-2:#eddec1;--accent:#614522;--accent-dark:#48341b;background:var(--paper);color:var(--ink);color-scheme:light}
+.books-reader-dialog[data-reader-theme="warm"]{--book-bg:#fff9ef;--book-ink:#332f29;--book-muted:#6b6155;--book-line:#dfd2bc;--book-soft:#f2e8d7;--book-accent:#685228;background:var(--book-bg);color:var(--book-ink);color-scheme:light}
+.books-reader-dialog[data-reader-theme="sepia"]{--book-bg:#f3e6cc;--book-ink:#352a1e;--book-muted:#63523c;--book-line:#d1bc98;--book-soft:#e6d4b2;--book-accent:#614522;background:var(--book-bg);color:var(--book-ink);color-scheme:light}
+.books-reader-dialog[data-reader-theme="dark"]{color-scheme:dark}
+.books-reader-dialog[data-reader-theme="light"]{color-scheme:light}
+.books-reader-dialog .books-reader-actions{flex-wrap:wrap}
+.books-reader-dialog .books-reader-tool{min-height:44px}
+#screen-bible .reading-focus .reader-audio-options{display:none}
+@media(max-width:420px){
+ .books-reader-dialog .reader-tools,.books-reader-dialog .reader-appearance-host{padding-inline:10px}
+ .reader-audio-bar{gap:4px;grid-template-columns:1.15fr 1fr 1fr .7fr}
+ .reader-audio-bar button{padding:6px 4px;font-size:11px}
+ .reader-settings-grid{gap:10px}
+ .reader-settings-grid select{font-size:12px}
+ .reader-audio-status{font-size:10px}
+ .books-reader-dialog .books-reader-actions{gap:4px}
+ .books-reader-dialog .books-reader-tool{padding:6px 9px}
+}
+@media(prefers-reduced-motion:reduce){.reader-tools *,.reader-appearance-host *{scroll-behavior:auto;transition:none}}

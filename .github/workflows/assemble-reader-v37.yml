@@ -1,0 +1,57 @@
+name: Assemble approved v37 reader changes on feature branch
+on:
+  push:
+    branches: [feat/read-aloud-v37-20261218]
+    paths:
+      - scripts/apply-reader-v37.py
+      - scripts/apply-natural-v37.py
+      - scripts/build-reader-neural.mjs
+      - .github/workflows/assemble-reader-v37.yml
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/feat/read-aloud-v37-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/read-aloud-v37-20261218
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply bounded reader integration
+        run: |
+          if [ "$(node -p 'require("./release.json").version')" = '36' ]; then python3 scripts/apply-reader-v37.py; fi
+          python3 scripts/apply-natural-v37.py
+          node --check reader-audio.js
+          node --check reader-tools.js
+          node --check reader-neural.js
+          node --check bible-reader.js
+          node --check local-reader.js
+          node --check cloud-sync.js
+          node test/reader-audio.cjs
+          node test/esv-epub.cjs
+      - name: Build pinned self-hosted natural voice runtime
+        run: |
+          npm install --prefix tools/reader-neural --ignore-scripts --no-audit --no-fund
+          node scripts/build-reader-neural.mjs
+      - name: Commit only scoped application changes to feature branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html sw.js bible-reader.js local-reader.js cloud-sync.js release.json test/esv-epub.cjs reader-audio.js reader-tools.js reader-tools.css reader-neural.js READING-AND-LISTENING.md .nojekyll .github/workflows/verify.yml .github/workflows/deploy-pages.yml vendor/kokoro tools/reader-neural/package-lock.json tools/reader-neural/entry.mjs
+          git diff --cached --check
+          git commit -m 'v37: integrate customizable readers and pinned natural voice runtime'
+          git push origin HEAD:feat/read-aloud-v37-20261218
+      - name: Package source for independent local QA
+        if: always()
+        run: |
+          tar --exclude=.git --exclude='*/node_modules' --exclude=reader-qa.tar.gz -czf reader-qa.tar.gz .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reader-v37-qa
+          path: reader-qa.tar.gz
+          retention-days: 2

@@ -1,0 +1,29 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+function setup(list){
+ const storage=new Map(),events={},timers=new Map();let n=0,last=null,cancelled=0;
+ const speech={getVoices:()=>list,cancel:()=>cancelled++,speak:u=>{last=u;u.onstart?.();},addEventListener:(name,fn)=>events[name]=fn};
+ const window={speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;},addEventListener:(name,fn)=>events[name]=fn};
+ const context={window,document:{addEventListener:(name,fn)=>events[name]=fn},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+  setTimeout:fn=>{timers.set(++n,fn);return n;},clearTimeout:i=>timers.delete(i),setInterval:fn=>{timers.set(++n,fn);return n;},clearInterval:i=>timers.delete(i),console};
+ vm.runInNewContext(fs.readFileSync('reader-audio.js','utf8'),context);
+ return {a:window.StewardReaderAudio,storage,events,timers,last:()=>last,cancelled:()=>cancelled,window};
+}
+const voice=(name,lang='en-US',localService=true)=>({name,lang,localService,voiceURI:name});
+const s=setup([voice('Cloud Natural','en-US',false),voice('Z Natural','en-US'),voice('A Basic','en-US'),voice('UK','en-GB'),voice('AU','en-AU')]);
+assert.equal(s.a.voices().length,4);assert.equal(s.a.snapshot().voice.name,'Z Natural');
+assert.equal(s.a.sanitize({rate:99,pitch:-2,skip:8}).rate,2.5);assert.equal(s.a.sanitize({rate:99,pitch:-2,skip:8}).pitch,.5);assert.equal(s.a.sanitize({skip:8}).skip,10);
+const make=owner=>({id:'test-'+owner,owner,blocks:[{text:'One two three four five six seven eight nine ten. Eleven twelve thirteen fourteen fifteen.',label:'Verse 1'},{text:'Second paragraph is clear and original test text.',label:'Verse 2'}]});
+s.a.play(make('bible'));assert.equal(s.a.snapshot().state,'playing');assert.equal(s.last().voice.localService,true);
+s.last().onboundary({charIndex:8});assert.ok(s.a.snapshot().word>=2);
+s.a.pause();assert.equal(s.a.snapshot().state,'paused');const stale=s.last();s.a.resume();stale.onend();assert.equal(s.a.snapshot().state,'playing');
+s.a.setPreferences({rate:1.3,volume:.5});assert.equal(s.last().rate,1.3);assert.equal(s.last().volume,.5);assert.equal(s.a.snapshot().prefs.style,'custom');
+s.a.setPreferences({style:'calm'});assert.equal(s.last().rate,.85);s.a.skip(5);assert.ok(s.a.snapshot().word>0);s.a.skip(-999);assert.equal(s.a.snapshot().word,0);
+s.a.skipSegment(1);assert.equal(s.a.snapshot().segment,1);s.a.stop();assert.equal(s.a.snapshot().state,'idle');assert.ok(s.storage.has('steward.audio.places.v1'));
+const saved=s.storage.get('steward.audio.places.v1');assert.ok(!saved.includes('paragraph'));assert.ok(!saved.includes('test-bible'));
+s.a.play(make('book'));assert.equal(s.a.snapshot().owner,'book');s.a.stopOwner('bible');assert.equal(s.a.snapshot().owner,'book');s.a.stopOwner('book');assert.equal(s.a.snapshot().owner,'');
+s.a.preview('bible');assert.equal(s.a.snapshot().preview,true);s.a.reset({forget:true});assert.ok(!s.storage.has('steward.audio.places.v1'));
+s.a.play(make('bible'));s.a.setPreferences({remember:false});assert.ok(!s.storage.has('steward.audio.places.v1'));s.a.stop();assert.ok(!s.storage.has('steward.audio.places.v1'));
+const missing=setup([]);missing.a.play(make('bible'));assert.equal(missing.a.snapshot().state,'error');assert.match(missing.a.snapshot().message,/voice/i);
+const source=fs.readFileSync('reader-audio.js','utf8');assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|StewardApp\.save/.test(source));
+for(const f of ['reader-audio.js','reader-tools.js','reader-neural.js'])new vm.Script(fs.readFileSync(f,'utf8'),{filename:f});
+console.log('Reader audio: local-only voices, natural default, bounds, playback, stale callbacks, skips, settings, bookmarks and cleanup passed.');
