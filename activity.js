@@ -96,7 +96,7 @@ function render(){
  const items=all(),count=items.filter(x=>!x.read).length,badge=$('activity-count');
  if(badge){badge.hidden=!count;badge.textContent=count>99?'99+':String(count);$('activity-bell').setAttribute('aria-label','Notifications and activity'+(count?', '+count+' unread':''));}
  if(navigator.setAppBadge){try{void (count?navigator.setAppBadge(count):navigator.clearAppBadge?.())?.catch(()=>{});}catch{}}
- placeQueue();if(!$('screen-storage').hidden)renderStorage();
+ placeQueue();if(window.StewardBridge?.activeTab?.()==='settings'&&$('settings-category-grid')?.dataset.category==='sync')renderStorage();
  if($('screen-activity').hidden)return;
  const inbox=$('activity-inbox'),signature=JSON.stringify(items);if(signature!==inboxSignature){inboxSignature=signature;inbox.replaceChildren();
  if(!items.length)inbox.append(node('p','You are all caught up.','field-hint'));
