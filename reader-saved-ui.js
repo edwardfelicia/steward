@@ -9,13 +9,13 @@ function mount({controls,kind,getSource}){
  const audio=window.StewardReaderAudio,buffer=window.StewardBufferedAudio;
  const target=controls.querySelector('.reader-settings-scroll');if(!target)return null;
  const host=document.createElement('section');host.className='reader-saved-card';host.setAttribute('aria-label','Saved narration');
- host.innerHTML='<h3>Save narration for later</h3><label class="reader-help"><input type="checkbox" data-saved-compact> Compact saved narration (experimental Opus)</label><p class="reader-help" data-saved-compact-status></p><p class="reader-help">Prepare once, then listen without generating it again. Saved audio stays on this device.</p>'+
+ host.innerHTML='<h3>Save narration for later</h3><label class="reader-help"><input type="checkbox" data-saved-compact> Compact saved narration (experimental Opus)</label><p class="reader-help" data-saved-compact-status></p><p class="reader-help">Prepare once, then listen without generating it again. Saved audio is local by default; private Drive archives are optional.</p>'+
  (kind==='book'?'<div data-whole-card hidden class="reader-whole-card"><strong>Whole book</strong><p class="reader-help">Prepare every readable EPUB section, not only your planned reading. Steward checks storage first and saves each generated segment. Close the reader or continue using Steward while it prepares.</p><div class="reader-secondary-actions"><button type="button" data-saved="whole">Prepare whole book</button><button type="button" data-saved="whole-pause" hidden>Pause preparation</button><button type="button" data-saved="whole-cancel" hidden>Cancel preparation</button><button type="button" data-saved="whole-minimize" hidden>Close reader &amp; continue</button></div><progress data-whole-progress max="100" value="0" hidden aria-label="Whole book preparation progress"></progress><p data-whole-status class="reader-help" role="status" aria-live="polite"></p><button type="button" data-saved="delete-book" hidden>Delete this book’s saved audio</button></div>':'')+
  '<strong>Current reading</strong>'+
  '<div class="reader-secondary-actions"><button type="button" data-saved="save">Prepare &amp; save on this device</button><button type="button" data-saved="cancel" hidden>Cancel save</button></div><details class="reader-advanced" data-transfer-narration><summary>Transfer narration between devices</summary><div class="reader-secondary-actions"><button type="button" data-saved="export" disabled>Export saved narration</button><button type="button" data-saved="import">Import narration file</button></div></details>'+
  '<input type="file" data-saved-file accept=".steward-audio,application/octet-stream" hidden><p class="reader-help" data-saved-status role="status" aria-live="polite"></p>'+
  '<details data-saved-library><summary>Saved audio on this device</summary><p class="reader-help" data-saved-usage></p><label>Audio storage limit <select data-saved-limit aria-label="Saved audio storage limit"><option value="128">128 MiB</option><option value="256">256 MiB (default)</option><option value="512">512 MiB</option><option value="1024">1 GiB</option><option value="2048">2 GiB</option><option value="4096">4 GiB</option></select></label><div data-saved-items></div><button type="button" data-saved="more" hidden>Show more recordings</button><button type="button" data-saved="refresh">Refresh saved audio</button></details>'+
- '<p class="reader-help">Opt-in and local only. Saved narration is not encrypted by private sync. Use a trusted device. Signing out hides account recordings; account deletion removes them on this device. Exported files contain audible source content: keep them private. Browser storage can be removed, so export anything important.</p>';
+ '<p class="reader-help">Local saved narration is not encrypted by private sync. Optional Drive archives are encrypted with your private-sync key before upload. Use a trusted device. Signing out hides account recordings; account deletion removes them on this device. Exported files contain audible source content: keep them private. Browser storage can be removed, so export anything important.</p>';
  target.prepend(host);
  const badge=document.createElement('span');badge.className='reader-saved-badge';badge.hidden=true;badge.textContent='Audio ready';
  controls.querySelector('.reader-audio-bar').after(badge);
@@ -97,7 +97,7 @@ function mount({controls,kind,getSource}){
  }
  function refresh(){
   cancel();doc=currentDoc();const key=audio.snapshot().voice?.key||'';voice=key.startsWith('kokoro:')?key.split('|')[0].slice(7):'';oldVoice=key;
-  message(doc?'Nothing is saved automatically. Import a matching file or prepare and save this reading.':'Open Bible text or an EPUB portion to save or import its narration.');
+  message(doc?'Save a reading, import a matching file, or listen to an available Drive archive. Ordinary unsaved listening remains temporary.':'Open Bible text or an EPUB portion to save or import its narration.');
   library();void lookup();
  }
  async function finishSave(){
@@ -130,7 +130,7 @@ function mount({controls,kind,getSource}){
   const file=e.target.files?.[0];e.target.value='';if(!file||!doc)return;
   const wantedDoc=doc,n=++revision;busy=true;controlsState();message('Checking the narration file and matching it to this reading...');
   try{
-   const r=await store.importFile(file,wantedDoc,m=>window.confirm('Import '+voiceName(m.voice)+' narration ('+size(m.bytes)+') for this exact reading? It stays on this device and will select this voice. Only import audio you may lawfully use.'),()=>revision===n);
+   const r=await store.importFile(file,wantedDoc,m=>window.confirm('Import '+voiceName(m.voice)+' narration ('+size(m.bytes)+') for this exact reading? It is saved on this device and will select this voice. If you enabled automatic Drive archives, it may also be encrypted and uploaded. Only import audio you may lawfully use.'),()=>revision===n);
    if(revision!==n)return;busy=false;
    if(r){audio.stop();audio.setPreferences({voice:'kokoro:'+r.voice+'|'+(r.voice[0]==='a'?'en-US':'en-GB')});refresh();message('Imported. Audio ready; no natural-voice model download is needed to play this saved reading.');}
    else message('Import cancelled. Existing audio and progress are unchanged.');
@@ -152,7 +152,7 @@ function mount({controls,kind,getSource}){
   if(action==='cancel'){cancel();audio.pause('Save preparation cancelled. No recording was saved.');message('Save cancelled. Completed temporary audio may still be used in this reading.');controlsState();return;}
   if(action==='save'){
    if(!doc||!voice||busy)return;
-   if(!window.confirm('Prepare and save this displayed reading as audio on this device? It can contain copyrighted source content. Use only your lawful copy, keep it private, and use a trusted device. Up to 64 MiB per reading; no cloud upload.'))return;
+   if(!window.confirm('Prepare and save this displayed reading as audio on this device? It can contain copyrighted source content. Use only your lawful copy, keep it private, and use a trusted device. Up to 64 MiB per reading. It stays local unless you enabled automatic private Drive archives.'))return;
    const source=getSource(),n=++revision;
    pending={revision:n,key:doc.key,id:doc.id,voice,voiceKey:audio.snapshot().voice.key};busy=true;
    controlsState();message('Preparing narration to save. Keep this reading open. You can cancel.');

@@ -8,8 +8,8 @@ function crc(a){let c=0;for(let i=0;i<a.length;i++)c=((c<<8)^table[((c>>>24)^((i
 function enabled(){try{return localStorage.getItem(KEY)==='1';}catch{return false;}}
 function setEnabled(v){localStorage.setItem(KEY,v?'1':'0');root.dispatchEvent?.(new Event('steward:compact-mode'));}
 function canPlay(){try{return !!root.Audio&&!!new root.Audio().canPlayType(MIME);}catch{return false;}}
-function config(rate){return {codec:'opus',sampleRate:rate,numberOfChannels:1,bitrate:48000,opus:{format:'ogg',frameDuration:20000,complexity:5,signal:'voice',application:'audio'}};}
-async function supported(){try{return !!root.AudioData&&!!root.AudioEncoder&&canPlay()&&(await root.AudioEncoder.isConfigSupported(config(24000))).supported===true;}catch{return false;}}
+function config(rate){return {codec:'opus',sampleRate:rate,numberOfChannels:1,bitrate:48000,opus:{format:'opus',frameDuration:20000,complexity:5,signal:'voice',application:'audio'}};}
+async function supported(){try{return !!root.AudioData&&!!root.AudioEncoder&&canPlay()&&(await root.AudioEncoder.isConfigSupported(config(48000))).supported===true;}catch{return false;}}
 function headInfo(head){
  if(head.length!==19||!sig(head,0,'OpusHead')||head[8]!==1||head[9]!==1||head[18]!==0)throw Error('Unsupported Opus header.');
  const v=new DataView(head.buffer,head.byteOffset,head.byteLength),pre=v.getUint16(10,true),rate=v.getUint32(12,true);
@@ -61,18 +61,26 @@ async function encodeWav(blob){
  let encoder;
  try{
   const data=await blob.arrayBuffer(),v=new DataView(data),rate=v.getUint32(24,true),frames=(data.byteLength-44)/2;
-  if(![16000,24000,48000].includes(rate)||frames<rate/20||frames>rate*300||!(await root.AudioEncoder.isConfigSupported(config(rate))).supported)return blob;
+  if(![16000,24000,48000].includes(rate)||frames<rate/20||frames>rate*300||!(await root.AudioEncoder.isConfigSupported(config(48000))).supported)return blob;
   let head=null,failed=null;const packets=[];
   encoder=new root.AudioEncoder({output(chunk,meta){
    try{if(meta?.decoderConfig?.description){const d=meta.decoderConfig.description;head=new Uint8Array(d instanceof ArrayBuffer?d:d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength));}
     const p=new Uint8Array(chunk.byteLength);chunk.copyTo(p);packets.push(p);if(packets.length>15002)throw Error('Too many compact frames.');
    }catch(e){failed=e;}
   },error(e){failed=e;}});
-  encoder.configure(config(rate));
-  const pcm=new Int16Array(frames+Math.ceil(rate*.04));
-  for(let i=0;i<frames;i++)pcm[i]=v.getInt16(44+i*2,true);
-  for(let at=0;at<pcm.length;at+=rate){
-   const input=pcm.subarray(at,Math.min(at+rate,pcm.length)),ad=new root.AudioData({format:'s16',sampleRate:rate,numberOfFrames:input.length,numberOfChannels:1,timestamp:Math.round(at/rate*1e6),data:input});
+  // Chromium emits raw Opus packets plus a native OpusHead description.
+  // Feed 48 kHz so the encoder's reported lookahead uses Ogg granule units.
+  // 16/24 kHz input is resampled by integer-ratio interpolation; never guess
+  // encoder priming or discard source samples when the header is unavailable.
+  const outRate=48000,ratio=outRate/rate,outFrames=frames*ratio;
+  encoder.configure(config(outRate));
+  const pcm=new Int16Array(outFrames+Math.ceil(outRate*.04));
+  for(let i=0;i<outFrames;i++){
+   const n=i/ratio,a=Math.floor(n),t=n-a,x=v.getInt16(44+a*2,true),y=v.getInt16(44+Math.min(frames-1,a+1)*2,true);
+   pcm[i]=Math.round(x+(y-x)*t);
+  }
+  for(let at=0;at<pcm.length;at+=outRate){
+   const input=pcm.subarray(at,Math.min(at+outRate,pcm.length)),ad=new root.AudioData({format:'s16',sampleRate:outRate,numberOfFrames:input.length,numberOfChannels:1,timestamp:Math.round(at/outRate*1e6),data:input});
    try{encoder.encode(ad);}finally{ad.close();}
   }
   await encoder.flush();if(failed||!head)throw failed||Error('Missing Opus header.');

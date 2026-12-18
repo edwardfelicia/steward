@@ -861,7 +861,7 @@
       if(!job.total)throw Error('There is no supported readable EPUB text.');
       const space=await store().space();check();
       const estimate=words*16000,warning=estimate>space.available?'\n\nEstimated size exceeds the current allowance. Increase it or free space if needed; preparation stops safely at the limit.':'';
-      if(!window.confirm('Prepare the whole EPUB in '+selected.voice.name+'?\n\n'+job.total+' readable portions, '+already+' already saved. Estimated additional audio: '+mib(estimate)+'. Available: '+mib(space.available)+'.'+warning+'\n\nYou may leave the reader and continue using Steward. The browser may suspend work when the app is hidden or closed. Saved checkpoints will resume when Steward reopens. Narration stays private on this device and does not mark reading complete.'))return;
+      if(!window.confirm('Prepare the whole EPUB in '+selected.voice.name+'?\n\n'+job.total+' readable portions, '+already+' already saved. Estimated additional audio: '+mib(estimate)+'. Available: '+mib(space.available)+'.'+warning+'\n\nYou may leave the reader and continue using Steward. The browser may suspend work when the app is hidden or closed. Saved checkpoints will resume when Steward reopens. Narration stays on this device unless you enabled encrypted Drive archives. Preparation does not mark reading complete.'))return;
       check();job.done=already;job.message='Queued. Checking saved portions.';
       await command(async guard=>{check();await store().queueWrite(job,()=>guard()&&sameEpoch(e)&&id===serial);updateLocal(job);changed();});
       try{navigator.storage?.persist?.().catch(()=>{});}catch{}
