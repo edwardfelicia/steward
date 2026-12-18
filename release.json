@@ -10,9 +10,12 @@
         "Simplify More to Saved for Later, Personal Study and Settings. Put shared help, release history and public sharing in Help & about; keep the notification bell and essential footer shortcuts.",
         "Show account and Drive settings together. Remove duplicate global connection, automatic-backup and audio storage controls from individual readers while retaining per-file actions.",
         "Recognize when a hard refresh opens a newer web page but the selected offline version is still older. Explicitly confirm installation, show progress and errors, and provide a final Reload Steward button.",
-        "Optional trusted-tab Drive authorization survives ordinary refresh while valid, encrypted with the private-sync key. Only available after explicit opt-in on a remembered private device; no plaintext token or OAuth refresh token is stored. Reconnect after expiry or closing the tab."
+        "Optional trusted-tab Drive authorization survives ordinary refresh while valid, encrypted with the private-sync key. Only available after explicit opt-in on a remembered private device; no plaintext token or OAuth refresh token is stored. Reconnect after expiry or closing the tab.",
+        "Minimize floating audio preparation to a tap-to-expand circular percentage indicator; keep detailed task controls on demand. On desktop, the bell opens the same notification inbox in an anchored card without leaving your page; phones retain the Activity page."
       ],
-      "prs": []
+      "prs": [
+        53
+      ]
     },
     {
       "version": 50,

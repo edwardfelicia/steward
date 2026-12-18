@@ -429,7 +429,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button type="button" class="nav-btn" data-tab="more"><span class="nav-symbol" aria-hidden="true">☰</span> More</button>
       </nav>
       <div class="topbar-account">
-        <button type="button" class="header-activity" id="activity-bell" data-tab="activity" aria-label="Notifications and activity" title="Notifications and activity"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9M10 20a2 2 0 0 0 4 0"/></svg><span id="activity-count" hidden></span></button>
+        <button type="button" class="header-activity" id="activity-bell" data-tab="activity" aria-label="Notifications and activity" title="Notifications and activity"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9M10 20a2 2 0 0 0 4 0"/></svg><span id="activity-count" hidden></span></button><section id="activity-popover" role="dialog" aria-labelledby="activity-notifications-title" hidden><div class="activity-popover-tools"><button id="activity-popover-close" type="button" class="btn text" aria-label="Close notifications">×</button></div><div id="activity-popover-inbox"></div><div class="activity-popover-footer"><button id="activity-popover-all" type="button" class="btn secondary">View all activity →</button></div></section>
         <button type="button" class="header-theme-toggle" id="header-theme-toggle"
           title="Switch light/dark appearance" aria-label="Switch to dark mode">☾</button>
         <div class="topbar-status"><span class="status-dot" aria-hidden="true"></span><span id="sync-indicator" role="status" aria-live="polite">Local only</span></div>
@@ -650,7 +650,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-activity" class="screen" aria-labelledby="activity-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">A QUIET INBOX</span><h1 id="activity-title">Notifications &amp; activity</h1><p>See what is ready or needs attention.</p></div></div>
         <section class="panel"><div class="section-top"><div><h2>Current activity</h2><p id="activity-live-status">No active transfers.</p></div><button class="btn text" data-tab="storage" type="button">Storage &amp; sync</button></div><div id="activity-live"></div><div id="activity-queue"></div></section>
-        <section class="panel"><div class="section-top"><h2>Notifications</h2><button class="btn text" id="activity-read" type="button">Mark all read</button></div><div id="activity-inbox" aria-live="polite"></div></section>
+        <div id="activity-notifications-home"><section class="panel" id="activity-notifications"><div class="section-top"><h2 id="activity-notifications-title" tabindex="-1">Notifications</h2><button class="btn text" id="activity-read" type="button">Mark all read</button></div><div id="activity-inbox" aria-live="polite"></div></section></div>
         <details class="panel"><summary>Notification preferences</summary><p class="field-hint">In-app notices work without permission. Optional device notifications use your browser while Steward can run. No remote push while closed. Lock-screen previews are generic.</p><label><input type="checkbox" id="activity-system"> Allow device notifications</label><p id="activity-permission" role="status"></p></details><button type="button" class="btn text" data-return-source data-tab="more">← Back to More</button>
       </section>
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
@@ -1366,6 +1366,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
   }
   function switchTab(name, options = {}) {
+    if(options.resetScroll!==false)window.StewardActivity?.closePopover?.();
     // Older bookmarks, notifications and reader shortcuts enter the canonical settings pane.
     if(name==='storage'){setSettingsCategory('sync');name='settings';}
     if(name==='bible'&&!options.readerEntry&&options.resetScroll!==false&&window.StewardBible){
@@ -1377,6 +1378,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
     if(activeTab==='bible'&&next!=='bible')window.StewardBible?.leavePage?.();
     const previous=activeTab;
+    if(previous!==next){const queue=document.getElementById?.('narration-queue');if(queue&&next!=='activity')queue.open=false;}
     if(previous==='books'&&next!=='books')window.StewardBooks?.closeAdmin?.();
     if(previous==='settings'&&next!=='settings'){const d=document.getElementById?.('storage-backup-settings');if(d)d.open=false;}
     const back=document.querySelector?.('#screen-'+next+' [data-return-source]');
@@ -2158,6 +2160,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     isSetupReady: () => state.profileReady === true,
     activeTab: () => activeTab,
     openSettingsCategory: value=>{setSettingsCategory(value);switchTab('settings');},
+    openActivity:()=>switchTab('activity'),
     showBiblePage: () => switchTab('bible',{readerEntry:true}),
     returnFromBible: tab => switchTab(tab==='bible'?'today':tab),
     dayKey: () => currentKey,

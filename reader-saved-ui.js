@@ -244,18 +244,32 @@ async function promptCompletedBook(before,after){
 }
 // An app-wide compact task manager, outside reader dialogs. Native modal
 // readers still expose their own per-book status through the gear.
+function jobPercent(j){
+ if(j.state==='ready')return 100;
+ const total=Number(j.total)||0,done=Math.max(0,Number(j.done)||0),segments=Number(j.segments)||0,segment=Math.max(0,Number(j.segment)||0);
+ return total>0?Math.max(0,Math.min(99,Math.floor((done+(segments>0?Math.min(1,segment/segments):0))/total*100))):null;
+}
 function mountQueue(){
  if(document.getElementById('narration-queue'))return;
  const panel=document.createElement('details');panel.id='narration-queue';panel.className='narration-queue';panel.hidden=true;
- panel.innerHTML='<summary aria-label="Audio preparation tasks"><span data-queue-title>Audio preparation</span><span data-queue-overview></span></summary><section class="narration-queue-body"><p class="reader-help">Continue using Steward. If the browser suspends or closes the app, saved segments resume when you reopen it. Listening takes priority over preparation.</p><div data-queue-items></div><p class="reader-help" data-queue-scan hidden></p><label class="narration-queue-wake"><input type="checkbox" data-queue-wake> Keep screen awake while preparing (optional)</label><p class="reader-help" data-queue-wake-status></p><label>Preparation speed <select data-queue-prep><option value="auto">Automatic (desktop optimization)</option><option value="single">Reliable (one worker)</option><option value="dual">Faster CPU (two workers, experimental)</option></select></label><p class="reader-help" data-queue-prep-status></p><button type="button" data-queue-minimize>Minimize</button></section>';
+ panel.innerHTML='<summary aria-label="Audio preparation tasks" title="Audio preparation tasks"><span class="narration-queue-ring" aria-hidden="true"><svg viewBox="0 0 44 44" focusable="false"><circle class="queue-ring-track" cx="22" cy="22" r="19"/><circle class="queue-ring-fill" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 22 22)"/></svg><span data-queue-percent>…</span></span><span data-queue-title>Audio preparation</span><span data-queue-overview></span></summary><section class="narration-queue-body"><p class="reader-help">Continue using Steward. If the browser suspends or closes the app, saved segments resume when you reopen it. Listening takes priority over preparation.</p><div data-queue-items></div><p class="reader-help" data-queue-scan hidden></p><details class="queue-preferences reader-advanced"><summary>Preparation settings</summary><label class="narration-queue-wake"><input type="checkbox" data-queue-wake> Keep screen awake while preparing (optional)</label><p class="reader-help" data-queue-wake-status></p><label>Preparation speed <select data-queue-prep><option value="auto">Automatic (desktop optimization)</option><option value="single">Reliable (one worker)</option><option value="dual">Faster CPU (two workers, experimental)</option></select></label><p class="reader-help" data-queue-prep-status></p></details><button type="button" data-queue-minimize>Minimize</button></section>';
  document.body.append(panel);
- const items=panel.querySelector('[data-queue-items]'),rows=new Map();
+ const items=panel.querySelector('[data-queue-items]'),rows=new Map(),summary=panel.querySelector('summary'),ring=panel.querySelector('.queue-ring-fill'),percent=panel.querySelector('[data-queue-percent]');
  const api=()=>window.StewardLocalReader;
  function render(){
   const s=api()?.queueStatus?.();if(!s)return;
   panel.hidden=!s.available||(!s.jobs.length&&!s.scanning);if(panel.hidden){panel.open=false;items.replaceChildren();rows.clear();return;}
   const live=s.jobs.find(j=>j.state==='preparing'),queued=s.jobs.filter(j=>j.state==='queued').length;
-  panel.querySelector('[data-queue-overview]').textContent=live?live.done+'/'+live.total+' portions':queued?queued+' queued':s.scanning?'Checking storage':s.jobs.every(j=>j.state==='ready')?'Audio ready':s.jobs.length+' tasks';
+  const candidate=live||(!s.scanning&&(s.jobs.find(j=>j.state==='queued')||s.jobs.find(j=>j.state==='paused')||s.jobs[0]));
+  const state=candidate?.state||(s.scanning?'scanning':'queued'),value=candidate?jobPercent(candidate):null;
+  panel.dataset.queueState=state;
+  const label=state==='ready'?'Audio ready':state==='scanning'?'Checking storage':state==='paused'?'Paused':state==='queued'?'Queued':'Preparing audio';
+  percent.textContent=state==='ready'?'✓':value===null?'…':value+'%';
+  ring.setAttribute('stroke-dasharray',value===null?'0 100':value+' 100');
+  const overview=label+(value!==null&&state!=='ready'?' · '+value+'%':'')+(s.jobs.length>1?' · '+s.jobs.length+' tasks':'');
+  panel.querySelector('[data-queue-overview]').textContent=overview;
+  summary.setAttribute('aria-label','Audio preparation: '+overview+'. Expand or collapse tasks.');
+  summary.title='Audio preparation: '+overview;
   const seen=new Set();
   for(const j of s.jobs){
    seen.add(j.key);let row=rows.get(j.key);
@@ -265,7 +279,7 @@ function mountQueue(){
    }
    row.querySelector('[data-task-title]').textContent=j.title;
    row.querySelector('[data-task-label]').textContent=voiceName(j.voice)+' • '+j.done+'/'+j.total+' portions'+(j.segments?' • '+j.segment+'/'+j.segments+' segments':'');
-   row.querySelector('progress').value=j.total?Math.min(j.state==='ready'?100:99,Math.floor((j.done+(j.segments?j.segment/j.segments:0))/j.total*100)):0;
+   const progress=row.querySelector('progress'),value=jobPercent(j);if(value===null)progress.removeAttribute('value');else progress.value=value;
    row.querySelector('[data-task-message]').textContent=j.message;
    row.querySelector('[data-queue-action="pause"]').hidden=!['preparing','queued'].includes(j.state);
    row.querySelector('[data-queue-action="resume"]').hidden=j.state!=='paused';
@@ -279,7 +293,7 @@ function mountQueue(){
   panel.querySelector('[data-queue-wake-status]').textContent=!s.wakeSupported?'Screen wake lock is unavailable in this browser.':s.wakeActive?'Screen awake while this task runs.':'Wake lock is best effort while Steward is visible.';
  }
  panel.addEventListener('click',e=>{
-  if(e.target.closest('[data-queue-minimize]')){panel.open=false;return;}
+  if(e.target.closest('[data-queue-minimize]')){panel.open=false;summary.focus();return;}
   const action=e.target.closest('[data-queue-action]')?.dataset.queueAction,key=e.target.closest('[data-job]')?.dataset.job;
   if(!key)return;
   const j=api().queueStatus().jobs.find(j=>j.key===key);
@@ -292,6 +306,7 @@ function mountQueue(){
   try{api().setPrepMode(v);}catch(err){window.StewardBridge?.notice?.(err.message);}
  });
  panel.querySelector('[data-queue-wake]').addEventListener('change',e=>api()?.setKeepAwake(e.target.checked));
+ panel.addEventListener('toggle',()=>{if(!panel.open)panel.querySelector('.queue-preferences').open=false;});
  window.addEventListener('steward:whole-audio',render);render();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountQueue,{once:true});else mountQueue();
