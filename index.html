@@ -664,13 +664,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </section>
       <section id="screen-storage" class="screen" aria-labelledby="storage-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">YOUR FILES · YOUR CHOICE</span><h1 id="storage-title">Storage &amp; sync</h1><p>Keep books and narration private across devices.</p></div></div>
-        <section class="panel"><h2>Private Google Drive</h2><p id="storage-drive-status" role="status">Sign in and unlock private sync to connect.</p><div class="data-actions"><button class="btn primary" id="storage-connect" type="button">Connect &amp; test Drive</button><button class="btn secondary" id="storage-disconnect" type="button" hidden>Disconnect</button><button class="btn text" id="storage-retry" type="button" hidden>Retry transfers</button></div><label><input type="checkbox" id="storage-books" disabled> Automatically back up my books and imported Bibles</label><button class="btn secondary" type="button" id="storage-library" disabled>Back up my entire library</button><div id="storage-library-issues" class="field-hint" role="status" hidden></div><label><input type="checkbox" id="storage-audio" disabled> Automatically archive saved narration</label><label><input type="checkbox" id="storage-unmetered" checked> Ask before downloading missing books and Bibles, and defer automatic uploads on detected mobile data or data-saving mode</label><p class="field-hint">Review all existing attached books and personal Bible imports together once. New signed-in files back up automatically after opt-in. Opening a missing linked reading fetches it when connected. BSB and WEB use their public offline packs. Only supported browsers report network type. No Firebase Storage billing. A returning connection remembers successful setup. Google may still require a short reconnect after reopening or token expiry. For Picker key errors, the Google Cloud browser key must allow this website and https://docs.google.com/* plus Google Picker API.</p></section>
-        <section class="panel"><h2>On this device</h2><p id="storage-local-status" role="status"></p><label><input type="checkbox" id="storage-compact"> Compact newly saved narration (compatible browsers)</label><p class="field-hint">Existing files are not converted or deleted. Manage individual copies in Books or reader settings.</p><button class="btn secondary" data-tab="books" type="button">Manage books</button></section><button type="button" class="btn text" data-tab="more">← Back to More</button>
+        <section class="panel"><h2>Private Google Drive</h2><p id="storage-drive-status" role="status">Sign in and unlock private sync to connect.</p><div class="data-actions"><button class="btn primary" id="storage-connect" type="button">Connect &amp; test Drive</button><button class="btn text" id="storage-retry" type="button" hidden>Retry transfers</button></div><p id="storage-backup-summary" class="field-hint" role="status"></p><div id="storage-library-issues" class="field-hint" role="status" hidden></div><details id="storage-backup-settings" class="quiet-gear"><summary>Backup settings</summary><label><input type="checkbox" id="storage-books" disabled> Automatically back up my books and imported Bibles</label><button class="btn secondary" type="button" id="storage-library" disabled>Back up my entire library</button><label><input type="checkbox" id="storage-audio" disabled> Automatically archive saved narration</label><label><input type="checkbox" id="storage-unmetered" checked> Ask before downloading missing books and Bibles, and defer automatic uploads on detected mobile data or data-saving mode</label><p class="field-hint">Review all existing attached books and personal Bible imports together once. New signed-in files back up automatically after opt-in. Opening a missing linked reading fetches it when connected. BSB and WEB use their public offline packs. Only supported browsers report network type. No Firebase Storage billing. A returning connection remembers successful setup. Google may still require a short reconnect after reopening or token expiry. </p><p id="storage-drive-details" class="field-hint"></p><details class="term-help"><summary>Google Drive troubleshooting</summary><p>If Picker reports an invalid developer key, verify that Google Picker API and Google Drive API are enabled and permitted by the browser key. For website-restricted keys, also allow this website and https://docs.google.com/*. You can use Local file instead.</p></details><button class="btn secondary" id="storage-disconnect" type="button" hidden>Disconnect Drive</button></details></section>
+        <section class="panel"><h2>On this device</h2><details class="quiet-gear"><summary>Device storage settings</summary><p id="storage-local-status" role="status"></p><label><input type="checkbox" id="storage-compact"> Compact newly saved narration (compatible browsers)</label><p class="field-hint">Existing files are not converted or deleted. Manage individual copies in Books or reader settings.</p><button class="btn secondary" data-tab="books" type="button">Manage books</button></details></section><button type="button" class="btn text" data-tab="more">← Back to More</button>
       </section>
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v47</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v50</p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Update now</button><button type="button" class="btn text" id="release-later" hidden>Remind me later</button></div>
           <p class="ds-hint">The version shown is the page loaded on this device. Review the release notes before installing. Normal updates require your approval. Pause active tasks and save edits before updating.</p>
         </section>
@@ -749,7 +749,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       </section>
 
       <section id="screen-settings" class="screen" aria-labelledby="settings-title" hidden>
-        <div class="page-heading"><div><div class="eyebrow dark">MAKE IT YOURS</div><h1 id="settings-title">A rhythm that fits your life.</h1><p>The plan serves your responsibilities—not the other way around.</p></div><div class="heading-icon" aria-hidden="true">✳</div></div>
+        <div class="page-heading"><div><div class="eyebrow dark">MAKE IT YOURS</div><h1 id="settings-title">A rhythm that fits your life.</h1><p>The plan serves your responsibilities—not the other way around.</p></div></div>
         <button type="button" class="btn text page-back" data-tab="more">← Back to More</button>
         <div class="settings-grid" id="settings-category-grid" data-category="appearance" data-mobile-mode="detail">
           <nav class="settings-category-nav" aria-label="Settings categories"><button type="button" class="btn secondary" data-settings-category="appearance" aria-pressed="true">Appearance</button><button type="button" class="btn secondary" data-settings-category="bible" aria-pressed="false">Bible</button><button type="button" class="btn secondary" data-settings-category="worship" aria-pressed="false">Worship</button><button type="button" class="btn secondary" data-settings-category="rhythm" aria-pressed="false">Daily rhythm</button><button type="button" class="btn secondary" data-settings-category="books-audio" aria-pressed="false">Books &amp; audio</button><button type="button" class="btn secondary" data-settings-category="sync" aria-pressed="false">Storage &amp; sync</button><button type="button" class="btn secondary" data-settings-category="data" aria-pressed="false">Privacy &amp; backups</button><button type="button" class="btn secondary" data-settings-category="help" aria-pressed="false">Help &amp; about</button></nav>
@@ -830,7 +830,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="47" title="View app version and release history">Steward · v47</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="50" title="View app version and release history">Steward · v50</button><button class="footer-share-app text-action" type="button" data-share-steward>Share this app ↗</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
 
   <dialog id="share-steward-dialog" class="modal share-steward-dialog" aria-labelledby="share-steward-title">
@@ -1382,10 +1382,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(name==='bible'&&!options.readerEntry&&options.resetScroll!==false&&window.StewardBible){
       window.StewardBible.openQuick();return;
     }
-    const next = ['today','worship','bible','books','more','later','settings','help','study','updates','privacy','activity','storage'].includes(name) ? name : 'today';
+    let next = ['today','worship','bible','books','more','later','settings','help','study','updates','privacy','activity','storage'].includes(name) ? name : 'today';
+    if(typeof state!=='undefined'&&state?.profileReady){
+      if(next==='books'&&!state.settings.booksEnabled||next==='worship'&&!state.worship.options.privateEnabled&&!state.worship.options.familyEnabled)next='today';
+    }
     if(activeTab==='bible'&&next!=='bible')window.StewardBible?.leavePage?.();
     const previous=activeTab;
     if(previous==='books'&&next!=='books')window.StewardBooks?.closeAdmin?.();
+    if(previous==='storage'&&next!=='storage'){const d=document.getElementById?.('storage-backup-settings');if(d)d.open=false;}
     activeTab = next;
     try{
       window.localStorage.setItem('steward.navigation.v1',next);
@@ -2300,7 +2304,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(!state.profileReady&&!['today','bible','study','updates','privacy'].includes(target))return;
     const disabled=(target==='worship'&&!state.worship.options.privateEnabled&&!state.worship.options.familyEnabled)||(target==='books'&&!state.settings.booksEnabled);
     switchTab(disabled?'today':target,{history:false,readerEntry:true});
-    if(target==='bible'&&activeTab==='bible')window.StewardBible?.openQuick?.();
+    if(target==='bible'&&activeTab==='bible'){const r=window.StewardBible;if(r?.resumePage)r.resumePage();else r?.openQuick?.();}
   });
   document.addEventListener('DOMContentLoaded',()=>{
     if(activeTab==='bible'){const reader=window.StewardBible;if(reader?.resumePage)reader.resumePage();else reader?.openQuick?.();}

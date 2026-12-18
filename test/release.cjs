@@ -37,11 +37,13 @@ nodes["app-version"].dataset.releaseVersion=String(version);
 nodes["screen-updates"].hidden=true;
 let mode="same",calls=[],reloads=0;
 const newer={version:version+1,history:[{version:version+1,date:"2026-12-17",title:"Test release",changes:["Synthetic change"],prs:[]},...manifest.history]};
-const older={version:version-1,history:manifest.history.filter(r=>r.version<version)};
+const priorHistory=manifest.history.filter(r=>r.version<version);
+const older={version:priorHistory[0].version,history:priorHistory};
+const incomplete={version:version+2,history:manifest.history};
 const fetch=async (url,options)=>{
  calls.push({url:String(url),options});
  if(mode==="offline")throw Error("offline");
- const value=mode==="newer"?newer:mode==="older"?older:manifest;
+ const value=mode==="newer"?newer:mode==="older"?older:mode==="incomplete"?incomplete:manifest;
  return {ok:true,json:async()=>value};
 };
 const {MessageChannel}=require("node:worker_threads");let busy=false,applies=0;
@@ -69,6 +71,9 @@ const status=nodes["release-check-status"],reload=nodes["release-reload"],list=n
  busy=false;await window.StewardRelease.apply();assert.equal(reloads,1);assert.equal(applies,1);
  mode="older";await window.StewardRelease.check();
  assert.match(status.textContent,/could not be confirmed/);
+ assert.equal(reload.hidden,true);
+ mode="incomplete";await window.StewardRelease.check();
+ assert.match(status.textContent,/could not be verified/,"A version with no matching release note is not installable");
  assert.equal(reload.hidden,true);
  mode="offline";await window.StewardRelease.check();
  assert.match(status.textContent,/could not be verified/);

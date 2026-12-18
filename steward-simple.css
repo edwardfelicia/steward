@@ -527,3 +527,14 @@
 
 .settings-mobile-back{display:none!important}
 @media(max-width:700px){#settings-category-grid[data-mobile-mode="detail"] .settings-category-nav{display:none}#settings-category-grid[data-mobile-mode="menu"] .settings-content{display:none}#settings-category-grid[data-mobile-mode="detail"] .settings-mobile-back{display:inline-flex!important;justify-self:start;min-height:44px}.settings-category-nav{grid-template-columns:minmax(0,1fr)}.settings-category-nav button{text-align:left;justify-content:flex-start}}
+
+/* Focus ordinary use; setup controls appear on demand. */
+#screen-books .books-list .books-switch-details{margin:0}
+#screen-books #books-switch-details .books-pills{margin:12px 0 0}
+#screen-books .books-library-add{margin:12px 0 0}
+#screen-books .books-library-add>summary::before{content:"+"}
+#screen-books .books-admin-done{margin-top:14px;min-height:44px}
+#screen-storage .quiet-gear label{display:flex;align-items:flex-start;gap:8px;margin:12px 0;line-height:1.5}
+#screen-storage .quiet-gear input[type=checkbox]{flex:0 0 auto;margin:3px 0 0}
+.quiet-gear>summary{min-height:44px}
+@media(max-width:700px){.private-flow-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.private-flow-nav button{white-space:normal}}

@@ -77,7 +77,9 @@ const mib=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
 function renderStorage(){
  const d=window.StewardDriveArchive?.status?.(),s=window.StewardSavedAudio?.status?.();
  if(!d)return;
- $('storage-drive-status').textContent=(d.bookNotice||d.notice||(d.previouslyVerified?'Drive was verified on this device. Reconnect when you need it.':'Sign in and unlock private sync to connect.'))+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' personal Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
+ $('storage-drive-status').textContent=d.connecting?'Connecting to your private Drive…':d.connected?(d.paused||d.bookPaused?'Drive needs attention. '+(d.bookNotice||d.notice||'Retry transfers when ready.'):'Private Drive connected. Local copies stay on this device.'):d.previouslyVerified?'Previously verified. Reconnect when you need to sync or fetch a file.':(d.notice||'Sign in and unlock private sync to connect.');
+ $('storage-backup-summary').textContent=d.connected?((d.bookAuto&&d.bibleAuto?'Automatic library backup is on.':d.bookAuto||d.bibleAuto?'Some library backups are enabled.':'Automatic library backup is off.')+(d.auto?' Narration backup is on.':' Narration backup is off.')):'Your saved backup preferences are restored when Drive reconnects.';
+ $('storage-drive-details').textContent=(d.bookNotice||d.notice||'')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
  $('storage-connect').hidden=d.connected;$('storage-connect').disabled=!d.available||d.connecting;
  $('storage-connect').textContent=d.connecting?'Connecting Drive…':d.previouslyVerified?'Reconnect Drive':'Connect & test Drive';
  $('storage-disconnect').hidden=!d.connected&&!d.connecting;

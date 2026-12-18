@@ -43,7 +43,7 @@
   let view = "private",privateMode="scripture";
   try{
     const v=sessionStorage.getItem("steward.worship.view");if(v==="family"||v==="private")view=v;
-    const m=sessionStorage.getItem("steward.worship.privateMode");if(["scripture","prayer","overview"].includes(m))privateMode=m;
+    const m=sessionStorage.getItem("steward.worship.privateMode");if(["scripture","observe","prayer","overview"].includes(m))privateMode=m;
   }catch{}
   function rememberWorshipView(){try{sessionStorage.setItem("steward.worship.view",view);sessionStorage.setItem("steward.worship.privateMode",privateMode);}catch{}}
   let sundayBrowse = false;
@@ -152,9 +152,9 @@
        ? `<span class="worship-status">✓ Read ${escapeText(prettyDate(w.read[p.id]))}</span>
           <button class="btn text" type="button" data-worship-action="undo-read" data-id="${escapeText(p.id)}">Undo read</button>`
        : `<button class="btn primary" type="button" data-worship-action="mark-read" data-id="${escapeText(p.id)}">Mark as read ✓</button>`}
-      ${read && !prep
+      ${w.options.familyEnabled && read && !prep
        ? `<button class="btn secondary" type="button" data-worship-action="mark-prepared" data-id="${escapeText(p.id)}">Ready to teach ✓</button>`
-       : prep
+       : w.options.familyEnabled && prep
        ? `<span class="worship-status">✓ Prepared</span><button class="btn text" type="button" data-worship-action="undo-prepared" data-id="${escapeText(p.id)}">Undo prepared</button>`
        : ""}
     </div>`;
@@ -209,20 +209,20 @@
     </details>`;
   }
 
-  function privatePanel(w) {
+  function privatePanel(w,mode="overview") {
     const pos = position(w);
     const p = opened || pos.privateNext || passages.at(-1);
     if (!p) return `<p>Reading plan unavailable.</p>`;
     const note = w.notes[p.id];
     const last = pos.leftToPrep;
-    const showPrep = last && (!opened || last.id !== opened.id);
+    const showPrep = w.options.familyEnabled && mode==="overview" && last && (!opened || last.id !== opened.id);
     return `<div class="worship-flow-track" aria-label="Private worship steps">1 · Read Scripture → 2 · Observe → 3 · Pray</div>
     ${recentRead&&w.read[recentRead.id]&&recentRead.planId===activePlan(worship()).id?
       `<div class="worship-undo-banner" role="status">${escapeText(recentRead.ref)} marked read.
         <button class="btn secondary" type="button" data-worship-action="undo-recent-read">Undo ↶</button></div>`:""}
     <div class="worship-progress" aria-label="Passage progress">
       <span>Reading ${pos.privateRead} of ${passages.length}</span>
-      <span>·</span><span>${pos.privatePrepared} prepared for family</span>
+      ${w.options.familyEnabled?`<span>·</span><span>${pos.privatePrepared} prepared for family</span>`:""}
     </div>
     <section class="worship-card main" aria-labelledby="private-reading-heading">
       <div class="worship-card-header"><div>
@@ -231,10 +231,10 @@
       </div>${w.read[p.id] ? `<span class="worship-status">Read</span>` : `<span class="worship-status muted">Not yet read</span>`}</div>
       <p class="worship-card-sub">Read, observe, and pray. Your place stays saved.</p>
       ${p.note ? `<div class="worship-lead-notice">${escapeText(p.note)}</div>` : ""}
-      ${readControls(p,w)}
+      ${mode==="observe"?"<p>Take a moment to reflect on what you have read. Notes are optional.</p>":readControls(p,w)}
       ${opened ? `<button type="button" class="btn text" data-worship-action="close-passage">← Back to my next reading</button>` : ""}
-      ${notesEditor(p,w)}
-      ${note?.updatedAt ? `<p class="worship-checklist-note">Notes last edited ${escapeText(prettyDate(note.updatedAt))}</p>` : ""}
+      ${mode==="scripture"?"":notesEditor(p,w)}
+      ${mode!=="scripture"&&note?.updatedAt ? `<p class="worship-checklist-note">Notes last edited ${escapeText(prettyDate(note.updatedAt))}</p>` : ""}
     </section>
     ${showPrep ? `<section class="worship-card">
       <span class="worship-eyebrow">KEEP PREPARING</span>
@@ -244,7 +244,7 @@
       </div></div>
       <button type="button" class="btn secondary" data-worship-action="open-passage" data-id="${escapeText(last.id)}">Continue preparation →</button>
     </section>` : ""}
-    <section class="worship-card">
+    <section class="worship-card" ${mode==="observe"?"hidden":""}>
       ${passageList(w)}
       <details class="quiet-gear" id="private-reading-settings"><summary>Reading settings</summary><button class="btn text" type="button" data-worship-action="go-plan-settings">${escapeText(activePlan(worship()).title)} · Change reading plan →</button><p class="worship-checklist-note">Passage references and notes remain offline. BSB is included for offline reading. ESV, LSB and NASB use authorized online readers or an imported local copy.</p></details>
     </section>`;
@@ -456,13 +456,17 @@
 
   function privateGuided(w,modules){
     const prayer=modules.prayer?.("private")||"";
-    const mode=privateMode==="prayer"&&!prayer?"scripture":privateMode;
+    const mode=privateMode;
     const nav=(key,label)=>'<button type="button" class="btn secondary" data-worship-action="private-mode" data-id="'+key+'" aria-pressed="'+String(mode===key)+'">'+label+'</button>';
-    return '<div class="private-flow-nav" aria-label="Private worship view">'+nav("scripture","Scripture")+(prayer?nav("prayer","Prayer"):"")+nav("overview","Overview")+'</div>'+
-      '<div class="private-flow-step"'+(mode==="prayer"?" hidden":"")+'>'+privatePanel(w)+'</div>'+
-      (prayer?'<div class="private-flow-step"'+(mode==="scripture"?" hidden":"")+'>'+prayer+'</div>':"")+
-      '<div class="private-flow-footer">'+(mode==="prayer"?'<button type="button" class="btn secondary" data-worship-action="private-mode" data-id="scripture">← Scripture</button>':"")+
-      (mode==="scripture"&&prayer?'<button type="button" class="btn primary" data-worship-action="private-mode" data-id="prayer">Next: Prayer →</button>':'<button class="btn primary" type="button" data-worship-action="go-today">Finish → Today</button>')+'</div>';
+    const previous=mode==="observe"?"scripture":mode==="prayer"?"observe":"";
+    const next=mode==="scripture"?"observe":mode==="observe"?"prayer":"";
+    const prayerGuide='<section class="worship-card main" aria-label="Personal prayer"><h2>Pray.</h2><p>Thank God, confess sin, ask for his help and pray for others. You can begin with the pattern Jesus teaches in Matthew 6:9–13. A few sincere words are enough; this is not a quota.</p></section>';
+    return '<div class="private-flow-nav" aria-label="Private worship view">'+nav("scripture","Scripture")+nav("observe","Reflect")+nav("prayer","Prayer")+nav("overview","Overview")+'</div>'+
+      '<div class="private-flow-step"'+(mode==="prayer"?" hidden":"")+'>'+privatePanel(w,mode)+'</div>'+
+      '<div class="private-flow-step"'+(mode==="prayer"||mode==="overview"?"":" hidden")+'>'+prayerGuide+
+        (prayer?'<details class="worship-detail" id="private-prayer-list"><summary>My prayer requests</summary>'+prayer+'</details>':"")+'</div>'+
+      '<div class="private-flow-footer">'+(previous?'<button type="button" class="btn secondary" data-worship-action="private-mode" data-id="'+previous+'">← '+(previous==="scripture"?"Scripture":"Reflect")+'</button>':"")+
+      (next?'<button type="button" class="btn primary" data-worship-action="private-mode" data-id="'+next+'">Next: '+(next==="observe"?"Reflect":"Prayer")+' →</button>':'<button class="btn primary" type="button" data-worship-action="go-today">Finish → Today</button>')+'</div>';
   }
 
   function render() {
@@ -495,7 +499,7 @@
           passage:opened||position(w).familyNext||passages.at(-1),passages,w
         })||familyPanel(w)):
         privateGuided(w,modules)+
-        (current().discipleship?.modules.confession?
+        (privateMode==="overview"&&current().discipleship?.modules.confession?
           '<details class="worship-detail worship-confession-optional"><summary>Personal 1689 Confession study · optional</summary>'+
             (modules.confession?.()||"")+'</details>':"");
       for(const id of openedDetails){
@@ -559,7 +563,7 @@
       else showToast("Bible reader is not ready. Reload Steward to receive the update.");
       return;
     }
-    if(a==="private-mode"&&["scripture","prayer","overview"].includes(id)){flushNotes();privateMode=id;rememberWorshipView();render();root.querySelector?.("[data-worship-action=private-mode][aria-pressed=true]")?.focus?.();return;}
+    if(a==="private-mode"&&["scripture","observe","prayer","overview"].includes(id)){flushNotes();privateMode=id;rememberWorshipView();render();root.querySelector?.("[data-worship-action=private-mode][aria-pressed=true]")?.focus?.();return;}
     if(a==="go-private") { goWorship("private");return; }
     if(a==="go-family") { goWorship("family");return; }
     if(a==="undo-recent-read"){
@@ -569,7 +573,7 @@
       modifyProgress(next=>{delete next.read[old.id];delete next.prepared[old.id];});
       recentRead=null;opened=previous;render();showToast("Reading completion undone.");return;
     }
-    if(a==="go-today") { document.querySelector('[data-tab="today"]')?.click();return; }
+    if(a==="go-today") { if(view==="private"){flushNotes();opened=null;privateMode="scripture";rememberWorshipView();rememberOpened(worship());} document.querySelector('[data-tab="today"]')?.click();return; }
     if(a==="go-plan-settings"){
       flushNotes();
       if(bridge.openSettingsCategory)bridge.openSettingsCategory("worship");else document.querySelector('[data-tab="settings"]')?.click();
@@ -605,11 +609,12 @@
     const alreadyRead=Boolean(w.read[id]),prepared=Boolean(w.prepared[id]),taught=Boolean(w.taught[id]);
     if(a==="mark-read"){
       if(alreadyRead) return;
-      if(!window.confirm(`Finished reading ${p.ref}? This will advance only your private reading queue.`))return;
+      if(!window.confirm(`Finished reading ${p.ref}? This records your private reading checkmark, not family completion.`))return;
       flushNotes();
+      if(privateMode!=="overview")opened=p;
       modifyProgress((next)=>{next.read[id]=new Date().toISOString();});
        recentRead={id,ref:p.ref,planId:activePlan(worship()).id};
-      if(opened?.id===id)opened=null;
+      if(privateMode==="overview"&&opened?.id===id)opened=null;
       render();showToast(p.ref+" marked as read.");return;
     }
     if(a==="undo-read"){
@@ -798,6 +803,7 @@
     openPrivate:()=>goWorship("private"),
     openFamily:()=>goWorship("family"),
     refresh:render,completeFamilyPassage,
+    hasPassage:id=>!!getPassage(id),
     noteFor:id=>progressFor(worship()).notes[id]?.text||"",
     saveReaderNote:(id,text)=>{if(getPassage(id))saveNotes(id,text);},
     workOnShift:()=>onShift(worship())

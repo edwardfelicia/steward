@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v47";
+  const SHELL_CACHE = "steward-shell-v50";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -492,6 +492,8 @@
     if(savePlaceButton)savePlaceButton.hidden=!independentReading;
     if(independentReading){
       restoreVerse(pendingVerse||savedVerse());pendingVerse=0;
+    }else if(pendingVerse){
+      restoreVerse(pendingVerse);pendingVerse=0;
     }else if(haveRange){
       const first=$("bible-verse-"+current.from);
       if(first) first.scrollIntoView({block:"nearest"});
@@ -597,13 +599,16 @@
   const pageScope=()=>{try{return localStorage.getItem("steward.cloud.owner")||"local";}catch{return "local";}};
   function rememberPage(){
     if(!readerActive||bridge.activeTab?.()!=="bible")return;
-    try{sessionStorage.setItem(pageResumeKey,JSON.stringify({scope:pageScope(),independent:independentReading,ref:current.selection||chapterRef(),returnTab}));}catch{}
+    try{const verse=renderedChapter===chapterRef()?currentVerse():pendingVerse||0;
+      const planId=notePassageId?bridge.snapshot().worship.activePlanId:null;
+      sessionStorage.setItem(pageResumeKey,JSON.stringify({scope:pageScope(),independent:independentReading,ref:current.selection||chapterRef(),returnTab,verse,passageId:notePassageId,planId}));}catch{}
   }
   function resumePage(){
     try{
       const r=JSON.parse(sessionStorage.getItem(pageResumeKey)||"null");
       if(r?.scope===pageScope()&&r.independent===false&&typeof r.ref==="string"&&r.ref.length<=120){
-        open(r.ref,{returnTab:r.returnTab});return;
+        const validNote=typeof r.passageId==="string"&&r.passageId.length<=100&&r.planId===bridge.snapshot().worship.activePlanId&&window.StewardWorship?.hasPassage?.(r.passageId);
+        open(r.ref,{returnTab:r.returnTab,verse:r.verse,passageId:validNote?r.passageId:null});return;
       }
     }catch{}
     open(null,{independent:true});
@@ -619,7 +624,8 @@
     notePassageId=typeof options?.passageId==="string"?options.passageId:null;
     independentReading=options.independent===true;
     current=parseRef(independentReading?(ref||resumeIndependent()):(ref||"Mark 1"));
-    pendingVerse=independentReading?(Number(options.verse)||savedVerse()):0;
+    const resumeVerse=Number.isInteger(options.verse)&&options.verse>0&&options.verse<=190?options.verse:0;
+    pendingVerse=resumeVerse||(independentReading?savedVerse():0);
     rememberIndependent();
     if(independentReading&&options.verse)writeLocal(placeKey,{ref:chapterRef(),verse:pendingVerse});
     if(optionsPanel)optionsPanel.hidden=true;
@@ -1090,7 +1096,7 @@
     noteField.focus();noteField.dispatchEvent(new Event("input",{bubbles:true}));
   });
   textHost.addEventListener("scroll",rememberVerse,{passive:true});
-  window.addEventListener("pagehide",()=>{rememberVerse();rememberPage();});
+  window.addEventListener("pagehide",()=>{rememberVerse();rememberPage();if(noteTimer)flushReaderNotes();});
   // Changing Steward's own appearance explicitly returns the Bible to
   // matching it. A separate Bible Day/Night selection is still available.
   window.addEventListener("steward:appearance-changed",()=>setReaderThemeMode("follow"));

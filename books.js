@@ -8,7 +8,8 @@
   try{selectedId=sessionStorage.getItem("steward.books.selected.v1")||null;}catch{}
   let preview=null;
   let preparedPrompt=null;
-  let lastRenderedBookId=null;
+  let lastRenderedBookId=null,adminDismissed=false;
+  function closeAdmin(){adminDismissed=true;for(const id of ['books-admin-details','books-library-add','books-switch-details','books-add-details']){const d=root.querySelector?.('#'+id);if(d){d.open=false;for(const child of d.querySelectorAll?.('details[open]')||[])child.open=false;}}}
   const schedule=window.StewardBookSchedule;
   const currentDay=()=>bridge.dayKey?.()||new Date().toISOString().slice(0,10);
   const weekdays=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]];
@@ -339,9 +340,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="quiet-gear" id="books-admin-details" ${!all.length||preparedPrompt?.bookId===book.id||preview?.bookId===book.id?"open":""}><summary>Book settings</summary>
+      <details class="quiet-gear" id="books-admin-details" ${!adminDismissed&&(!all.length||preparedPrompt?.bookId===book.id||preview?.bookId===book.id)?"open":""}><summary>Book settings</summary>
       ${book.type==="epub"?`<div class="worship-actions books-reading-actions"><button type="button" class="btn secondary" data-book-action="audio-settings">Audio settings</button><button type="button" class="btn secondary" data-book-action="manage-audio">Manage saved audio</button></div>`:""}
-      <button type="button" class="btn text" data-book-action="delete">Remove book</button>
       <details class="books-detail-toggle" id="books-schedule-details">
         <summary>Reading days and schedule · ${esc((book.startDate||today))}
           · ${[...days].filter(n=>n!==0).length} days/week</summary>
@@ -416,6 +416,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         </details>
       </details>
       ${window.StewardBookFiles?.renderControls?.(book)||""}
+      <details class="books-detail-toggle"><summary>Remove from library</summary><p class="books-hint">Removing a book also removes its reading plan and local copy. Drive archives are not removed.</p><button type="button" class="btn text" data-book-action="delete">Remove book</button></details>
+      <button type="button" class="btn secondary books-admin-done" data-book-action="close-settings">Done</button>
       </details>
     </section>`;
   }
@@ -435,11 +437,14 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const opened=new Set(Array.from(root.querySelectorAll?.("details[open][id]")||[]).map(node=>node.id));
     const list=books();
     if(!list.some(x=>x.id===selectedId))selectedId=list[0]?.id||null;
+    if(lastRenderedBookId!==selectedId)adminDismissed=false;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
+      ${list.length?`<details class="books-detail-toggle" id="books-switch-details"><summary>Switch book · ${list.length} in library</summary>${`<div class="books-pills">${list.map(b=>`<button class="books-pill ${b.id===selectedId?"chosen":""}"
+        type="button" data-book-action="select" data-id="${esc(b.id)}">${esc(b.title)}<small>${esc(readingStatus(b))}</small></button>`).join("")||"<p>No books added yet.</p>"}</div>`}</details>`:""}
+      <details class="quiet-gear books-library-add" id="books-library-add" ${!list.length?"open":""}><summary>Add book</summary>
       <div class="books-quick-epub">
-        <div><strong>${list.length?"Add another book":"Add an EPUB or PDF"}</strong>
-          <p>Choose a local file or Google Drive.</p></div>
+        <div><strong>Digital book</strong><p>EPUB or PDF</p></div>
         <div class="books-add-source">
           <label class="btn primary books-file-button">Local file
             <input id="books-quick-epub-upload" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
@@ -447,9 +452,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button type="button" class="btn secondary" data-file-action="drive-pick">Google Drive</button>
         </div>
       </div>
-      <div class="books-pills">${list.map(b=>`<button class="books-pill ${b.id===selectedId?"chosen":""}"
-        type="button" data-book-action="select" data-id="${esc(b.id)}">${esc(b.title)}<small>${esc(readingStatus(b))}</small></button>`).join("")||"<p>No books added yet.</p>"}</div>
-      <details class="books-detail-toggle" id="books-add-details" ${!list.length?"open":""}><summary>+ Add a physical book or set up manually</summary>
+      <details class="books-detail-toggle" id="books-add-details" ${!list.length?"open":""}><summary>Physical book or manual entry</summary>
         <form id="books-add-form" class="books-stack">
           <label>Title<input type="text" name="title" maxlength="180" required placeholder="Book title"></label>
           <label>Author<input type="text" name="author" maxlength="150"></label>
@@ -464,6 +467,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <label>Table of contents (optional)<textarea name="toc" rows="3" maxlength="5000" placeholder="List the chapter names and pages you know"></textarea></label>
           <button class="btn primary" type="submit">Add to my library</button>
         </form>
+      </details>
       </details>
     </section>
     ${selected()?renderBook(selected()):""}`;
@@ -522,7 +526,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       throw Error("Automatic planning needs a newer Steward version. Reopen it online.");
     const payload=window.StewardEpubOutline.automaticPlan(outline);
     preview=parseImport(JSON.stringify(payload),book,outline);
-    preparedPrompt=null;selectedId=id;render();
+    preparedPrompt=null;selectedId=id;adminDismissed=false;render();
+    const settings=document.getElementById("books-admin-details");if(settings)settings.open=true;
     const details=document.getElementById("books-ai-import");
     if(details)details.open=true;
     return preview;
@@ -536,8 +541,9 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         throw Error("Upload the EPUB to this device first. Steward needs the actual book's chapters to generate its prompt.");
       preparedPrompt={bookId:id,text:aiPrompt(book,outline),outlineId:outline.id};
     }else preparedPrompt={bookId:id,text:aiPrompt(book)};
-    selectedId=id;
+    selectedId=id;adminDismissed=false;
     render();
+    const settings=document.getElementById("books-admin-details");if(settings)settings.open=true;
     const details=document.getElementById("books-ai-import");
     if(details)details.open=true;
   }
@@ -545,7 +551,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const button=event.target.closest("[data-book-action]");
     if(!button)return;
     const kind=button.dataset.bookAction;
-    if(kind==="select"){selectedId=button.dataset.id;preview=null;preparedPrompt=null;render();return;}
+    if(kind==="close-settings"){closeAdmin();root.querySelector?.("#books-admin-details>summary")?.focus?.();return;}
+    if(kind==="select"){closeAdmin();selectedId=button.dataset.id;adminDismissed=false;preview=null;preparedPrompt=null;render();return;}
     const book=selected();
     if(!book)return;
     if(kind==="audio-settings"){
@@ -626,7 +633,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         b.planVersion=(b.planVersion||1)+1;
         b.completed=kept;b.sessionProgress=progress;b.updatedAt=stamp();
       });
-      preview=null;render();notice("Reading plan applied.");
+      preview=null;preparedPrompt=null;render();closeAdmin();notice("Reading plan applied.");
     }else if(kind==="mark"||kind==="undo"){
       const id=button.dataset.session;
       const s=book.plan.sessions.find(x=>x.id===id);if(!s)return;
@@ -713,7 +720,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         for(const item of b.plan.sessions)Object.assign(item,lookup.get(item.id)||{});
         b.updatedAt=stamp();
       });
-      render();notice("Reading ranges saved for the entire plan.");
+      render();closeAdmin();notice("Reading ranges saved for the entire plan.");
     }else if(form.id==="books-schedule-form"){
       const days=fd.getAll("readingDay").map(Number).filter(n=>n>=1&&n<=6);
       const startDate=String(fd.get("startDate")||"");
@@ -725,7 +732,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         const b=all.find(x=>x.id===book.id);if(!b)return;
         b.readingDays=days;b.daysPerWeek=days.length;b.startDate=startDate;b.updatedAt=stamp();
       });
-      render();notice("Your reading schedule is saved.");
+      render();closeAdmin();notice("Your reading schedule is saved.");
     }else if(form.id==="books-session-progress-form"){
       const entry=currentReading(book),session=entry?.session;
       if(!session)return;
@@ -857,7 +864,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   root.addEventListener("change",fileChanged);
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
-  window.StewardBooks=Object.freeze({closeAdmin:()=>{const d=root.querySelector?.("#books-admin-details");if(d)d.open=false;},render,aiPrompt,parseImport,openFromToday,
+  window.StewardBooks=Object.freeze({closeAdmin,render,aiPrompt,parseImport,openFromToday,
     createFromEpub,createFromPdf,cancelNewEpub,showAutomaticEpubPlan,showEpubPrompt,
     saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
   render();

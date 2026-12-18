@@ -260,6 +260,7 @@
     }
     if(!record){
       notice(book.driveFileDigest?"Connect Drive and download the matching archived book, or attach your original file.":"This device needs an EPUB/PDF copy. Attach the original file or back it up on your other device first.");
+      document.getElementById("books-admin-details")?.setAttribute("open","");
       document.getElementById("books-file-details")?.setAttribute("open","");
       document.getElementById("book-drive-details")?.setAttribute("open","");
       return;

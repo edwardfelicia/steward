@@ -126,7 +126,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
    window.google={picker:{DocsView:View,PickerBuilder:Builder,ViewId:{DOCS:'docs'},Action:{PICKED:'picked',CANCEL:'cancel',ERROR:'error'},Response:{DOCUMENTS:'docs'},Document:{ID:'id'}}};
    document.querySelector('[data-tab="books"]').click();
   });
-  await q.locator('.books-quick-epub [data-file-action="drive-pick"]').click();
+  await q.locator('#books-library-add>summary').click();await q.locator('.books-quick-epub [data-file-action="drive-pick"]').click();
   await q.waitForFunction(()=>StewardBridge.snapshot().books.some(b=>b.title==='Selected original'&&b.mediaSize>0));
   assert.equal(await q.evaluate(async()=>{const b=StewardBridge.snapshot().books.find(b=>b.title==='Selected original');return (await StewardBookFiles.get(b.id)).name;}),'Selected original.pdf');
   await q.locator('#books-quick-epub-upload').setInputFiles({name:'Local original.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nLocal synthetic file\n%%EOF')});
@@ -149,8 +149,15 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await p.evaluate(()=>StewardDriveArchive.backupLibrary(()=>false,true));assert.equal(bibleUploads,0,'cancel must not adopt legacy Bible files');
   assert.equal(await p.evaluate(()=>StewardDriveArchive.status().bibleAuto),false);
   await p.evaluate(()=>document.querySelector('[data-tab="storage"]').click());
-  await p.locator('#storage-books').check();await p.locator('.library-review-dialog button').filter({hasText:'Enable & back up'}).click();
+  await p.locator('#storage-backup-settings>summary').click();
+  // This is a consent-gated control: it must not stay checked until the review is approved.
+  await p.locator('#storage-books').click();
+  await p.locator('.library-review-dialog button').filter({hasText:'Enable & back up'}).waitFor({state:'visible'});
+  assert.equal(await p.evaluate(()=>StewardDriveArchive.status().bibleAuto),false,'Opening consent review must not enable Bible backup');
+  assert.equal(bibleUploads,0,'No Bible files uploaded before approval');
+  await p.locator('.library-review-dialog button').filter({hasText:'Enable & back up'}).click();
   await p.waitForFunction(()=>StewardDriveArchive.status().bibleAuto&&!StewardDriveArchive.status().bookBusy&&!!StewardBible.archiveLink('ESV','json')&&!!StewardBible.archiveLink('NASB','file'));
+  await p.waitForFunction(()=>document.querySelector('#storage-books').checked&&!document.querySelector('#storage-books').indeterminate);
   assert.equal(bibleUploads,2,'one Settings opt-in uploads both personal Bible formats');
   assert.ok(await p.evaluate(()=>StewardBridge.snapshot().books.find(b=>b.id==='book-legacy-library').driveFileDigest),'one review links legacy book');
   assert.equal(await p.evaluate(async()=> (await StewardBible.getPersonalFile('NASB')).position),'4','backup preserves local Bible reading position');

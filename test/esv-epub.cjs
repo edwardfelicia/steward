@@ -57,7 +57,7 @@ const api=new Function('epubContents','decodeEntry','DOMParser',
   const referenceHost={textContent:''};
   const statusHost={textContent:''};
   const show=new Function('current','textHost','referenceHost','statusHost','escapeHtml','label','$',
-    'const readerTools=null; let renderedChapter=""; const chapterRef=()=>current.book+" "+current.chapter; const markSavedVerses=()=>{}; const savePlaceButton=null; const independentReading=false;\n'+scripture.slice(h,t)+'\nreturn showVerses;')(
+    'const readerTools=null; let renderedChapter=""; const chapterRef=()=>current.book+" "+current.chapter; const markSavedVerses=()=>{}; const savePlaceButton=null; const independentReading=false; let pendingVerse=0;\n'+scripture.slice(h,t)+'\nreturn showVerses;')(
       current,textHost,referenceHost,statusHost,String,x=>x,()=>null);
   show({chapters:[verses]},'ESV',{focus:true});
   assert.match(textHost.innerHTML,/Synthetic verse two/);

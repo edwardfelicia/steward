@@ -19,7 +19,7 @@ const requiredIds=['screen-today','screen-worship','screen-bible','screen-later'
 for(const id of requiredIds) assert(html.includes('id="'+id+'"'),id+' missing');
 const requiredScripts=['reading-data.js','shift-utils.js','bible-reader.js','bible-reader.css','worship.js','worship.css'];
 for(const path of requiredScripts) assert(html.includes(path),path+' not linked');
-const navTabs=html.match(/const next = \[([^\]]+)\]\.includes\(name\)/)?.[1]||"";
+const navTabs=html.match(/(?:const|let) next = \[([^\]]+)\]\.includes\(name\)/)?.[1]||"";
 for(const tab of ['today','worship','bible','books','more','later','settings','help','study'])
  assert(navTabs.includes("'"+tab+"'"),tab+' navigation missing');
 assert(html.includes('id="screen-help"')&&html.includes('data-tab="help"'),'Help center must be reachable');

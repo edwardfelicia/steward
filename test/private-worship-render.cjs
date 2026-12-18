@@ -45,5 +45,5 @@ assert.match(after,/Undo read/, "Finishing a plan must not remove Undo");
 w.prepared[passages[0].id]="2026-12-15T10:05:00Z";
 w.prepared[passages[1].id]="2026-12-15T10:06:00Z";
 inspect("After reading and preparing every passage");
-assert.match(source,/privatePanel\(w\)/,"Live tab must continue to call the private renderer");
+assert.match(source,/privatePanel\(w,mode\)/,"Live tab must continue to call the private renderer");
 console.log("PASS: Private Worship stays visible when today's or an entire plan's reading is complete.");
