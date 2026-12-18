@@ -510,7 +510,7 @@
       <p>${publicText?
         "This public-domain translation is not installed. BSB is available as a fallback.":
         file?.navigation?.format==="crossway-esv-verses-v1"?"Your ESV EPUB is locally indexed by chapter and verse. Open any Scripture plan passage to navigate directly there.":
-        file?"Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's general book reader. This edition is not yet verse-mapped.":
+        file?`Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's general book reader. This edition is not yet verse-mapped.`:
         "This translation is not included for offline reading. You can read it online, import a lawfully obtained copy, or switch to the offline BSB."}</p>
       ${record?'<p>Partial structured JSON import: this chapter is not included.</p>':''}
       <div class="worship-actions">

@@ -29,7 +29,7 @@ function mark(id){load();for(const pub of [true,false]){const list=pub?publicRow
 function remove(id,isPublic=false){load();store(isPublic,(isPublic?publicRows:rows).filter(x=>x.id!==id));schedule();}
 function clearUpdates(loaded){load();store(true,publicRows.filter(x=>!x.id.startsWith('release:')||Number(x.id.slice(8))>loaded));schedule();}
 async function account(){
- const n=++serial;scope='';rows=[];tasks.clear();previousDrive=previousVoice=null;schedule();
+ const n=++serial;scope='';rows=[];tasks.clear();previousDrive=previousVoice=null;const issues=$('storage-library-issues');if(issues){issues.replaceChildren();issues.hidden=true;}schedule();
  const uid=window.__stewardNarrationOwner;
  // Do not infer the previous user from a stored owner marker.
  if(uid===undefined&&localStorage.getItem('steward.cloud.owner'))return;
@@ -167,7 +167,7 @@ $('storage-compact').onchange=async e=>{
  c.setEnabled?.(e.target.checked);renderStorage();
 };
 window.addEventListener('steward:narration-owner',()=>void account());
-window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner'){++serial;scope='';rows=[];tasks.clear();previousDrive=previousVoice=null;schedule();}else if(e.key?.startsWith(NS))schedule();});
+window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner'){++serial;scope='';rows=[];tasks.clear();previousDrive=previousVoice=null;const issues=$('storage-library-issues');if(issues){issues.replaceChildren();issues.hidden=true;}schedule();}else if(e.key?.startsWith(NS))schedule();});
 window.addEventListener('steward:whole-audio',queueNotice);
 window.addEventListener('steward:voices',voiceNotice);
 window.addEventListener('steward:saved-audio',schedule);
