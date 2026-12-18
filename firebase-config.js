@@ -12,3 +12,8 @@ window.STEWARD_FIREBASE_CONFIG = {
 
 /* Explicit pilot entry point. Every connection must pass a synthetic authenticated write/read/trash test before any personal archive operations. */
 window.STEWARD_DRIVE_ARCHIVE_ENABLED = true;
+
+/* Optional Google Picker browser key override, same Cloud project and drive.file scope.
+   Enable Google Picker API and restrict any dedicated key to this web origin and Picker API.
+   Blank uses the existing public Firebase browser key; it may need a Picker-specific key. */
+window.STEWARD_DRIVE_PICKER = {apiKey:"",appId:window.STEWARD_FIREBASE_CONFIG.messagingSenderId};
