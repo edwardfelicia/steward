@@ -30,7 +30,26 @@ function mount({controls,kind,getSource}){
  const message=text=>{$('[data-saved-status]').textContent=text;};
  function cancel(){revision++;pending=null;busy=false;writing=false;button('cancel').hidden=true;}
  function currentDoc(){try{const source=getSource();return source?audio.prepare(source):null;}catch{return null;}}
+ const drive=window.StewardDriveArchive,driveBox=document.createElement('details');driveBox.className='reader-advanced';
+ driveBox.innerHTML='<summary>Private Google Drive archives (pilot)</summary><p class="reader-help" data-drive-status role="status"></p><div class="reader-secondary-actions"><button type="button" data-drive-connect>Connect Drive</button><button type="button" data-drive-disconnect hidden>Disconnect</button><button type="button" data-drive-retry hidden>Retry archive</button><button type="button" data-drive-trash hidden>Trash this reading’s Drive archive</button></div><label class="reader-help"><input type="checkbox" data-drive-auto disabled> Automatically archive saved narration to my Drive</label><p class="reader-help">Private sync must be unlocked. Drive uses your own storage, not Firebase Storage. Matching audio is fetched when you press Listen. Connect again when Google authorization expires. Local deletion never removes cloud copies.</p>';
+ host.append(driveBox);
+ const ds=s=>driveBox.querySelector(s);
+ function driveView(){
+  const s=drive?.status();if(!s)return;
+  ds('[data-drive-status]').textContent=!s.configured?'Drive API / OAuth setup is not enabled yet. Local audio still works.':(s.notice||'Connect with your Steward Google account and unlocked private sync.')+(s.connected?' '+s.count+' cloud portions, '+size(s.bytes)+'.':'');
+  ds('[data-drive-connect]').hidden=s.connected;ds('[data-drive-connect]').disabled=!s.configured||!s.available;
+  ds('[data-drive-disconnect]').hidden=!s.connected;ds('[data-drive-retry]').hidden=!s.connected||!s.paused;
+  ds('[data-drive-auto]').disabled=!s.connected;ds('[data-drive-auto]').checked=s.auto;
+  ds('[data-drive-trash]').hidden=!s.connected||!doc||!voice;
+ }
+ ds('[data-drive-connect]').onclick=async()=>{if(!window.confirm('Connect your Google Drive for encrypted Steward narration archives? Only files created or selected for Steward are authorized. Your Firebase plan remains unchanged.'))return;try{await drive.connect();}catch(e){message(e.message);}driveView();};
+ ds('[data-drive-disconnect]').onclick=()=>drive.disconnect();
+ ds('[data-drive-retry]').onclick=()=>drive.retry();
+ ds('[data-drive-auto]').onchange=ev=>{if(ev.target.checked&&!window.confirm('Automatically encrypt and upload your current and newly saved narration to your private Google Drive while connected? This uses your Drive quota. Only use lawful private copies. Local files are kept.')){ev.target.checked=false;return;}try{drive.setAuto(ev.target.checked);}catch(e){message(e.message);}driveView();};
+ ds('[data-drive-trash]').onclick=async()=>{try{await drive.trashReading(doc,voice,(count,bytes)=>window.confirm('Move '+count+' matching narration archive(s) ('+size(bytes)+') to Google Drive Trash? This will turn off automatic archiving. Local audio, book and progress stay.'));}catch(e){message(e.message);}driveView();};
+ drive?.subscribe(driveView);window.addEventListener('steward:voices',driveView);
  function controlsState(){
+  driveView();
   const ready=store.status().available;
   button('save').disabled=busy||!doc||!voice||!ready;
   button('import').disabled=busy||!doc||!ready;
@@ -184,11 +203,12 @@ const getBook=id=>window.StewardBridge?.snapshot?.().books?.find(b=>b.id===id);
 const completionKey=b=>JSON.stringify([b.id,b.planVersion,b.plan.sessions.map(s=>[s.id,b.completed?.[s.id]])]);
 function manageBook(id,{completion=false,signature=null,epoch=store.status().epoch}={}){
  if(cleanupDialog?.open)return;
+ if(cleanupDialog){cleanupDialog.remove();cleanupDialog=null;}
  const book=getBook(id),summary=store.bookSummary(id);
  if(!book||!summary.count||!store.status().available||epoch!==store.status().epoch)return;
  const dialog=document.createElement('dialog');cleanupDialog=dialog;dialog.className='reader-cleanup-dialog';dialog.setAttribute('aria-label',completion?'Book complete':'Manage saved book audio');
  const heading=document.createElement('h2');heading.textContent=completion?'Book complete':'Saved narration';
- const p=document.createElement('p');p.textContent=(completion?'Delete saved narration for ':'Manage saved narration for ')+book.title+'? '+size(summary.bytes)+' in '+summary.count+' saved portions ('+summary.voices.map(voiceName).join(', ')+'). Your book, notes and reading progress stay. Copies exported or on other devices are not removed. Pending preparation and unfinished segment checkpoints for this book are also cancelled and removed.';
+ const p=document.createElement('p');p.textContent=(completion?'Delete saved narration for ':'Manage saved narration for ')+book.title+'? '+size(summary.bytes)+' in '+summary.count+' saved portions ('+summary.voices.map(voiceName).join(', ')+'). Your book, notes and reading progress stay. Copies in Google Drive, exports or other devices are not removed. Pending preparation and unfinished segment checkpoints for this book are also cancelled and removed.';
  const actions=document.createElement('div');actions.className='reader-secondary-actions';
  for(const [key,label] of [['delete','Delete narration'],['keep','Keep narration'],['later','Not now']]){
   const btn=document.createElement('button');btn.type='button';btn.dataset.cleanup=key;btn.textContent=label;if(key==='later')btn.autofocus=true;actions.append(btn);

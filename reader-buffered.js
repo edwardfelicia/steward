@@ -178,7 +178,15 @@ function start(doc,voice,prefs,{word=0,prepareOnly=false}={}){
  if(!same&&window.StewardSavedAudio?.status().available&&!doc.preview&&doc.words.length<=MAX_PREPARE_WORDS){
   const token=epoch;restoring=true;wanted=!prepareOnly;preparing=prepareOnly;
   if(wanted)activate();setState(prepareOnly?'preparing':'buffering','Checking saved narration on this device...');
-  window.StewardSavedAudio.load(doc,voice).then(record=>{
+  (async()=>{
+   let record=await window.StewardSavedAudio.load(doc,voice);
+   if(!record&&window.StewardDriveArchive?.status().connected&&token===epoch&&session&&(wanted||preparing)){
+    setState(prepareOnly?'preparing':'buffering','Checking your private Drive for matching narration...');
+    const meta=await window.StewardDriveArchive.restore(doc,voice,()=>token===epoch&&!!session&&(wanted||preparing));
+    if(meta&&token===epoch)record=await window.StewardSavedAudio.load(doc,voice);
+   }
+   return record;
+  })().then(record=>{
    if(token!==epoch||!session)return;
    restoring=false;
    if(record){

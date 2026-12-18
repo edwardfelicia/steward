@@ -432,6 +432,35 @@
       googleProvider = new authApi.GoogleAuthProvider();
       firebaseSignIn = authApi.signInWithPopup;
       firebaseSignOut = authApi.signOut;
+      // Optional Drive access is independent of normal sign-in and never enables
+      // Firebase Storage. Keep the private-sync key inside this closure.
+      const driveReady=()=>window.STEWARD_DRIVE_ARCHIVE_ENABLED===true&&!!user&&!!vaultKey&&vaultMode==='unlocked'&&!deleting&&!deletedAccount&&!vaultBusy;
+      window.StewardDriveAuth=Object.freeze({available:driveReady,async connect(){
+        if(!driveReady())throw Error('Unlock private sync first.');
+        const uid=user.uid,serial=authSerial,key=vaultKey,account=user;
+        const valid=()=>driveReady()&&current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&vaultKey===key;
+        const provider=new authApi.GoogleAuthProvider();provider.addScope('https://www.googleapis.com/auth/drive.file');
+        provider.setCustomParameters({prompt:'consent'});
+        const result=await authApi.reauthenticateWithPopup(account,provider);
+        if(!valid()||result.user.uid!==uid)throw Error('Google account changed.');
+        const accessToken=authApi.GoogleAuthProvider.credentialFromResult(result)?.accessToken;
+        if(!accessToken)throw Error('Drive consent did not provide authorization.');
+        const enc=new TextEncoder(),magic=enc.encode('STWDRV1\n'),max=66*1024*1024;
+        const aad=id=>{if(!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid archive identity.');return enc.encode(JSON.stringify(['steward-drive-narration',1,uid,id]));};
+        const check=()=>{if(!valid())throw Error('Private sync or account changed.');};
+        const ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);check();
+        return {accessToken,ownerKey,valid,async seal(file,id){
+          check();if(!(file instanceof Blob)||file.size<14||file.size>max-36)throw Error('Archive exceeds its size limit.');
+          const plain=await file.arrayBuffer(),iv=crypto.getRandomValues(new Uint8Array(12));
+          try{check();const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(id),tagLength:128},key,plain);check();return new Blob([magic,iv,cipher],{type:'application/octet-stream'});}finally{new Uint8Array(plain).fill(0);}
+        },async open(file,id){
+          check();if(!(file instanceof Blob)||file.size<50||file.size>max)throw Error('Invalid encrypted archive.');
+          const prefix=new Uint8Array(await file.slice(0,20).arrayBuffer());if(!magic.every((x,i)=>prefix[i]===x))throw Error('Unknown encrypted archive format.');
+          const cipher=await file.slice(20).arrayBuffer();check();
+          let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:prefix.slice(8),additionalData:aad(id),tagLength:128},key,cipher);}catch{throw Error('Drive archive authentication failed. Check the account, recovery key and file.');}
+          try{check();return new Blob([plain],{type:'application/octet-stream'});}finally{new Uint8Array(plain).fill(0);}
+        }};
+      }});
       firestore = storeApi.getFirestore(app);
       runTransaction = storeApi.runTransaction;
       getDocFromServer=storeApi.getDocFromServer;

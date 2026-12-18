@@ -47,6 +47,7 @@ const PRELOAD = [
   "./reader-neural-worker.js",
   "./reader-compact.js",
   "./reader-saved.js",
+  "./reader-drive.js",
   "./reader-saved-ui.js",
   "./reader-buffered.js",
   "./reader-audio.js",

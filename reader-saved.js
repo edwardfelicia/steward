@@ -166,14 +166,31 @@ async function purgeOwner(uid){
   for(const name of ['jobs','drafts']){const st=tx.objectStore(name),req=st.index('owner').getAllKeys(scope);req.onsuccess=()=>{for(const id of req.result)st.delete(id);};}
   tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Local saved audio could not be removed. Use Delete saved audio on this device.'));});await refresh();
 }
-async function exportFile(doc,voice){
- const r=await load(doc,voice);if(!r)throw Error('Save this reading first.');
- // Export only matching information and audio; never account IDs, source text, notes or URLs.
- const {version,revision,source,kind,bytes,chunks}=r;
+function packageFile(r,blobs){
+ const {version,revision,source,kind,voice,bytes,chunks}=r;
  const header=encoder.encode(JSON.stringify({version,revision,source,kind,voice,bytes,chunks}));
  if(header.length>MAX_HEADER)throw Error('Narration manifest is too large.');
  const prefix=new Uint8Array(12);prefix.set(encoder.encode(version===2?'STWAUD2\n':'STWAUD1\n'));new DataView(prefix.buffer).setUint32(8,header.length,true);
- return new Blob([prefix,header,...r.blobs],{type:'application/octet-stream'});
+ return new Blob([prefix,header,...blobs],{type:'application/octet-stream'});
+}
+async function exportFile(doc,voice){
+ const r=await load(doc,voice);if(!r)throw Error('Save this reading first.');return packageFile(r,r.blobs);
+}
+// Export only an already validated current-account record; recheck stored bytes,
+// codec and hashes. The private archive path does not expose text or account IDs.
+async function exportRecord(id){
+ const t=token(),meta=cache.find(r=>r.id===id);if(!meta)throw Error('Saved audio is no longer available.');
+ const d=await database();check(t);
+ const a=await new Promise((resolve,reject)=>{const tx=d.transaction('audio','readonly'),q=tx.objectStore('audio').get(id);transactions.add(tx);
+  tx.oncomplete=()=>{transactions.delete(tx);resolve(q.result);};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Saved audio could not be read.'));};});
+ check(t);if(!a||!Array.isArray(a.blobs)||a.blobs.length!==meta.chunks.length||a.blobs.length>500||![1,2].includes(meta.version))throw Error('Saved audio is incomplete.');
+ let bytes=0;for(let i=0;i<a.blobs.length;i++){
+  const blob=a.blobs[i],c=meta.chunks[i];if(!(blob instanceof Blob)||blob.size!==c.bytes)throw Error('Saved audio changed.');
+  bytes+=blob.size;if(bytes>MAX)throw Error('Saved audio exceeds limit.');
+  const data=await blob.arrayBuffer(),format=meta.version===1?'wav':c.format;check(t);
+  if(formatOf(data)!==format||Math.abs(audioInfo(data,format)-c.duration)>.002||await hash(data)!==c.sha256)throw Error('Saved audio checksum failed.');
+ }
+ if(bytes!==meta.bytes)throw Error('Saved audio size changed.');check(t);return packageFile(meta,a.blobs);
 }
 async function parseFile(file,doc){
  if(!(file instanceof Blob)||file.size<14||file.size>MAX+MAX_HEADER+12)throw Error('Choose a Steward narration file under 65 MiB. MP3 files are not mapped automatically.');
@@ -258,7 +275,7 @@ async function discardDraft(id,guard){
  return new Promise((resolve,reject)=>{const tx=d.transaction('drafts','readwrite');transactions.add(tx);tx.objectStore('drafts').delete(id);tx.oncomplete=()=>{transactions.delete(tx);resolve();};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Checkpoint could not be removed.'));};});
 }
 function setLimit(mib){if(![128,256,512,1024,2048,4096].includes(Number(mib)))throw Error('Invalid storage limit.');localStorage.setItem(LIMIT_KEY,String(mib));emit();}
-window.StewardSavedAudio=Object.freeze({supported,revision:REV,hash,descriptor,pack,validate,wavInfo,parseFile,save,load,lookup,list,voices,exportFile,importFile,remove,bookSummary,removeBook,space,purgeOwner,setOwner,setLimit,limit,queueRead,queueWrite,queueRemove,draftLoad,draftAppend,discardDraft,
+window.StewardSavedAudio=Object.freeze({supported,revision:REV,hash,descriptor,pack,validate,wavInfo,parseFile,save,load,lookup,list,voices,exportFile,exportRecord,importFile,remove,bookSummary,removeBook,space,purgeOwner,setOwner,setLimit,limit,queueRead,queueWrite,queueRemove,draftLoad,draftAppend,discardDraft,
  status:()=>({available:!!owner,supported,bytes:cache.reduce((n,r)=>n+r.bytes,0),count:cache.length,limit:limit(),epoch}),
  subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);},refresh});
 window.addEventListener('steward:narration-owner',()=>void setOwner(window.__stewardNarrationOwner));
