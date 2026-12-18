@@ -1,51 +1,51 @@
 # Reading and listening in Steward v37
 
-## Read Aloud
+## Start listening
 
 Open a Bible passage or an imported DRM-free EPUB section, then choose **Listen**. The control becomes Pause / Resume. **Stop** preserves the listening place; **Restart passage** starts again. Listening never marks a passage read, a book session finished, or a worship task completed.
 
-Open **Voice & playback settings** for all on-device voices exposed by your browser, with American English preferred automatically. Filter US, UK, Australia, Canada, Ireland, New Zealand, South Africa, all English, or all installed languages; search voice names. A filter narrows the menu: choose a voice to change playback. **Preview voice** uses a fixed original sentence, not your book text.
+In **Voice & playback settings**, choose **Download natural voices** for the recommended experience. The confirmation shows the exact download size: this release is approximately 142 MB. Use Wi-Fi and allow sufficient device storage. Nothing large downloads merely because you open Steward.
 
-Natural, Calm, Clear study and Brisk presets adjust speed, pitch and pauses. Custom controls offer speed 0.5-2.5x, pitch 0.5-1.5, volume, and a pause of 0-1,200 ms between verses or paragraphs. They are not generative emotional or actor styles. Some device engines may ignore pitch or volume.
+After installation, **Kokoro Heart (American English)** is the automatic recommendation. The pack includes 20 US and 8 UK voices. Heart is a recommendation, not a claim of an objectively best voice; use **Preview voice** to compare. The preview uses a fixed original sentence, not your book text.
 
-Back/forward skips can be approximately 5, 10 or 15 seconds (10 by default). There is also a listening-position slider, previous/next verse or paragraph, selected-text narration, optional highlighting, a device-local listening bookmark and a 5/10/15/30/45/60-minute sleep timer.
+Before installation, Steward prefers an available local US voice whose name indicates Natural/Neural, then Enhanced/Premium, then a device default. These names are a selection heuristic, not an audio-quality measurement. A voice you explicitly choose takes precedence over automatic selection.
 
-In a Bible plan's highlighted passage, narration defaults to the planned verses. Choose **All displayed verses** explicitly for a wider reading. EPUB narration is limited to the displayed section or portion. It does not silently advance your reading plan.
+## Voices and playback controls
 
-## Voice availability and privacy
+Filter US, UK, Australia, Canada, Ireland, New Zealand, South Africa, all English, or all installed languages; search voice names. Filtering narrows the menu; choosing a voice changes playback. Australian and other accents outside the Kokoro US/UK pack depend on installed system voices exposed by your browser. Steward offers only system voices reported as on-device (`localService === true`), with no silent online-voice fallback. It does not promise hundreds of voices on every device.
 
-Steward does not bundle a fixed voice catalogue or call an AI/cloud narration service. It uses only voices for which the browser reports `localService === true`, and never falls back silently to an online voice. Voice quantity and quality depend on the operating system, installed voice packs and browser. Installing US, UK or Australian English packs may expand the list, but not every system voice is necessarily exposed to a browser. Hundreds of voices are not promised.
+Natural, Calm, Clear study and Brisk presets adjust speed and paragraph pauses, plus pitch on supported system voices. Custom controls offer speed 0.5-2.5x, pitch 0.5-1.5 for system voices, volume and a pause of 0-1,200 ms between verses or paragraphs. These are pacing presets, not generative emotions or actor styles. Kokoro preserves its original pitch, so that control is disabled for natural voices. Some system engines also ignore pitch or volume.
 
-Download voices using your device's text-to-speech/accessibility settings, then choose **Refresh voices**. Verify offline operation on your actual device before relying on it for sensitive text. Steward's narration code makes no network requests; the local voice classification is supplied by the device/browser.
+Back/forward skips can be approximately 5, 10 or 15 seconds, with 10 seconds the default. There is also a listening-position slider, previous/next verse or paragraph, selected-text narration, optional highlighting, a device-local listening bookmark and a 5/10/15/30/45/60-minute sleep timer.
 
-Voice preferences are device-wide, while Bible and book appearance are saved separately. Listening bookmarks contain hashes and numeric positions, not book text. They are bounded to 40 entries and cleared when remembering is disabled or the account changes/resets. Narration uses sanitized, currently available reader text, not prayers or notes. No Firestore schema, security rule, account permission, metrics, encryption or pairing flag changes are required.
-
-## Timing and platform limits
-
-Browser speech is not a prerecorded audio file. Skip seconds, remaining duration and the position slider are approximate word-based estimates (180 words/minute at 1x). Word-boundary callbacks improve pause position where available; resuming can repeat a few words on engines without timing information. The active verse or paragraph is highlighted without auto-scrolling, avoiding unintended reading-progress changes.
-
-Playback pauses when Steward is hidden or the screen locks. It stops when changing chapter, translation or source, leaving the reader, signing out or resetting the account. Background/lock-screen narration is not promised. One controller prevents Bible and book narration from overlapping. Missing voices, unsupported speech, interruptions and stalled engines have explicit messages.
-
-Embedded PDFs retain the browser's PDF viewer. This release does not extract PDF text, apply OCR, bypass DRM, or claim PDF narration/reflow support. Use the viewer's zoom/accessibility tools or a lawful EPUB edition.
+For a Bible plan's highlighted passage, narration defaults to the planned verses. Choose **All displayed verses** explicitly for a wider reading. EPUB narration is limited to the displayed section or portion; it does not silently advance your plan. Open the next section and press Listen to continue.
 
 ## Reading appearance
 
-Use **Aa** in either reader. Text size ranges from 16-34 px. Choose book serif, clean sans-serif or a wider sans-serif. Adjust line height, paragraph spacing, letter/word spacing, margins and maximum text width. Left alignment is recommended on narrow screens; justification is optional. Bible text supports one verse per line or continuous text; EPUB paragraphs can be indented. Themes: Match Steward, Day, Warm paper, Sepia and Night.
+Choose **Aa** in either reader. Text size ranges from 16-34 px. Choose book serif, clean sans-serif or a wider sans-serif. Adjust line height, paragraph spacing, letter/word spacing, margins and maximum text width. Left alignment is recommended on narrow screens; justification is optional. Bible text supports one verse per line or continuous text. EPUB paragraphs can be indented. Themes: Match Steward, Day, Warm paper, Sepia and Night.
 
-Margins adapt to narrow screens. Settings affect Bible/EPUB text, not private notes or fixed-layout PDF text. Preferences survive reload locally. **Reset appearance** resets only that reader; **Use appearance in both readers** deliberately copies its settings. Existing quick size/theme controls remain connected to the same preferences.
+Margins adapt to narrow screens. Preferences are saved locally and separately for Bible and books. **Reset appearance** affects only the current reader. **Use appearance in both readers** deliberately copies its settings. Existing quick size/theme controls use the same saved preferences. In the Bible, **Focus** reduces navigation clutter while reading. Advanced appearance and voice panels can be closed to return space to the text.
 
-## Acceptance and support
+These controls affect Bible/EPUB text, not private notes or fixed-layout PDF text. PDFs retain their browser viewer's own zoom and accessibility controls. This release does not extract PDF text, use OCR, bypass DRM or claim PDF narration/reflow support.
 
-Automated tests use synthetic speech voices and an original synthetic EPUB. They test control wiring, state transitions, layout and privacy invariants, not audible quality, every installed voice, physical-phone interruptions or operating-system offline behavior.
+## Privacy, storage and offline use
 
-On each target device, check preview, US/UK/AU availability, a short Bible and EPUB passage, Pause/Resume, skips, speed/pitch/volume, screen-lock interruption and offline playback with downloaded voices. Confirm appearance survives reopening and manual completion checkmarks remain unchanged. Do not clear browser site data to update Steward: it may remove imported books and private-sync keys.
+Kokoro synthesis runs in a worker on this device. Installation downloads public model/runtime assets from the Steward site and Hugging Face; it does not upload book text. The model revision, package versions and asset hashes are pinned. Downloads are SHA-256 checked and stored in a separate optional cache. Cancelled downloads can reuse already verified files when retried. **Remove voice pack** removes only this optional cache, not personal books, prayer notes, Bible imports or private-sync keys.
 
-Technical references: [Web Speech specification](https://webaudio.github.io/web-speech-api/), [local voice classification](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService), and [voice discovery](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/voiceschanged_event).
+The inference worker allows only cached static-asset reads. There is no remote narration API, API key, usage billing or text upload in this feature. System-voice locality is reported by the operating system/browser; verify actual offline behavior on each device. Additional system voices can be installed through device text-to-speech/accessibility settings, followed by **Refresh voices** in Steward.
 
-## Optional natural voice pack (owner-approved addition)
+Voice preferences are device-wide; Bible and book appearance remain separate. Listening bookmarks contain non-secret hashes and numeric positions, not text, and are limited to 40 entries. Disabling remembered position or changing/resetting accounts clears them. Narration reads sanitized, currently available reader text, not prayers or notes. No Firestore schema, security rule, permission, metrics, encryption or pairing-flag changes are required.
 
-Kokoro Heart (US) is the recommended default after a deliberate one-time download. The pinned model offers 20 American and 8 British English voices. Australian and other accents remain available through installed device voices when exposed by the browser. Before installation, automatic voice selection prefers local US voices whose names indicate Natural/Neural, then Enhanced/Premium, then a device default. Such names are a heuristic, not an objective quality measurement.
+## Timing and platform limits
 
-Install via Voice & playback settings > Download natural voices. Confirm the exact size shown before downloading; use Wi-Fi and sufficient storage. No model is silently downloaded on app launch. Assets are verified against SHA-256 hashes and retained in a separate optional cache. They are public model/runtime files; book text is never sent to the model host. Narration runs in a worker on the device. The runtime is vendored from pinned packages, with dependency licenses and source metadata in vendor/kokoro.
+Skipping and remaining time are approximate word-based estimates, not exact prerecorded-audio timestamps. System word-boundary events improve pause position where available; resuming can repeat a few words without timing information. The active verse or paragraph is highlighted without automatic scrolling, avoiding unintended saved reading-progress changes.
 
-Natural voices preserve original pitch; the pitch control is disabled for them. Speed, volume, paragraph pauses, bookmarks and approximate skip controls still work. Synthesis may pause between phrases on slower phones. This is not a promise of professional audiobook quality or reliable background playback. Remove voice pack deletes only this optional voice cache, not personal books, prayer notes, Bible imports or private-sync keys. Physical Fold 7 audio quality, battery use and platform interruption tests remain owner acceptance items.
+Playback pauses when Steward is hidden or the screen locks, and stops when changing chapter, translation or source, leaving the reader, signing out or resetting the account. Background/lock-screen audio is not promised. One controller prevents overlapping Bible/book narration. Slower phones may pause between synthesized phrases; natural voice quality, latency and battery use vary by device.
+
+## Verification and acceptance
+
+Release-candidate automation passed code/data regressions, privacy-rule emulator checks, Chromium reader controls at 360/780/1280 px, an original synthetic EPUB and no automatic completion. A separate Chromium test generated playable audio using real Kokoro Heart (US) and Emma (UK), then verified the UK voice with a fresh worker while offline. These are functional tests, not human listening-quality scores or physical Fold 7 certification.
+
+On the actual phone, compare Preview voices, read a short Bible and EPUB passage, and check Pause/Resume, skips, speed, offline playback and screen-lock interruption. Do not clear browser site data to update Steward: that may remove imported books and remembered private-sync keys.
+
+Implementation: [PR #40](https://github.com/edwardfelicia/steward/pull/40). See [open-source notices](OPEN-SOURCE-NOTICES.md), [Kokoro model card](https://huggingface.co/hexgrad/Kokoro-82M), [voice catalogue](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), and [Web Speech specification](https://webaudio.github.io/web-speech-api/).
