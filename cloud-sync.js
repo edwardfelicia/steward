@@ -49,10 +49,11 @@
   const vault=window.StewardVault;
   let vaultKey=null,vaultMode="checking",vaultCap=false,vaultBusy=false,generated="",restartVault=null,loadVaultConfig=null,authSerial=0,deferredSnapshot=false;
   let vaultRemembered=false,vaultRememberWarning="",autoKeyAttempted=false,regularSelected=false,configKnown=false,inviteDismissedMode="";
-  function clearDriveTabSession(){try{sessionStorage.removeItem('steward.drive.tab-session.v1');}catch{}}
+  const driveDeviceSessionKey=uid=>'steward.drive.device-session.v1.'+uid;
+  function clearDriveTabSession(uid=user?.uid){try{sessionStorage.removeItem('steward.drive.tab-session.v1');}catch{}if(uid)try{localStorage.removeItem(driveDeviceSessionKey(uid));}catch{}}
   const deviceScope=uid=>"steward:"+(settings?.projectId||"test")+":"+uid;
   async function forgetDevice(uid){
-    clearDriveTabSession();
+    clearDriveTabSession(uid);
     try{await vault?.forgetDeviceKey?.(deviceScope(uid));return true;}catch{return false;}
   }
   async function rememberDevice(uid,session,key,choice,secret=null,pairConsent=false){
@@ -450,20 +451,24 @@
         const uid=user.uid,serial=authSerial,key=vaultKey,account=user;
         const valid=()=>driveReady()&&current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&vaultKey===key;
         const tab=()=>{try{return window.StewardDriveArchive.tabAuthorization(key,uid,()=>valid()&&rememberSessionEnabled(),sessionStorage);}catch{return null;}};
+        // A trusted browser may restore the same encrypted short-lived token
+        // after closing/reopening the app. Account-specific storage avoids
+        // mixing identities. The nonextractable remembered vault key is needed.
+        const device=()=>{try{const name=driveDeviceSessionKey(uid),storage={getItem:()=>localStorage.getItem(name),setItem:(_k,v)=>localStorage.setItem(name,v),removeItem:()=>localStorage.removeItem(name)};return window.StewardDriveArchive.tabAuthorization(key,uid,()=>valid()&&rememberSessionEnabled(),storage);}catch{return null;}};
         async function session(accessToken,expiresAt,verified){
           const ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);
           const live=()=>valid()&&Date.now()<expiresAt;
           if(!live())throw Error('Private sync or account changed.');
           return {accessToken,expiresAt,ownerKey,valid:live,verified,markVerified:()=>{if(live())try{localStorage.setItem(verifiedDriveKey(uid),'1');}catch{}},
-            rememberToken:async()=>{if(!live()||!rememberSessionEnabled())return false;return (await tab()?.write(accessToken,expiresAt))===true;},
+            rememberToken:async()=>{if(!live()||!rememberSessionEnabled())return false;const saved=await device()?.write(accessToken,expiresAt);if(saved){tab()?.clear();return true;}return (await tab()?.write(accessToken,expiresAt))===true;},
             ...window.StewardDriveArchive.envelope(key,uid,live)};
         }
-        return {uid,account,valid,tab,session};
+        return {uid,account,valid,tab,device,session};
       }
       window.StewardDriveAuth=Object.freeze({available:driveReady,previouslyVerified:driveVerified,canRememberSession,rememberSessionEnabled,setRememberSession,clearSession:clearDriveTabSession,
         async resume(){
           if(!rememberSessionEnabled()||!driveVerified())return null;
-          const ctx=driveContext(),cached=await ctx.tab()?.read();
+          const ctx=driveContext(),cached=await ctx.device()?.read()||await ctx.tab()?.read();
           return cached&&ctx.valid()?ctx.session(cached.accessToken,cached.expiresAt,true):null;
         },
         async connect(){
