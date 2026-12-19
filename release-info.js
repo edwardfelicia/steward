@@ -181,7 +181,7 @@ async function apply({automatic=false}={}){
   selectedVersion=await selectedRelease();showSelected();
   if(selectedVersion!==knownHistory.version)throw Error("The offline version was not selected. Try installing again.");
   if(!activated&&selectedVersion!==knownHistory.version)throw Error("The update has not activated yet. Close other Steward windows and try again.");
-  if(automatic||!dialog){installed=true;window.location.reload();return;}
+  if(automatic||!dialog){if(automatic)installed=true;window.location.reload();return;}
   installed=true;reloadButton.textContent="Reload Steward";
   installTitle.textContent="Steward v"+knownHistory.version+" is ready";
   installDetail.textContent="The new offline version is selected. Reload Steward to open it. Your saved data was not cleared.";
