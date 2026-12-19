@@ -70,7 +70,16 @@
   let prefs=sanitize(read(PREF_KEY,defaults)),doc=null,cursor=0,state="idle",message="",generation=0;
   let bookContext=null,bookVoice=null;
   const effectivePrefs=()=>bookVoice===null?prefs:{...prefs,voice:bookVoice};
-  const selectedVoice=()=>chooseVoice(availableVoices(),doc?.preview&&doc.previewVoice?{...effectivePrefs(),voice:doc.previewVoice}:effectivePrefs());
+  const selectedVoice=()=>{
+    // Sample-only natural voices are never offered as ordinary playback voices.
+    // They may be previewed explicitly before the full model is installed.
+    const list=availableVoices();
+    if(doc?.preview&&doc.previewVoice){
+      const sample=window.StewardNeuralSpeech?.previewVoices?.().find(v=>voiceKey(v)===doc.previewVoice);
+      return chooseVoice(sample?[sample,...list]:list,{...effectivePrefs(),voice:doc.previewVoice});
+    }
+    return chooseVoice(list,effectivePrefs());
+  };
   function setBookContext(id,key=null){bookContext=id||null;bookVoice=bookContext&&typeof key==='string'?key:null;emit();}
   let utterance=null,tick=null,wait=null,watchdog=null,startedAt=0,utteranceStart=0,utteranceEnd=0;
   let boundaryAt=0,boundaryWord=0,hasBoundary=false,sleepDeadline=0,sleepRemaining=0;
