@@ -156,7 +156,8 @@ function createClient(session,fetcher=root.fetch.bind(root)){
 }
 let connection=null,remote=[],bookRemote=[],bibleRemote=[],auto=false,bookAuto=false,bibleAuto=false,active=false,bookBusy=false,bookPaused=false,bookDirty=false,bookNotice='',paused=false,notice='',generation=0,refreshAt=0,controller=null,refreshTask=null,dirty=false,connecting=false,picking=false,freeBytes=null,catalogVersion=0;
 let resumeAttempted=false,expiryTimer=null,updateHold=false,automaticBookBusy=false,interruptedForUpdate=false;
-const manualOperations=new Map();
+const manualOperations=new Map();let automaticDownloads=0;
+async function automaticDownload(fn){if(updateHold)return null;++automaticDownloads;try{return await fn();}finally{--automaticDownloads;}}
 // User-initiated transfers and removals must finish; only automatic work may be interrupted.
 async function manual(label,fn){if(updateHold)throw Error('Drive is paused for the Steward update.');const key={};manualOperations.set(key,label);try{return await fn();}finally{manualOperations.delete(key);emit();}}
 const listeners=new Set();
@@ -512,7 +513,7 @@ async function pickBookFile(){
 function holdForUpdate(){
  if(manualOperations.size||picking||bookBusy&&!automaticBookBusy)throw Error('Finish the active Drive file operation before installing.');
  updateHold=true;
- if(active||automaticBookBusy||connecting){interruptedForUpdate=true;disconnect('Automatic Drive work paused for update. Local files and backup preferences are kept.',{keepTabSession:true});}
+ if(active||automaticBookBusy||connecting||refreshTask||automaticDownloads>0){interruptedForUpdate=true;disconnect('Automatic Drive work paused for update. Local files and backup preferences are kept.',{keepTabSession:true});}
 }
 function releaseUpdateHold(){
  updateHold=false;const interrupted=interruptedForUpdate;interruptedForUpdate=false;
@@ -531,6 +532,6 @@ root.addEventListener?.('steward:saved-audio',()=>{if(connected())void pump();el
 root.addEventListener?.('steward:book-file-saved',()=>void pumpBooks());
 
 root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden){void pumpBooks();void pump();}});
-const api=Object.freeze({createClient,envelope,tabAuthorization,tabAuthorizationLifetime:TAB_AUTH_MS,archiveKey,validFile,connect:options=>manual('Connecting Google Drive',()=>connect(options)),disconnect,status,setRememberSession,setAuto,setBookAuto,setLibraryAuto,holdForUpdate,releaseUpdateHold,backupLibrary:(...a)=>manual('Reviewing or backing up library files',()=>backupLibrary(...a)),restoreBible:(...a)=>manual('Downloading a private Bible',()=>restoreBible(...a)),backupBook:(...a)=>manual('Backing up an original book',()=>backupBook(...a)),matchingBook,restoreBook:(...a)=>manual('Downloading an original book',()=>restoreBook(...a)),trashBook:(...a)=>manual('Moving a book archive to Drive Trash',()=>trashBook(...a)),pickBookFile:(...a)=>manual('Choosing or importing a Drive file',()=>pickBookFile(...a)),retryBooks:()=>{bookPaused=false;void pumpBooks();},matching,restore:(doc,voice,guard,forceMiss=true)=>forceMiss?manual('Downloading saved narration',()=>restore(doc,voice,guard,forceMiss)):restore(doc,voice,guard,false),trashReading:(...a)=>manual('Moving narration archives to Drive Trash',()=>trashReading(...a)),voices,refresh,retry:()=>{paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
+const api=Object.freeze({createClient,envelope,tabAuthorization,tabAuthorizationLifetime:TAB_AUTH_MS,archiveKey,validFile,connect:options=>manual('Connecting Google Drive',()=>connect(options)),disconnect,status,setRememberSession,setAuto,setBookAuto,setLibraryAuto,holdForUpdate,releaseUpdateHold,backupLibrary:(...a)=>manual('Reviewing or backing up library files',()=>backupLibrary(...a)),restoreBible:(...a)=>manual('Downloading a private Bible',()=>restoreBible(...a)),backupBook:(...a)=>manual('Backing up an original book',()=>backupBook(...a)),matchingBook,restoreBook:(...a)=>manual('Downloading an original book',()=>restoreBook(...a)),trashBook:(...a)=>manual('Moving a book archive to Drive Trash',()=>trashBook(...a)),pickBookFile:(...a)=>manual('Choosing or importing a Drive file',()=>pickBookFile(...a)),retryBooks:()=>{bookPaused=false;void pumpBooks();},matching,restore:(doc,voice,guard,forceMiss=true)=>forceMiss?manual('Downloading saved narration',()=>restore(doc,voice,guard,forceMiss)):automaticDownload(()=>restore(doc,voice,guard,false)),trashReading:(...a)=>manual('Moving narration archives to Drive Trash',()=>trashReading(...a)),voices,refresh,retry:()=>{paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
 root.StewardDriveArchive=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

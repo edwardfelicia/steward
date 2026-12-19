@@ -102,7 +102,7 @@
             <label data-ra-scope-label hidden>Read from<select data-ra-scope aria-label="Narration scope"><option value="passage">Planned verses</option><option value="all">All displayed verses</option></select></label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="highlight"> Highlight current verse / paragraph</label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="remember"> Remember listening place on this device</label><label class="reader-check"><input type="checkbox" data-ra-pref="pocket"> Pocket listening for prepared audio</label><label class="reader-check"><input type="checkbox" data-ra-pref="autoNext"> Continue to the next prepared EPUB section (optional)</label>
-            <label class="reader-check"><input type="checkbox" data-ra-pref="follow"> Follow narrated text (optional)</label>
+            <label class="reader-check"><input type="checkbox" data-ra-pref="${kind==='book'?'bookFollow':'follow'}"> ${kind==='book'?'Center spoken text while listening':'Follow narrated text (optional)'}</label>
             <label>Performance<select data-ra-pref="backend" aria-label="Natural speech performance"><option value="cpu">Reliable CPU (recommended)</option><option value="gpu">Try graphics acceleration (experimental)</option></select></label>
           </div>
           <div class="reader-secondary-actions">
@@ -157,6 +157,9 @@
     const query=s=>controls.querySelector(s),button=name=>query('[data-ra="'+name+'"]');
     const settings=query('.reader-audio-options'),voiceSelect=query('[data-ra-pref="voice"]'),filter=query('[data-ra-filter]'),search=query('[data-ra-search]');
     const progress=query('.reader-audio-progress'),seek=query('[data-ra-seek]'),status=query('[data-ra-status]');
+    let draggingSeek=false;
+    seek.addEventListener('pointerdown',()=>{draggingSeek=true;});
+    for(const name of ['pointerup','pointercancel','blur'])seek.addEventListener(name,()=>{draggingSeek=false;});
     function voices(force=false) {
       const all=audio.voices(),wanted=audio.snapshot().prefs.voice,region=filter.value.toLowerCase(),term=search.value.trim().toLowerCase();
       const signature=all.map(audio.voiceKey).join('\n')+'|'+wanted+'|'+region+'|'+term;
@@ -216,10 +219,10 @@
       if(status.textContent!==text)status.textContent=text;
       progress.hidden=!own||!s.total||s.preview;
       if(own&&s.total&&!s.preview){
-        if(document.activeElement!==seek)seek.value=String(Math.min(100,Math.round(s.buffer?s.buffer.percent:s.word/s.total*100)));
-        query('[data-ra-position]').textContent=(s.label?s.label+' - ':'')+(s.buffer?.exactTime?'':'~')+formatTime(s.remaining)+' remaining'+
+        if(!draggingSeek)seek.value=String(Math.round(s.percent));
+        query('[data-ra-position]').textContent=Math.round(s.percent)+'% · '+(s.buffer?.exactTime?'':'~')+formatTime(s.remaining)+' remaining'+
           (s.sleepRemaining?' - sleep in ~'+formatTime(s.sleepRemaining/1000):'');
-        seek.setAttribute('aria-valuetext',Math.round(s.buffer?s.buffer.percent:s.word/s.total*100)+' percent'+(s.buffer?.exactTime?' of audio':', approximate'));
+        seek.setAttribute('aria-valuetext',Math.round(s.percent)+' percent'+(s.buffer?.exactTime?' of audio':', approximate'));
       }
       for(const input of controls.querySelectorAll('[data-ra-pref]')){
         const name=input.dataset.raPref;
@@ -232,7 +235,9 @@
       query('[data-ra-pref="backend"]').disabled=!natural;
       button('prepare').disabled=!natural||!hasText||(own&&s.state==='preparing');
       button('cancel-prepare').hidden=!(own&&s.state==='preparing');
-      button('follow').disabled=!s.prefs.follow||!own;
+      const follow=kind==='book'?s.prefs.bookFollow:s.prefs.follow;
+      button('follow').disabled=!follow||!own;
+      if(kind==='book')button('follow').hidden=!(follow&&own&&!s.preview&&s.followSuppressed&&['playing','paused','buffering'].includes(s.state));
       const prep=query('[data-ra-prepared-progress]');prep.hidden=!(own&&s.buffer);prep.value=own?s.buffer?.progress||0:0;
       const buf=own?s.buffer:null,bufText=buf?(buf.preparing?'Prepared '+buf.progress+'% of this reading. No autoplay.':buf.pocket?'Pocket track ready: lock the screen or use your earphones.':buf.prepared?'This reading is prepared.':Math.round(buf.buffered)+' seconds of audio ready ahead.'):'Use Listen now or prepare the reading first.';
       if(query('[data-ra-buffer-status]').textContent!==bufText)query('[data-ra-buffer-status]').textContent=bufText;
@@ -274,7 +279,7 @@
       const input=event.target,key=input.dataset.raPref;
       if(key){audio.setPreferences({[key]:input.type==='checkbox'?input.checked:['voice','style','backend'].includes(key)?input.value:Number(input.value)});return;}
       if(input===filter){voices(true);return;}
-      if(input===seek){if(audio.snapshot().owner===kind)audio.seekPercent(Number(input.value));return;}
+      if(input===seek){draggingSeek=false;if(audio.snapshot().owner===kind)audio.seekPercent(Number(input.value));return;}
       if(input.hasAttribute('data-ra-scope')){audio.stopOwner(kind);update(audio.snapshot());savedUI?.refresh();}
     });
     controls.addEventListener('input',event=>{
@@ -314,7 +319,7 @@
     window.StewardNeuralSpeech?.mount(controls);
     savedUI=window.StewardSavedAudioUI?.mount({controls,kind,getSource:sourceForPlay});
     for(const name of ['wheel','touchstart','pointerdown','keydown'])content.addEventListener(name,()=>{
-      content.dataset.narrationScroll='false';audio.userScrolled();
+      content.dataset.narrationScroll='false';audio.userScrolled(kind);
     },{passive:true});
     views.add(api);refreshAppearance();audio.subscribe(update);
     // Native modal sheet: all settings are behind one gear, never in the reading flow.
@@ -341,7 +346,8 @@
     sheetBody.append(appearanceHost,settings,savedPanel);
     settings.id=prefix+'-voice-settings';settings.open=true;settings.hidden=true;
     appearanceHost.hidden=false;
-    settings.querySelector('.reader-settings-scroll').prepend(progress);
+    if(kind==='book'){button('follow').textContent='Recenter';button('follow').classList.add('reader-recenter');progress.append(button('follow'));}
+    else settings.querySelector('.reader-settings-scroll').prepend(progress);
     if(kind==='bible'){
       // Keep book/chapter navigation visible, but place translation and availability with settings.
       const translation=root.querySelector('.bible-translation-slot');
