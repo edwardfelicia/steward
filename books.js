@@ -287,7 +287,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         <h2>${esc(book.title)}</h2>
         <p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
       </div></div>
-      ${book.type==='epub'?`<div class="books-audio-summary books-selected-audio" data-book-audio-summary="${esc(book.id)}" hidden></div>`:''}
+      ${book.type==='epub'?`<div class="books-audio-summary books-selected-audio" data-book-audio-summary="${esc(book.id)}" hidden></div><div class="books-audio-entry"><button type="button" class="btn secondary" data-book-action="audiobook" data-book-audiobook="${esc(book.id)}">Prepare audiobook</button></div>`:''}
       <div class="books-overall-progress">
         <div class="books-overall-caption"><span>${esc(readingStatus(book))}${book.currentPage?" · Page "+book.currentPage:""}</span><strong>${overall}%</strong></div>
         <div class="books-meter books-overall-meter" role="progressbar" aria-label="Overall book reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overall}"><span style="width:${overall}%"></span></div>
@@ -309,12 +309,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         </div>
         <div class="worship-actions books-reading-actions">
           <button type="button" class="btn primary" data-book-action="read-session"
-            data-session="${esc(current.id)}">${book.type==="physical"?"Track this reading":"Read this session"} →</button>
-          <button type="button" class="btn secondary" data-book-action="mark"
-            data-session="${esc(current.id)}">Mark finished ✓</button>
+            data-session="${esc(current.id)}">${book.type==="physical"?"Track this reading":"Continue reading"} →</button>
+          ${book.type==="epub"?`<button type="button" class="btn secondary" data-book-action="listen" data-session="${esc(current.id)}">Listen</button>`:""}
+          ${book.type==="physical"?`<button type="button" class="btn secondary" data-book-action="mark" data-session="${esc(current.id)}">Mark finished ✓</button>`:`<details class="books-inline-complete"><summary>More reading actions</summary><button type="button" class="btn text" data-book-action="mark" data-session="${esc(current.id)}">Mark finished ✓</button></details>`}
         </div>
         ${book.type==="epub"&&book.plan.outlineId?
-          '<p class="books-hint">Your EPUB position and reading progress save automatically as you read. No page numbers or section setup needed.</p>':
+          '<p class="books-hint">Your place is saved automatically.</p>':
           `<form id="books-session-progress-form" class="books-session-progress">
           <label for="books-progress-page">Page reached
             <input id="books-progress-page" name="page" type="number" min="0" max="100000"
@@ -324,11 +324,11 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
               value="${progress}" placeholder="0"></label>
           <button class="btn secondary" type="submit">Save my place</button>
         </form>`}
-        <p class="books-hint">Stop anytime. This stays your next reading until you explicitly finish it.</p>
+        
       </div>`:
       all.length?`<div class="books-current"><strong>Plan complete.</strong>
         <p>Your checkmarks are saved. Revisit your sessions anytime.</p></div>`:
-      `<div class="books-current"><strong>No plan yet.</strong><p>Add a session or import a plan once.</p></div>`}
+      `<div class="books-current">${book.type==="epub"?`<h3>Read at your own pace</h3><div class="worship-actions"><button type="button" class="btn primary" data-book-action="read-free">Continue reading →</button><button type="button" class="btn secondary" data-book-action="listen">Listen</button></div>`:"<strong>No plan yet.</strong><p>Add a session or import a plan once.</p>"}</div>`}
       <details class="books-detail-toggle" id="books-sessions-details"><summary>Reading sessions (${done}/${all.length})</summary>
         <div class="books-sessions">${(schedule?.planDates(book,today)||[]).map(entry=>{
           const item=entry.session,marked=Boolean(book.completed[item.id]);
@@ -347,8 +347,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="quiet-gear" id="books-admin-details" ${!adminDismissed&&(!all.length||preparedPrompt?.bookId===book.id||preview?.bookId===book.id)?"open":""}><summary>Book settings</summary>
-      ${book.type==="epub"?`<div class="worship-actions books-reading-actions"><button type="button" class="btn secondary" data-book-action="audio-settings">Audio settings</button><button type="button" class="btn secondary" data-book-action="manage-audio">Manage saved audio</button></div>`:""}
+      <details class="quiet-gear" id="books-admin-details" ${!adminDismissed&&(!all.length&&book.type!=="epub"||preparedPrompt?.bookId===book.id||preview?.bookId===book.id)?"open":""}><summary>Book settings</summary>
+      ${book.type==="epub"?`<div class="worship-actions books-reading-actions"><button type="button" class="btn secondary" data-book-action="audio-settings">Narration voice &amp; preparation</button><button type="button" class="btn secondary" data-book-action="manage-audio">Manage saved audio</button></div>`:""}
       <details class="books-detail-toggle" id="books-schedule-details">
         <summary>Reading days and schedule · ${esc((book.startDate||today))}
           · ${[...days].filter(n=>n!==0).length} days/week</summary>
@@ -553,6 +553,9 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const details=document.getElementById("books-ai-import");
     if(details)details.open=true;
   }
+  function rememberNarrationVoice(id,voice){const b=books().find(x=>x.id===id);if(!b||b.narrationVoice===(voice||undefined))return true;return modify(all=>{const row=all.find(x=>x.id===id);if(row){if(voice)row.narrationVoice=voice;else delete row.narrationVoice;row.updatedAt=stamp();}});}
+  function rememberFreePosition(id,index){if(!/^\d{1,6}$/.test(String(index)))return;const b=books().find(x=>x.id===id),value="epub-section:"+index;if(!b||b.lastPosition===value)return;modify(all=>{const row=all.find(x=>x.id===id);if(row)row.lastPosition=value;});}
+  async function listenBook(book,voice,sessionId){try{if(voice)rememberNarrationVoice(book.id,voice);const session=sessionId||currentReading(book)?.session?.id||book.plan.sessions[0]?.id||null;await window.StewardBookFiles?.readBook?.(book.id,session,{listen:true});}catch(error){notice(error.message);}}
   async function action(event){
     const button=event.target.closest("[data-book-action]");
     if(!button)return;
@@ -561,12 +564,11 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(kind==="select"){closeAdmin();selectedId=button.dataset.id;adminDismissed=false;preview=null;preparedPrompt=null;render();const d=root.querySelector?.('#books-switch-details');if(d)d.open=false;d?.querySelector('summary')?.focus?.({preventScroll:true});return;}
     const book=selected();
     if(!book)return;
-    if(kind==="audio-settings"){
-      const session=currentReading(book)?.session||book.plan.sessions[0];
-      if(!session){notice("Create a reading plan before preparing book audio.");return;}
-      try{await window.StewardBookFiles?.readBook?.(book.id,session.id);window.StewardLocalReader?.openAudioSettings?.(book.id);}catch(error){notice(error.message);}
-      return;
+    if(kind==="audiobook"||kind==="audio-settings"){
+      window.StewardSavedAudioUI?.openAudiobook?.(book.id);return;
     }
+    if(kind==="listen"){await listenBook(book,book.narrationVoice||window.StewardSavedAudioUI?.bookAudioState?.(book.id)?.voice,button.dataset.session);return;}
+    if(kind==="read-free"){try{await window.StewardBookFiles?.readBook?.(book.id);}catch(error){notice(error.message);}return;}
     if(kind==="manage-audio"){
       if(!window.StewardSavedAudio?.bookSummary?.(book.id)?.count){notice("No saved narration for this book on this device.");return;}
       window.StewardSavedAudioUI?.manageBook?.(book.id);return;
@@ -873,6 +875,6 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({closeAdmin,render,aiPrompt,parseImport,openFromToday,
     createFromEpub,createFromPdf,cancelNewEpub,showAutomaticEpubPlan,showEpubPrompt,
-    saveSessionProgress,saveSessionMapping,savePageMapping,completeSession});
+    saveSessionProgress,saveSessionMapping,savePageMapping,completeSession,rememberNarrationVoice,rememberFreePosition,listenBook});
   render();
 })();

@@ -557,3 +557,7 @@
 #release-install-dialog .modal-actions{margin-top:18px;flex-wrap:wrap}
 #release-install-dialog button{min-height:44px}
 @media(max-width:420px){#release-install-dialog{padding:20px}#release-install-dialog .modal-actions>button{flex:1}}
+
+.today-focused-actions .today-task-options{flex:1;min-width:120px}
+.today-task-options>summary,.today-other-tasks>summary{cursor:pointer;color:var(--muted);font-size:12px}
+.today-other-tasks>summary{min-height:44px;display:flex;align-items:center}

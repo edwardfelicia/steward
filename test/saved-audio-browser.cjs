@@ -28,7 +28,7 @@ async function setup(noModel=false){
  return {context,page,errors};
 }
 async function bible(page,ref='John 1:1-3'){await page.evaluate(ref=>window.StewardBible.open(ref),ref);await page.waitForSelector('.bible-verse');}
-async function gear(page,owner='bible'){await page.locator(owner==='bible'?'[data-bible-action="reading-options"]':'[data-reader-action="appearance"]').click();await page.locator('#reader-'+owner+'-settings [data-reader-settings-tab="saved"]').click();}
+async function gear(page,owner='bible'){await page.locator(owner==='bible'?'[data-bible-action="reading-options"]':'[data-reader-action="appearance"]').click();await page.locator('#reader-'+owner+'-settings [data-reader-settings-tab="saved"]').click();if(owner==='book')await page.locator('#reader-book-audio .reader-whole-options>summary').click();}
 async function done(page,owner='bible'){await page.locator('#reader-'+owner+'-settings [data-reader-settings-close]').click();}
 async function waitSaved(page){await page.waitForFunction(()=>window.StewardSavedAudio.list().length===1);await page.waitForTimeout(100);}
 try{
@@ -199,18 +199,35 @@ try{
  await p.locator('#reader-book-audio [data-ra="play"]').click();
  await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.saved);
  assert.equal(await p.evaluate(()=>__renders),completeRenders,'later portion plays saved whole-book audio');
- await p.evaluate(()=>StewardReaderAudio.stop());await gear(p,'book');
- await wholeVoice.selectOption('bf_emma');const beforeEmma=await p.evaluate(()=>window.__batchVoices?.length||0);
- await p.locator('#reader-book-audio [data-saved="whole"]').click();
- await p.waitForFunction(()=>StewardLocalReader.queueStatus().jobs.some(j=>j.voice==='bf_emma'&&j.state==='ready'),null,{timeout:45000});
- assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().voice.key),playbackVoice,'Preparation does not silently switch the playback voice');
- assert.ok((await p.evaluate(n=>(window.__batchVoices||[]).slice(n),beforeEmma)).every(v=>v==='bf_emma'),'Selected alternate voice reaches the renderer');
- assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),4,'Two complete voices kept independently');
- await p.locator('#reader-book-audio [data-saved="whole-listen-voice"]').click();
- assert.match(await p.evaluate(()=>StewardReaderAudio.snapshot().voice.key),/bf_emma/);
- await done(p,'book');await p.evaluate(()=>StewardLocalReader.close());
+ await p.evaluate(()=>{StewardReaderAudio.stop();StewardLocalReader.close();});
  await p.evaluate(()=>document.querySelector('[data-tab="books"]').click());
  await p.waitForSelector('#screen-books:not([hidden])');
+ assert.equal(await p.locator('[data-book-audiobook]').isVisible(),false,'Ready preferred audio removes the routine preparation action');
+ await p.locator('#books-admin-details>summary').click();
+ await p.locator('[data-book-action="audio-settings"]').click();
+ const cardDialog=p.locator('.audiobook-dialog[open]');await cardDialog.waitFor({state:'visible'});
+ assert.equal(await p.locator('#local-reader-dialog[open]').count(),0,'Preparation does not open a book reader');
+ const currentDefault=await p.evaluate(()=>StewardReaderAudio.snapshot().prefs.voice);
+ await cardDialog.locator('[data-audiobook-voice]').selectOption('bf_emma');
+ const beforeEmma=await p.evaluate(()=>window.__batchVoices?.length||0);
+ await cardDialog.locator('[data-audiobook-prepare]').click();
+ await p.waitForFunction(()=>document.querySelector('[data-audiobook-prepare]')?.textContent==='Start preparation');
+ assert.match(await cardDialog.locator('[data-audiobook-review]').textContent(),/Estimated additional audio/);
+ assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs.some(j=>j.voice==='bf_emma')),false,'Storage review precedes confirmation');
+ await p.screenshot({path:'test-output/audiobook-prepare-360.png',fullPage:true});
+ await cardDialog.locator('[data-audiobook-prepare]').click();await cardDialog.waitFor({state:'hidden'});
+ await p.waitForFunction(()=>StewardLocalReader.queueStatus().jobs.some(j=>j.voice==='bf_emma'&&j.state==='ready'),null,{timeout:45000});
+ assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().prefs.voice),currentDefault,'Preparing a book does not alter default Bible voice');
+ assert.equal(await p.evaluate(id=>StewardBridge.snapshot().books.find(b=>b.id===id).narrationVoice,bookId),'bf_emma');
+ const emmaCalls=await p.evaluate(n=>(window.__batchVoices||[]).slice(n),beforeEmma);
+ assert.ok(emmaCalls.length&&emmaCalls.every(v=>v==='bf_emma'),'Explicit selected voice reaches renderer');
+ assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),4,'Two complete voices kept independently');
+ const afterPreparation=await p.evaluate(()=>__renders);
+ await p.locator('[data-book-action="listen"]').click();
+ await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.saved&&StewardReaderAudio.snapshot().voice?.key.includes('bf_emma'));
+ assert.equal(await p.evaluate(()=>__renders),afterPreparation,'Listen reuses prepared voice without a new preparation');
+ await p.evaluate(()=>StewardLocalReader.close());
+ assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().prefs.voice),currentDefault,'Closing the book restores the default voice');
  await p.evaluate(()=>{StewardBridge.updateBooks(all=>all.push({id:'book-other-choice',title:'Another physical book',author:'Another Author',type:'physical',plan:{title:'',sessions:[]},completed:{},history:[],daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:StewardBridge.dayKey(),updatedAt:new Date().toISOString()}));});
  await p.locator('#books-switch-details>summary').click();
  const card=p.locator('.books-choice').filter({has:p.locator('[data-book-audio-summary]')});
@@ -239,6 +256,19 @@ try{
  assert.equal(await p.evaluate(async id=>!!(await StewardBookFiles.get(id)),bookId),true,'original EPUB preserved');
  assert.equal(await p.evaluate(id=>Object.keys(StewardBridge.snapshot().books.find(b=>b.id===id).completed).length,bookId),2,'completed reading history preserved');
  await p.screenshot({path:'test-output/saved-book-reading-360.png',fullPage:true});
+ // A new, unplanned EPUB can reach its single preparation review directly.
+ const freeId=await p.evaluate(async data=>{const file=new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],'unplanned.epub',{type:'application/epub+zip'}),outline=await StewardLocalReader.inspectEpub(file),id=StewardBooks.createFromEpub(outline);await StewardBookFiles.put({id,kind:'epub',name:file.name,size:file.size,blob:file,outline});return id;},epub);
+ await p.locator('[data-book-audiobook]').click();const freeDialog=p.locator('.audiobook-dialog[open]');
+ await freeDialog.locator('[data-audiobook-prepare]').click();
+ await p.waitForFunction(()=>document.querySelector('[data-audiobook-prepare]')?.textContent==='Start preparation');
+ await freeDialog.locator('[data-audiobook-close]').click();await freeDialog.waitFor({state:'hidden'});
+ assert.equal(await p.evaluate(id=>StewardLocalReader.queueStatus().jobs.some(j=>j.bookId===id),freeId),false,'Cancel review does not queue or create audio');
+ assert.equal(await p.evaluate(id=>StewardBridge.snapshot().books.find(b=>b.id===id).plan.sessions.length,freeId),0);
+ await p.locator('[data-book-action="read-free"]').click();await p.waitForSelector('#local-reader-body .books-epub-chapter');
+ await p.locator('[data-reader-action="next"]').click();await p.waitForFunction(id=>StewardBridge.snapshot().books.find(b=>b.id===id).lastPosition==='epub-section:1',freeId);
+ await p.evaluate(()=>StewardLocalReader.close());
+ await p.locator('[data-book-action="read-free"]').click();await p.waitForFunction(()=>document.querySelector('#local-reader-body').textContent.includes('Another section'));
+ await p.evaluate(()=>StewardLocalReader.close());
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no mobile horizontal overflow');
  assert.equal(a.errors.length,0,a.errors.join('\n'));assert.equal(b.errors.length,0,b.errors.join('\n'));
  console.log('Saved narration PASS: opt-in save, no autoplay, reopen/reload reuse, offline replay, source/voice integrity, private transfer, fresh no-model playback, corrupt/wrong-source rejection, owner isolation, cancelled save, deletion and EPUB controls.');

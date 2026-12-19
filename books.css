@@ -273,3 +273,20 @@
 .books-library-search{display:grid;gap:6px;margin-top:12px;font-size:12px;color:var(--muted)}
 .books-library-search input{width:100%;min-height:44px;border:1px solid var(--line-strong);border-radius:9px;padding:10px 12px;color:var(--ink);background:var(--paper)}
 .books-choice:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* A single preparation card, accessible from the book without opening its reader. */
+.audiobook-dialog{width:min(460px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:20px;box-sizing:border-box}
+.audiobook-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.audiobook-head h2{margin:0;font-size:1.45rem}
+.audiobook-book{margin:6px 0 16px;color:var(--muted);overflow-wrap:anywhere}
+.audiobook-voice{display:grid;gap:6px;font-weight:650;font-size:13px}
+.audiobook-dialog select{width:100%;min-width:0;min-height:44px;padding:8px;border-radius:9px;border:1px solid var(--line);color:var(--ink);background:var(--paper);font:inherit}
+.audiobook-review{background:var(--soft);border-radius:10px;padding:12px;margin:12px 0;font-size:13px;line-height:1.55}
+.audiobook-actions{display:flex;gap:8px;justify-content:flex-end;margin:12px 0}
+.audiobook-actions>.primary{flex:1}
+.audiobook-dialog [hidden],.books-audio-entry button[hidden]{display:none!important}
+.audiobook-advanced{margin-top:16px}
+.audiobook-advanced label{display:grid;gap:6px;margin-top:10px}
+.books-audio-entry:has(button[hidden]){display:none}
+.books-inline-complete{font-size:12px;color:var(--muted);flex-basis:100%}
+.books-inline-complete summary{cursor:pointer}

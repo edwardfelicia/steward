@@ -72,7 +72,7 @@
       <details class="reader-audio-options">
         <summary>Voice &amp; playback settings</summary>
         <div class="reader-settings-scroll">
-          <p class="reader-help">Choose your voice, pace and skip interval. Automatic prefers Michael (US male) when natural voices are installed; use More voices and downloads to set up the pack.</p>
+          <p class="reader-help">Voice, speed and volume. Your playback choices are remembered.</p>
           <div class="reader-preparation-card">
             <strong>Smoother natural listening</strong>
             <p class="reader-help">Listen prepares audio ahead. For a slower phone, prepare the current reading first, then tap Listen. Audio is temporary unless you use Prepare & save. Saved narration can be reused after reopening the reading.</p>
@@ -215,7 +215,8 @@
         !hasText?unavailable:!s.voice?(s.prefs.voice?'Selected voice unavailable. Open Voice & playback to choose another.':'No on-device English voice yet. Open Voice & playback, then Refresh voices or install a voice pack.'):
         'Ready - '+s.voice.name+' ('+s.voice.lang+'). Reading checkmarks stay manual.';
       const text=own&&s.message?s.message:fallback;
-      controls.dataset.audioAlert=String((own&&['error','buffering','preparing'].includes(s.state))||(!s.voice&&hasText));
+      controls.dataset.audioAlert=String((own&&['error','buffering','preparing','ended'].includes(s.state))||(!s.voice&&hasText)||own&&/sleep timer finished/i.test(s.message||''));
+      controls.dataset.hasText=String(hasText);
       if(status.textContent!==text)status.textContent=text;
       progress.hidden=!own||!s.total||s.preview;
       if(own&&s.total&&!s.preview){
@@ -333,20 +334,21 @@
     const savedPanel=document.createElement('section');savedPanel.id=prefix+'-saved-settings';savedPanel.className='reader-saved-panel';savedPanel.hidden=true;
     const scroll=settings.querySelector('.reader-settings-scroll'),grid=scroll.querySelector('.reader-settings-grid');
     const card=scroll.querySelector('.reader-saved-card'),prepCard=scroll.querySelector('.reader-preparation-card');
-    if(card)savedPanel.append(card);if(prepCard)savedPanel.append(prepCard);
+    if(card)savedPanel.append(card);
+    if(prepCard){const extra=document.createElement('details');extra.className='reader-advanced';extra.innerHTML='<summary>Temporary reading preparation</summary>';extra.append(prepCard);savedPanel.append(extra);}
     const voiceDetails=document.createElement('details');voiceDetails.className='reader-advanced reader-more-voices';voiceDetails.innerHTML='<summary>More voices and downloads</summary><div class="reader-settings-grid"></div>';
     const voiceGrid=voiceDetails.lastElementChild;
     for(const selector of ['[data-ra-filter]','[data-ra-search]']){const field=grid.querySelector(selector)?.closest('label');if(field)voiceGrid.append(field);}
     const count=grid.querySelector('[data-ra-voice-count]');if(count)voiceGrid.append(count);
     const pack=scroll.querySelector('.reader-neural-card');if(pack)voiceDetails.append(pack);
     const advanced=document.createElement('details');advanced.className='reader-advanced';advanced.innerHTML='<summary>Advanced playback controls</summary><div class="reader-settings-grid"></div><div class="reader-secondary-actions"></div>';
-    for(const key of ['pitch','pauseMs','highlight','remember','backend']){const field=grid.querySelector('[data-ra-pref="'+key+'"]')?.closest('label');if(field)advanced.children[1].append(field);}
+    for(const key of ['pitch','pauseMs','highlight','remember','backend','style','pocket','autoNext','bookFollow','follow']){const field=grid.querySelector('[data-ra-pref="'+key+'"]')?.closest('label');if(field)advanced.children[1].append(field);}
     for(const key of ['previous','next','restart','selection','reset','follow','voices']){const node=button(key);if(node)(key==='voices'?voiceDetails:advanced.lastElementChild).append(node);}
     scroll.append(voiceDetails,advanced);
     sheetBody.append(appearanceHost,settings,savedPanel);
     settings.id=prefix+'-voice-settings';settings.open=true;settings.hidden=true;
     appearanceHost.hidden=false;
-    if(kind==='book'){button('follow').textContent='Recenter';button('follow').classList.add('reader-recenter');progress.append(button('follow'));}
+    if(kind==='book'){const card=controls.querySelector('[data-whole-card]');if(card){const wrapper=document.createElement('details');wrapper.className='reader-advanced reader-whole-options';wrapper.innerHTML='<summary>Whole-book recording options</summary>';card.before(wrapper);wrapper.append(card);const shortcut=document.createElement('button');shortcut.type='button';shortcut.className='reader-audiobook-shortcut';shortcut.textContent='Audiobook preparation';shortcut.onclick=()=>{const id=source?.catalog?.bookId;if(id)window.StewardSavedAudioUI?.openAudiobook?.(id);};wrapper.before(shortcut);const sync=()=>{shortcut.hidden=!source?.catalog?.bookId;};audio.subscribe(sync);window.addEventListener('steward:whole-audio',sync);}button('follow').textContent='Recenter';button('follow').classList.add('reader-recenter');progress.append(button('follow'));}
     else settings.querySelector('.reader-settings-scroll').prepend(progress);
     if(kind==='bible'){
       // Keep book/chapter navigation visible, but place translation and availability with settings.
@@ -380,6 +382,7 @@
     }
     function closeSettings(restoreFocus=true){
       if(!sheet.open)return;
+      for(const details of sheet.querySelectorAll('details.reader-advanced[open]'))details.open=false;
       sheet.close();gear?.setAttribute('aria-expanded','false');
       if(restoreFocus&&gear?.isConnected)gear.focus({preventScroll:true});
     }

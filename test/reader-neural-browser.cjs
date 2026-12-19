@@ -63,7 +63,8 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   await page.locator('#reader-book-settings [data-reader-settings-tab="voice"]').click();
   // Prepare first: actual UI, no auto-play, then continuous playback of all paragraphs.
   await page.locator('#reader-book-settings [data-reader-settings-tab="saved"]').click();
-   await page.locator('#reader-book-audio [data-ra="prepare"]').click();
+  await page.locator('#reader-book-saved-settings details').filter({has:page.locator('[data-ra="prepare"]')}).locator(':scope > summary').click();
+  await page.locator('#reader-book-audio [data-ra="prepare"]').click();
   await page.waitForFunction(()=>['ready','error'].includes(window.StewardReaderAudio.snapshot().state),null,{timeout:180000});
   assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'ready');
   const prepared=await page.evaluate(()=>window.StewardReaderAudio.snapshot().buffer.generated);

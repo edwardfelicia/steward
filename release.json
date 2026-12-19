@@ -1,6 +1,19 @@
 {
-  "version": 52,
+  "version": 53,
   "history": [
+    {
+      "version": 53,
+      "date": "2026-12-19",
+      "title": "Configure once, use every day",
+      "priority": "normal",
+      "changes": [
+        "Prepare an audiobook directly from Books, without opening a reader or creating a reading plan first. Choose and preview a natural voice, review additional storage once, then queue only missing audio. Resume verified checkpoints and use the existing encrypted Drive restoration path before generating missing portions.",
+        "Remember a preferred natural voice per book without replacing the Bible's default voice. A ready book uses Listen instead of another preparation prompt. EPUBs without a reading plan can be opened at their saved section; plan completion remains explicit.",
+        "Reduce reader clutter: compact listening feedback, common playback preferences first, and temporary preparation, additional recording controls, voice downloads and technical tuning behind disclosures. Keep centered spoken text and synchronized progress.",
+        "Private worship shows one current step with optional jump controls; family session preparation and hymn/catechism adjustments are behind contextual settings. Today keeps the next reading and priority prominent, with optional study and priority administration on demand."
+      ],
+      "prs": []
+    },
     {
       "version": 52,
       "date": "2026-12-19",
