@@ -287,7 +287,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         <h2>${esc(book.title)}</h2>
         <p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
       </div></div>
-      ${book.type==='epub'?`<div class="books-audio-summary books-selected-audio" data-book-audio-summary="${esc(book.id)}" hidden></div><div class="books-audio-entry"><button type="button" class="btn secondary" data-book-action="audiobook" data-book-audiobook="${esc(book.id)}">Prepare audiobook</button></div>`:''}
+      ${book.type==='epub'?`<div class="books-audio-summary books-selected-audio" data-book-audio-summary="${esc(book.id)}" hidden></div><section class="books-audio-entry books-voice-card" data-book-voice-card="${esc(book.id)}" aria-label="Narration and audiobook preparation"><label class="audiobook-voice">Narration voice<select data-book-voice-picker aria-label="Book narration voice" disabled><option>Checking voices…</option></select></label><div class="books-voice-actions"><button type="button" class="btn secondary" data-book-voice-preview disabled>Preview voice</button><button type="button" class="btn primary" data-book-action="audiobook" data-book-audiobook="${esc(book.id)}">Prepare audiobook</button></div><button type="button" class="btn secondary" data-book-voice-download hidden>Download natural voices</button><p class="books-hint" data-book-voice-status role="status"></p></section>`:''}
       <div class="books-overall-progress">
         <div class="books-overall-caption"><span>${esc(readingStatus(book))}${book.currentPage?" · Page "+book.currentPage:""}</span><strong>${overall}%</strong></div>
         <div class="books-meter books-overall-meter" role="progressbar" aria-label="Overall book reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overall}"><span style="width:${overall}%"></span></div>
@@ -565,7 +565,8 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const book=selected();
     if(!book)return;
     if(kind==="audiobook"||kind==="audio-settings"){
-      window.StewardSavedAudioUI?.openAudiobook?.(book.id);return;
+      const voice=kind==='audiobook'?button.closest('[data-book-voice-card]')?.querySelector('[data-book-voice-picker]')?.value:undefined;
+      window.StewardSavedAudioUI?.openAudiobook?.(book.id,voice);return;
     }
     if(kind==="listen"){await listenBook(book,book.narrationVoice||window.StewardSavedAudioUI?.bookAudioState?.(book.id)?.voice,button.dataset.session);return;}
     if(kind==="read-free"){try{await window.StewardBookFiles?.readBook?.(book.id);}catch(error){notice(error.message);}return;}
