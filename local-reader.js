@@ -730,19 +730,26 @@
     if(!j)return null;
     const live=run?.job.key===j.key&&!run.stopped;
     const ids=new Set(store().list().map(r=>r.id));
-    const ready=j.state==='ready'&&j.verifiedIds?.every(id=>ids.has(id));
-    return {...j,state:live?'preparing':j.state==='ready'?(ready?'ready':'paused'):j.auto?'queued':'paused',
-      message:live?run.message:j.state==='ready'&&!ready?'Some saved audio is missing. Resume to restore it.':j.auto&&!canRender(j)?'Waiting for the natural voice pack. Install it in Playback.':j.message||'',segment:live?run.segment:j.segment||0,segments:live?run.segments:j.segments||0};
+    const verified=(j.verifiedIds||[]).filter(id=>ids.has(id));
+    const ready=j.state==='ready'&&!j.needsCheck&&j.total>0&&verified.length===j.total;
+    const done=j.state==='ready'?verified.length:j.done;
+    const needsCheck=!!j.needsCheck&&!live;
+    return {...j,done,needsCheck,state:live?'preparing':j.state==='ready'?(ready?'ready':'paused'):j.auto?'queued':'paused',
+      message:live?run.message:needsCheck?'Book or saved audio changed. Check this recording again.':j.state==='ready'&&!ready?'Some saved audio is missing. Resume to restore it.':j.auto&&!canRender(j)?'Waiting for the natural voice pack. Install it in Playback.':j.message||'',segment:live?run.segment:j.segment||0,segments:live?run.segments:j.segments||0};
   }
-  function queueStatus(){return {available:enabled(),jobs:jobs.map(publicJob),scanning:scanning?{bookId:scanning.bookId,title:scanning.title,message:scanning.message}:null,
+  function queueStatus(){return {available:enabled(),jobs:jobs.map(publicJob),scanning:scanning?{bookId:scanning.bookId,title:scanning.title,voice:scanning.voice,message:scanning.message}:null,
     updateHeld:updateHold,updateSettling:!!run||holding||commandCount>0,
     prepMode:window.StewardPreparation?.mode()||'auto',prepLanes:run?.renderer?.count||1,keepAwake:keepAwake(),wakeSupported:!!navigator.wakeLock?.request,wakeActive:!!wake,otherTab:!holding&&!!timer&&jobs.some(j=>j.auto&&j.state!=='ready')};}
-  function wholeStatus(){
+  function wholeJobs(){
+    const local=active,bookId=local?.catalog?.bookId;
+    if(!bookId||local.kind!=='epub'||!local.contents?.editionHash||loadedEpoch!==scope()?.epoch)return [];
+    return jobs.filter(j=>j.bookId===bookId&&j.edition===local.contents.editionHash&&j.useUnits===!!local.unitMode&&j.outlineId===(local.unitMode?local.catalog.outlineId:'')).map(publicJob);
+  }
+  function wholeStatus(voice=audio()?.snapshot().voice?.key?.split('|')[0].replace(/^kokoro:/,'')){
     const available=!!(active?.kind==='epub'&&active.catalog?.bookId&&active.contents?.editionHash),bookId=active?.catalog?.bookId||'';
-    const voice=audio()?.snapshot().voice?.key?.split('|')[0].replace(/^kokoro:/,'');
-    const match=jobs.find(j=>j.bookId===bookId&&j.edition===active?.contents?.editionHash&&j.voice===voice&&j.useUnits===!!active?.unitMode&&j.outlineId===(active?.unitMode?active.catalog.outlineId:''));
-    if(scanning?.bookId===bookId)return {available,bookId,state:'scanning',message:scanning.message,done:0,total:0};
-    return {available,bookId,...(publicJob(match)||{state:'idle',message:'',done:0,total:0})};
+    const match=wholeJobs().find(j=>j.voice===voice);
+    if(scanning?.bookId===bookId&&scanning.voice===voice)return {available,bookId,voice,state:'scanning',message:scanning.message,done:0,total:0};
+    return {available,bookId,voice,...(match||{state:'idle',message:'',done:0,total:0})};
   }
   function setPrepMode(value){
     window.StewardPreparation.setMode(value);halt('Preparation mode changed. Resuming from saved segments.');wholeNotify();schedule();
@@ -793,7 +800,7 @@
   async function resumeJob(key){
     try{await command(async guard=>{
       const j=jobs.find(x=>x.key===key);if(!j)return;
-      const next={...j,auto:true,state:'queued',message:'Queued. Checking saved audio before continuing.'};
+      const next={...j,auto:true,dismissed:false,state:'queued',message:'Queued. Checking saved audio before continuing.'};
       await store().queueWrite(next,guard);updateLocal(next);changed();
     });}catch(e){noticeError(e);}finally{schedule();}
   }
@@ -804,8 +811,12 @@
       await store().queueRemove([key],guard);jobs=jobs.filter(j=>j.key!==key);changed();
     });}catch(e){noticeError(e);}finally{schedule();}
   }
-  function pauseWhole(){const j=wholeStatus();if(j.key)return pauseJob(j.key);}
-  function cancelWhole(){const j=wholeStatus();if(j.key)return cancelJob(j.key);}
+  async function dismissReady(key){
+    try{await command(async guard=>{const j=jobs.find(x=>x.key===key);if(!j||publicJob(j).state!=='ready')return;
+      const next={...j,dismissed:true};await store().queueWrite(next,guard);updateLocal(next);changed();});}catch(e){noticeError(e);}
+  }
+  function pauseWhole(voice){const j=wholeStatus(voice);if(j.key)return pauseJob(j.key);}
+  function cancelWhole(voice){const j=wholeStatus(voice);if(j.key)return cancelJob(j.key);}
   async function continuePreparedAudio(voice){
     // Never generate or download new audio after a passive auto-advance.
     // Respect the current planned range; no completion or next-session mutation.
@@ -828,8 +839,8 @@
     if(scanning?.bookId===id){++serial;scanning=null;wholeNotify();}
     await command(async guard=>{
       if(run?.job.bookId===id)halt('Book file or audio changed. Resume when ready.');
-      for(const j of jobs.filter(x=>x.bookId===id&&x.state!=='ready')){
-        const next={...j,auto:false,state:'paused',message:'Book file or audio changed. Resume when ready.'};
+      for(const j of jobs.filter(x=>x.bookId===id)){
+        const next={...j,auto:false,needsCheck:true,state:'paused',message:'Book file or audio changed. Resume when ready.'};
         await store().queueWrite(next,guard);updateLocal(next);
       }changed();
     });schedule();
@@ -889,26 +900,27 @@
     if(!doc.words.length||doc.words.length>3600||!c.length||c.length>500)throw Error('One EPUB section is too long to save safely. Use an automatic unit plan with smaller portions.');
     return c;
   }
-  async function prepareWhole(){
+  async function prepareWhole(requestedVoice){
     if(updateHold)throw Error('Narration is paused for the Steward update.');
-    const local=active,selected=audio().snapshot(),voice=selected.voice?.key?.split('|')[0].replace(/^kokoro:/,'');
-    if(!wholeStatus().available||!enabled())throw Error('Open a local EPUB in a browser that supports saved narration tasks.');
-    if(!selected.voice?.key?.startsWith('kokoro:')||!canRender({voice}))throw Error('Choose and install a natural voice in Playback first.');
-    const state=wholeStatus();if(state.key&&state.state!=='ready'){if(state.state==='paused')await resumeJob(state.key);return;}
-    if(scanning)return;
+    const local=active,selected=audio().snapshot(),voice=requestedVoice||selected.voice?.key?.split('|')[0].replace(/^kokoro:/,'');
+    if(!wholeStatus(voice).available||!enabled())throw Error('Open a local EPUB in a browser that supports saved narration tasks.');
+    const chosen=engine()?.voices().find(v=>v.voiceURI==='kokoro:'+voice);
+    if(!chosen)throw Error('Choose an installed natural voice. Download the natural voice pack in Playback if needed.');
+    const state=wholeStatus(voice);if(state.key&&state.state!=='ready'){if(state.state==='paused')await resumeJob(state.key);return;}
+    if(scanning)throw Error('A book is being checked for storage. Try again when that check finishes.');
     const e=scope().epoch,id=++serial;
     const job={bookId:local.catalog.bookId,title:local.title,edition:local.contents.editionHash,useUnits:!!local.unitMode,
       outlineId:local.unitMode?local.catalog.outlineId:'',voice,backend:selected.prefs.backend,createdAt:Date.now(),auto:true,state:'queued',done:0,total:0,verifiedIds:[],segment:0,segments:0};
     job.key=await store().hash(JSON.stringify([job.bookId,job.edition,job.useUnits,job.outlineId,job.voice]));if(!sameEpoch(e)||id!==serial||updateHold)return;
-    scanning={bookId:job.bookId,title:job.title,message:'Checking readable sections and storage...'};wholeNotify();
+    scanning={bookId:job.bookId,title:job.title,voice:job.voice,message:'Checking readable sections and storage...'};wholeNotify();
     const check=()=>{if(id!==serial||!sameEpoch(e)||leaving||updateHold)throw Error('Preparation setup interrupted.');};
     try{
       const ctx=await context(job,check);let words=0,already=0;
-      for await(const doc of documents(job,ctx,check)){chunksFor(doc);job.total++;const existing=await store().lookup(doc,voice);check();if(existing)already++;else words+=doc.words.length;}
+      for await(const doc of documents(job,ctx,check)){chunksFor(doc);job.total++;const existing=await store().lookup(doc,voice);check();if(existing){already++;job.verifiedIds.push(existing.id);}else words+=doc.words.length;}
       if(!job.total)throw Error('There is no supported readable EPUB text.');
       const space=await store().space();check();
       const estimate=words*16000,warning=estimate>space.available?'\n\nEstimated size exceeds the current allowance. Increase it or free space if needed; preparation stops safely at the limit.':'';
-      if(!window.confirm('Prepare the whole EPUB in '+selected.voice.name+'?\n\n'+job.total+' readable portions, '+already+' already saved. Estimated additional audio (uncompressed upper estimate): '+mib(estimate)+'. Available: '+mib(space.available)+'.'+warning+'\n\nYou may leave the reader and continue using Steward. The browser may suspend work when the app is hidden or closed. Saved checkpoints will resume when Steward reopens. Narration stays on this device unless you enabled encrypted Drive archives. Preparation does not mark reading complete.'))return;
+      if(!window.confirm('Prepare the whole EPUB in '+chosen.name+'?\n\n'+job.total+' readable portions, '+already+' already saved. Estimated additional audio (uncompressed upper estimate): '+mib(estimate)+'. Available: '+mib(space.available)+'.'+warning+'\n\nYou may leave the reader and continue using Steward. The browser may suspend work when the app is hidden or closed. Saved checkpoints will resume when Steward reopens. Narration stays on this device unless you enabled encrypted Drive archives. Preparation does not mark reading complete.'))return;
       check();job.done=already;job.message='Queued. Checking saved portions.';
       await command(async guard=>{check();await store().queueWrite(job,()=>guard()&&sameEpoch(e)&&id===serial);updateLocal(job);changed();});
       try{navigator.storage?.persist?.().catch(()=>{});}catch{}
@@ -925,6 +937,7 @@
       const ctx=await context(job,check);check();
       const drive=window.StewardDriveArchive;if(drive?.status().connected){await drive.refresh(true);check();}
       let verified=[],done=0;
+      const known=new Set((job.verifiedIds||[]).filter(id=>store().list().some(r=>r.id===id)));
       // Previously saved portions and individual WAV segments are checked, not regenerated.
       for await(const doc of documents(job,ctx,check)){
         check();if(!bookOf(job.bookId))throw Error('This book was removed from your library. Cancel its task.');const chunks=chunksFor(doc);let meta=await store().lookup(doc,job.voice);check();
@@ -935,7 +948,7 @@
         }else{
           let draft=await store().draftLoad(job,doc,valid);check();
           r.segment=draft.chunks.length;r.segments=chunks.length;
-          await checkpoint({done:Math.max(job.done,done),segment:r.segment,segments:r.segments});
+          await checkpoint({done:known.size,verifiedIds:[...known],segment:r.segment,segments:r.segments});
           const prep=window.StewardPreparation;
           let count=r.forceSingle?1:prep.lanes(job.backend),i=draft.chunks.length;
           while(i<chunks.length){
@@ -962,12 +975,12 @@
           }
           meta=await store().save({doc,voice:job.voice,chunks:draft.chunks},valid,draft.id);check();
         }
-        verified.push(meta.id);done++;r.segment=r.segments=0;
-        await checkpoint({done:Math.max(job.done,done),verifiedIds:verified,segment:0,segments:0});
+        verified.push(meta.id);known.add(meta.id);done++;r.segment=r.segments=0;
+        await checkpoint({done:known.size,verifiedIds:[...known],segment:0,segments:0});
         info(done+' of '+job.total+' portions verified and saved.');
       }
       check();if(done!==job.total)throw Error('Readable portion count changed. Cancel and prepare the matching edition.');
-      await checkpoint({state:'ready',auto:false,done,verifiedIds:verified,segment:0,segments:0,message:'Whole book audio ready.'});
+      await checkpoint({state:'ready',auto:false,needsCheck:false,done,verifiedIds:verified,segment:0,segments:0,message:'Whole book audio ready.'});
     }catch(err){
       if(valid()){
         try{await checkpoint({auto:false,state:'paused',message:err.message+' Saved checkpoints are kept. Resume to retry.'});}catch{}
@@ -1001,6 +1014,6 @@
   audio()?.subscribe?.(()=>{if(!audioBusy()&&jobs.some(j=>j.auto))schedule();});
   // Load only after the real account scope is restored; no stale marker inference.
   if(enabled())void restoreQueue();
-  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,cancelWhole,wholeStatus,cancelBookAudio,openAudioSettings,
-    queueStatus,pauseJob,resumeJob,cancelJob,setKeepAwake,setPrepMode,suspendQueue,holdForUpdate,releaseUpdateHold,pauseBookQueue,continuePreparedAudio});
+  window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,cancelWhole,wholeStatus,wholeJobs,cancelBookAudio,openAudioSettings,
+    queueStatus,pauseJob,resumeJob,cancelJob,dismissReady,setKeepAwake,setPrepMode,suspendQueue,holdForUpdate,releaseUpdateHold,pauseBookQueue,continuePreparedAudio});
 })();

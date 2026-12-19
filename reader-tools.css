@@ -189,3 +189,6 @@ body>#narration-queue:not([open]) .narration-queue-body{display:none}
 #reader-book-audio>.reader-audio-progress input[type=range]{flex:1;min-width:80px;width:auto;min-height:28px}
 #reader-book-audio .reader-recenter:not([hidden]){min-height:32px;padding:3px 8px;font-size:11px}
 #local-reader-body[data-listening-follow="true"]>.books-epub-chapter{padding-block:var(--reading-follow-pad,0px)}
+
+.whole-voice-choice{display:grid;gap:6px;font-size:12px;font-weight:650;margin:12px 0 8px;color:var(--rt-ink)}
+.whole-voice-choice select{max-width:100%;width:100%;min-height:44px;padding:8px 10px;background:var(--rt-bg);color:var(--rt-ink);border:1px solid var(--rt-line);border-radius:9px;font:inherit}

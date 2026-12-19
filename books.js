@@ -266,6 +266,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     },0);
     return sessions.every(s=>book.completed[s.id])?100:Math.min(99,Math.round(earned/sessions.length*100));
   }
+  function libraryChoice(book){
+    const overall=overallReadingProgress(book),chosen=book.id===selectedId;
+    const searchable=[book.title,book.author,book.type,book.edition].filter(Boolean).join(' ').toLowerCase();
+    return `<button class="books-pill books-choice ${chosen?'chosen':''}" type="button" data-book-action="select" data-id="${esc(book.id)}" data-book-search="${esc(searchable)}" aria-pressed="${chosen}"><span class="books-choice-top"><span class="books-choice-format" aria-hidden="true">${esc(book.type==='physical'?'PRINT':book.type.toUpperCase())}</span><span class="books-choice-selected">${chosen?'Selected ✓':'Choose →'}</span></span><span class="books-choice-title">${esc(book.title)}</span>${book.author?`<small class="books-choice-author">${esc(book.author)}</small>`:''}<span class="books-choice-reading"><span>${esc(readingStatus(book))}</span>${book.plan.sessions.length?`<strong>${overall}% read</strong>`:''}</span>${book.plan.sessions.length?`<span class="books-meter" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overall}"><span style="width:${overall}%"></span></span>`:''}${book.type==='epub'?`<span class="books-audio-summary" data-book-audio-summary="${esc(book.id)}" hidden></span>`:''}</button>`;
+  }
+  function filterLibrary(){const input=root.querySelector?.('#books-library-search');if(!input)return;const q=input.value.trim().toLowerCase();let found=0;for(const row of root.querySelectorAll('[data-book-search]')){row.hidden=!!q&&!row.dataset.bookSearch.includes(q);if(!row.hidden)found++;}const empty=root.querySelector('#books-library-empty');if(empty)empty.hidden=found>0;}
   function renderBook(book){
     const entry=currentReading(book);
     const current=entry?.session||null, all=book.plan.sessions;
@@ -281,6 +287,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         <h2>${esc(book.title)}</h2>
         <p>${esc(book.author||"Author not specified")}${book.edition?" · "+esc(book.edition):""}</p>
       </div></div>
+      ${book.type==='epub'?`<div class="books-audio-summary books-selected-audio" data-book-audio-summary="${esc(book.id)}" hidden></div>`:''}
       <div class="books-overall-progress">
         <div class="books-overall-caption"><span>${esc(readingStatus(book))}${book.currentPage?" · Page "+book.currentPage:""}</span><strong>${overall}%</strong></div>
         <div class="books-meter books-overall-meter" role="progressbar" aria-label="Overall book reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${overall}"><span style="width:${overall}%"></span></div>
@@ -435,13 +442,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const visible=document.getElementById("screen-books")?.hidden===false;
     const scroll=visible?window.scrollY:null;
     const opened=new Set(Array.from(root.querySelectorAll?.("details[open][id]")||[]).map(node=>node.id));
-    const list=books();
+    const list=books(),query=root.querySelector?.('#books-library-search')?.value||'';
     if(!list.some(x=>x.id===selectedId))selectedId=list[0]?.id||null;
     if(lastRenderedBookId!==selectedId)adminDismissed=false;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
-      ${list.length?`<details class="books-detail-toggle" id="books-switch-details"><summary>Switch book · ${list.length} in library</summary>${`<div class="books-pills">${list.map(b=>`<button class="books-pill ${b.id===selectedId?"chosen":""}"
-        type="button" data-book-action="select" data-id="${esc(b.id)}">${esc(b.title)}<small>${esc(readingStatus(b))}</small></button>`).join("")||"<p>No books added yet.</p>"}</div>`}</details>`:""}
+      ${list.length?`<details class="books-detail-toggle" id="books-switch-details"><summary>Choose a book · ${list.length} in library</summary>${list.length>4?`<label class="books-library-search">Find a book<input id="books-library-search" type="search" placeholder="Title, author or format" value="${esc(query)}"></label>`:""}<div class="books-pills books-choice-grid">${list.map(libraryChoice).join("")}</div><p id="books-library-empty" class="books-hint" hidden>No matching books.</p></details>`:""}
       <details class="quiet-gear books-library-add" id="books-library-add" ${!list.length?"open":""}><summary>Add book</summary>
       <div class="books-quick-epub">
         <div><strong>Digital book</strong><p>EPUB or PDF</p></div>
@@ -479,7 +485,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     lastRenderedBookId=activeId;
     try{if(activeId)sessionStorage.setItem("steward.books.selected.v1",activeId);else sessionStorage.removeItem("steward.books.selected.v1");}catch{}
     if(scroll!==null)window.scrollTo({top:scroll,behavior:"instant"});
-    window.StewardBookFiles?.refreshControls?.();
+    filterLibrary();window.StewardBookFiles?.refreshControls?.();
   }
   function modify(fn){
     const okay=bridge.updateBooks(fn);
@@ -552,7 +558,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(!button)return;
     const kind=button.dataset.bookAction;
     if(kind==="close-settings"){closeAdmin();root.querySelector?.("#books-admin-details>summary")?.focus?.();return;}
-    if(kind==="select"){closeAdmin();selectedId=button.dataset.id;adminDismissed=false;preview=null;preparedPrompt=null;render();return;}
+    if(kind==="select"){closeAdmin();selectedId=button.dataset.id;adminDismissed=false;preview=null;preparedPrompt=null;render();const d=root.querySelector?.('#books-switch-details');if(d)d.open=false;d?.querySelector('summary')?.focus?.({preventScroll:true});return;}
     const book=selected();
     if(!book)return;
     if(kind==="audio-settings"){
@@ -862,6 +868,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   root.addEventListener("click",action);
   root.addEventListener("submit",submit);
   root.addEventListener("change",fileChanged);
+  root.addEventListener("input",e=>{if(e.target.id==='books-library-search')filterLibrary();});
   window.addEventListener("steward:books-updated",render);
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({closeAdmin,render,aiPrompt,parseImport,openFromToday,

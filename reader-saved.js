@@ -222,8 +222,8 @@ async function queueRead(){
 async function queueWrite(job,guard){
  const t={...token(),guard};if(!job||!/^[a-f0-9]{64}$/.test(job.key)||!VOICES.has(job.voice)||!job.bookId)throw Error('Invalid narration task.');
  const d=await database();check(t);
- return new Promise((resolve,reject)=>{const tx=d.transaction('jobs','readwrite');transactions.add(tx);const st=tx.objectStore('jobs'),q=st.index('owner').getAllKeys(t.owner);
-  q.onsuccess=()=>{try{check(t);const id=jobKey(t,job.key);if(!q.result.includes(id)&&q.result.length>=35)throw Error('Keep up to 35 narration tasks. Dismiss a finished task first.');st.put({...job,id,owner:t.owner});}catch(e){tx.abort();}};
+ return new Promise((resolve,reject)=>{const tx=d.transaction('jobs','readwrite');transactions.add(tx);const st=tx.objectStore('jobs'),q=st.index('owner').getAll(t.owner);
+  q.onsuccess=()=>{try{check(t);const id=jobKey(t,job.key);if(!q.result.some(r=>r.id===id)&&(q.result.length>=350||q.result.filter(r=>r.state!=='ready').length>=35))throw Error('Narration task limit reached. Cancel an unused task or remove unused saved book audio first.');st.put({...job,id,owner:t.owner});}catch(e){tx.abort();}};
   tx.oncomplete=()=>{transactions.delete(tx);resolve();};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Narration task could not be saved. Existing audio is kept.'));};
  });
 }

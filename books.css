@@ -250,3 +250,26 @@
     display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px}
   #screen-books .books-quick-epub .btn{width:auto;max-width:100%}
 }
+
+/* Book chooser: compact disclosure, readable cards and distinct audio/read progress. */
+.books-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:12px;margin-top:12px}
+.books-choice-grid .books-choice{display:flex;flex-direction:column;gap:7px;width:100%;min-width:0;padding:14px;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.books-choice-grid .books-choice[hidden],.books-audio-summary[hidden]{display:none!important}
+.books-choice-top,.books-choice-reading,.books-audio-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-width:0}
+.books-choice-format{border-radius:5px;background:var(--soft);color:var(--muted);font-size:10px;letter-spacing:.05em;padding:4px 7px}
+.books-choice-selected{color:var(--accent);font-size:11px;font-weight:650;white-space:nowrap}
+.books-choice-title{font-size:16px;font-weight:750;line-height:1.35}
+.books-choice-author,.books-choice-reading{font-size:12px;color:var(--muted);font-weight:500}
+.books-choice-reading strong,.books-audio-row strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.books-choice .books-meter{display:block;width:100%;height:5px}
+.books-audio-summary{display:grid;gap:5px;border-top:1px solid var(--line);padding-top:9px;margin-top:3px;width:100%;font-size:11px;line-height:1.4;font-weight:500;color:var(--muted)}
+.books-audio-heading{font-weight:650;color:var(--ink);font-size:11px}
+.books-audio-row>span{min-width:0;overflow-wrap:anywhere}
+.books-audio-meter{appearance:none;width:100%;height:5px;border:0;border-radius:10px;background:var(--line);accent-color:var(--accent);overflow:hidden}
+.books-audio-meter::-webkit-progress-bar{background:var(--line)}
+.books-audio-meter::-webkit-progress-value{background:var(--accent)}
+.books-audio-meter::-moz-progress-bar{background:var(--accent)}
+.books-selected-audio{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:12px 0}
+.books-library-search{display:grid;gap:6px;margin-top:12px;font-size:12px;color:var(--muted)}
+.books-library-search input{width:100%;min-height:44px;border:1px solid var(--line-strong);border-radius:9px;padding:10px 12px;color:var(--ink);background:var(--paper)}
+.books-choice:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
