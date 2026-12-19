@@ -22,7 +22,8 @@ try{for(const width of [360,780,1280]){
  await page.locator('#reader-bible-audio [data-ra="play"]').click();await page.waitForFunction(()=>window.__spoken.length>0);
  assert.match(await page.locator('#reader-bible-audio [data-ra="play"]').innerText(),/Pause/);assert.equal(await page.evaluate(()=>window.__spoken[0].voice),'US Natural Test');
  await page.locator('#reader-bible-audio [data-ra="play"]').click();assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'paused');
- await page.locator('[data-bible-action="reading-options"]').click();
+ await page.locator('#reader-bible-audio [data-ra="voice-quick"]').click();
+ assert.equal(await page.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').getAttribute('aria-pressed'),'true','one-tap voice entry');
  assert.ok(Math.abs((await page.locator('#bible-text').boundingBox()).height-bibleGeometry.height)<2,'settings overlay must not shrink reading viewport');
  assert.equal(await page.locator('[data-bible-action="reading-options"]').getAttribute('aria-expanded'),'true');
  await page.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').click();
