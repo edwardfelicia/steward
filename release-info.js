@@ -10,6 +10,12 @@ if(!versionNode||!status||!list||!checkButton||!reloadButton)return;
 const loaded=Number(versionNode.dataset.releaseVersion);
 if(!Number.isSafeInteger(loaded)||loaded<1)return;
 let checking=false,knownHistory=null,applying=false,lastCheck=0,selectedVersion=null,installed=false,holdingWork=false;
+const validDisplay=x=>typeof x==='string'&&/^[1-9]\d{0,3}\.(?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3})$/.test(x);
+const loadedDisplay=validDisplay(versionNode.dataset.displayVersion)?versionNode.dataset.displayVersion:null;
+function releaseLabel(build,manifest=knownHistory){
+ const display=build===loaded&&loadedDisplay?loadedDisplay:manifest?.history?.find(r=>r.version===build)?.displayVersion;
+ return 'v'+(validDisplay(display)?display:build);
+}
 // Use platform identity, not screen width: foldables and tablets stay opt-in.
 // Unknown environments default to manual installation.
 const ua=typeof navigator.userAgent==='string'?navigator.userAgent:'';
@@ -25,7 +31,7 @@ function desktopIdle(){
 const selectedNode=document.getElementById('release-selected'),dialog=document.getElementById('release-install-dialog'),installTitle=document.getElementById('release-install-title'),installDetail=document.getElementById('release-install-detail'),installStatus=document.getElementById('release-install-status'),installCancel=document.getElementById('release-install-cancel'),installConfirm=document.getElementById('release-install-confirm'),installReload=document.getElementById('release-install-reload');
 // Read only the public offline-shell selection, even on an uncontrolled hard refresh.
 async function selectedRelease(){try{const storage=window.caches;if(!storage||!await storage.has('steward-release-control-v1'))return null;const c=await storage.open('steward-release-control-v1'),r=await c.match(new URL('./__steward_release_pin__',window.location.href).href);const v=r?Number(await r.text()):null;return Number.isSafeInteger(v)&&v>=45?v:null;}catch{return null;}}
-function showSelected(){if(selectedNode){selectedNode.hidden=selectedVersion===null||selectedVersion===loaded;selectedNode.textContent=selectedVersion===null?'':'Version selected for normal refresh: v'+selectedVersion;}}
+function showSelected(){if(selectedNode){selectedNode.hidden=selectedVersion===null||selectedVersion===loaded;selectedNode.textContent=selectedVersion===null?'':'Version selected for normal refresh: '+releaseLabel(selectedVersion);}}
 function canApply(){return !!knownHistory&&(knownHistory.version>loaded||knownHistory.version===loaded&&selectedVersion!==null&&selectedVersion<loaded);}
 const later=document.getElementById('release-later');
 function readManifest(value){
@@ -33,14 +39,17 @@ function readManifest(value){
  const history=value.history.filter(item=>item&&Number.isSafeInteger(item.version)&&item.version>0&&item.version<=value.version&&
    typeof item.title==="string"&&typeof item.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(item.date)&&
    Array.isArray(item.changes)&&item.changes.every(x=>typeof x==="string")&&Array.isArray(item.prs));
- if(!history.some(item=>item.version===value.version))throw Error("Release information is incomplete");
+ const current=history.find(item=>item.version===value.version);
+ if(!current)throw Error("Release information is incomplete");
+ if(value.version>=57&&(!validDisplay(value.displayVersion)||current.displayVersion!==value.displayVersion))throw Error("Release label is incomplete");
+ if(history.some(item=>item.version>=57&&!validDisplay(item.displayVersion)))throw Error("Invalid release label");
  return {version:value.version,history:history.slice().sort((a,b)=>b.version-a.version)};
 }
 function describeVersion(latest){
- if(latest>loaded)return {text:"Update available: v"+latest+". Review the changes, then choose Update now. Your current release stays selected.",reload:true};
- if(latest===loaded&&selectedVersion!==null&&selectedVersion<loaded)return {text:'You opened v'+loaded+' from the web, but v'+selectedVersion+' is still installed for normal refresh. Choose Finish installing to keep the new version.',reload:true,repair:true};
- if(latest===loaded)return {text:"You're up to date: v"+loaded+" matches the published version checked online.",reload:false};
- return {text:"This page is v"+loaded+", but the server reported v"+latest+". Latest version could not be confirmed; check again later.",reload:false};
+ if(latest>loaded)return {text:"Update available: "+releaseLabel(latest)+". Review the changes, then choose Update now. Your current release stays selected.",reload:true};
+ if(latest===loaded&&selectedVersion!==null&&selectedVersion<loaded)return {text:'You opened '+releaseLabel(loaded)+' from the web, but '+releaseLabel(selectedVersion)+' is still installed for normal refresh. Choose Finish installing to keep the new version.',reload:true,repair:true};
+ if(latest===loaded)return {text:"You're up to date: "+releaseLabel(loaded)+" matches the published version checked online.",reload:false};
+ return {text:"This page is "+releaseLabel(loaded)+", but the server reported "+releaseLabel(latest)+". Latest version could not be confirmed; check again later.",reload:false};
 }
 function node(tag,text,className){
  const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;
@@ -51,7 +60,7 @@ function renderHistory(manifest){
   const card=node("article",undefined,"panel release-entry");
   const header=node("div",undefined,"release-entry-header");
   const meta=node("div",undefined,"release-entry-meta");
-  meta.append(node("span","v"+release.version,"release-badge"));
+  meta.append(node("span",releaseLabel(release.version,manifest),"release-badge"));
   if(release.version===loaded)meta.append(node("span","Loaded version","release-tag"));
   else if(release.version>loaded)meta.append(node("span","Newer release","release-tag"));
   const date=node("time",release.date);date.dateTime=release.date;header.append(meta,date);
@@ -87,14 +96,14 @@ async function check(){
    const manifest=await getManifest(true);
    knownHistory=manifest;selectedVersion=await selectedRelease();showSelected();
    const result=describeVersion(manifest.version);
-   status.textContent=!manualUpdates&&result.reload?'Latest web version v'+manifest.version+' will open automatically when it is safe.':result.text;
+   status.textContent=!manualUpdates&&result.reload?'Latest web version '+releaseLabel(manifest.version,manifest)+' will open automatically when it is safe.':result.text;
    reloadButton.hidden=!manualUpdates||!result.reload;reloadButton.textContent=result.repair?"Finish installing":"Update now";if(later)later.hidden=!manualUpdates||!result.reload;
    window.StewardActivity?.clearUpdates(manualUpdates?loaded:manifest.version);
-   if(manualUpdates&&result.reload){const urgent=manifest.history.some(r=>r.version>loaded&&r.priority==='critical');if(urgent&&!result.repair)status.textContent='Important security update: v'+manifest.version+'. Review and install as soon as practical.';window.StewardActivity?.post('release:'+manifest.version,urgent?'Important Steward update available':'Steward update available','Version '+manifest.version+' is ready to review. No update has been installed.','updates',true);}
+   if(manualUpdates&&result.reload){const urgent=manifest.history.some(r=>r.version>loaded&&r.priority==='critical');if(urgent&&!result.repair)status.textContent='Important security update: '+releaseLabel(manifest.version,manifest)+'. Review and install as soon as practical.';window.StewardActivity?.post('release:'+manifest.version,urgent?'Important Steward update available':'Steward update available','Version '+releaseLabel(manifest.version,manifest)+' is ready to review. No update has been installed.','updates',true);}
    renderHistory(manifest);
    if(!manualUpdates&&result.reload&&desktopIdle())await apply({automatic:true});
  }catch{
-   status.textContent="Latest version could not be verified. You are using v"+loaded+". Check again when online.";
+   status.textContent="Latest version could not be verified. You are using "+releaseLabel(loaded)+". Check again when online.";
    try{
      if(!knownHistory)knownHistory=await getManifest(false);
      renderHistory(knownHistory);
@@ -148,7 +157,7 @@ function showInstall(){
  if(installed){window.location.reload();return;}
  if(!manualUpdates||!canApply()||applying)return;
  if(!dialog?.showModal){void apply();return;}
- installTitle.textContent='Install Steward v'+knownHistory.version+'?';
+ installTitle.textContent='Install Steward '+releaseLabel(knownHistory.version)+'?';
  installDetail.textContent='Your books, saved audio and reading progress stay on this device. Save any unsaved edits and close other Steward windows.';
  const work=workState();installConfirm.textContent=work.pause.length?'Pause & install':'Install update';
  installStatus.textContent=work.block.length?'Finish or cancel: '+workText(work.block)+'.':work.pause.length?'Steward will pause '+workText(work.pause)+' and keep saved checkpoints.':'Ready to install.';installCancel.hidden=false;installCancel.disabled=false;installConfirm.hidden=false;installConfirm.disabled=false;installReload.hidden=true;
@@ -158,13 +167,13 @@ async function apply({automatic=false}={}){
  if(applying||installed||!canApply()||(!manualUpdates&&!automatic)||(automatic&&!desktopIdle()))return;
  const work=workState();
  if(work.block.length){report('Finish or cancel: '+workText(work.block)+'. Then try Install update again.');return;}
- if(!automatic&&!dialog&&!window.confirm?.('Install Steward v'+knownHistory.version+' now? Save any unsaved form edits first. Your books, audio and progress are preserved.'))return;
+ if(!automatic&&!dialog&&!window.confirm?.('Install Steward '+releaseLabel(knownHistory.version)+' now? Save any unsaved form edits first. Your books, audio and progress are preserved.'))return;
  if(window.StewardBridge?.saveBeforeUpdate?.()===false){report('Your plan could not be saved. Export a backup before updating.');return;}
  applying=true;reloadButton.disabled=true;checkButton.disabled=true;if(installConfirm)installConfirm.disabled=true;if(installCancel)installCancel.disabled=true;
  report('Saving your place and pausing background work…');
  try{
   await holdWork();
-  report('Downloading and verifying v'+knownHistory.version+'… Keep Steward open.');
+  report('Downloading and verifying '+releaseLabel(knownHistory.version)+'… Keep Steward open.');
   const service=navigator.serviceWorker,reg=await service?.getRegistration();
   if(!reg)throw Error('Controlled updates require a supported browser service worker. Open Steward online first.');
   await reg.update();
@@ -183,7 +192,7 @@ async function apply({automatic=false}={}){
   if(!activated&&selectedVersion!==knownHistory.version)throw Error("The update has not activated yet. Close other Steward windows and try again.");
   if(automatic||!dialog){if(automatic)installed=true;window.location.reload();return;}
   installed=true;reloadButton.textContent="Reload Steward";
-  installTitle.textContent="Steward v"+knownHistory.version+" is ready";
+  installTitle.textContent="Steward "+releaseLabel(knownHistory.version)+" is ready";
   installDetail.textContent="The new offline version is selected. Reload Steward to open it. Your saved data was not cleared.";
   report("Installation complete. Select Reload Steward to finish.");
   installCancel.hidden=true;installConfirm.hidden=true;installReload.hidden=false;installReload.focus();
