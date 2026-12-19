@@ -8,7 +8,7 @@
   const mib=n=>(n/1048576).toFixed(1)+' MiB';
   function updateNarration(local,index){
     if(active!==local||!readerTools)return;
-    local.listenFraction=null;local.lastListenSave=Date.now();local.audioSourceId=local.audioId+':'+index;
+    local.listenFraction=null;local.lastListenState=null;local.lastListenSave=Date.now();local.audioSourceId=local.audioId+':'+index;
     const body=document.getElementById("local-reader-body");
     delete body.dataset.listeningFollow;delete body.dataset.followPad;delete body.dataset.narrationScroll;body.style.removeProperty('--reading-follow-pad');
     const nodes=Array.from(body.querySelector(".books-epub-chapter")?.children||[]);
@@ -500,10 +500,10 @@
     // Both progress displays use the playback snapshot, not how far auto-scroll has moved.
     local.listenFraction=Math.max(0,Math.min(1,a.percent/100));
     const old=local.percent;updateEpubProgress();
-    if((local.percent!==old&&Date.now()-(local.lastListenSave||0)>10000)||(local.lastListenState!==a.state&&['paused','ended'].includes(a.state))){
+    const changedState=local.lastListenState!==a.state;local.lastListenState=a.state;
+    if((local.percent!==old&&Date.now()-(local.lastListenSave||0)>10000)||(changedState&&['paused','ended'].includes(a.state))){
       local.lastListenSave=Date.now();persistEpubProgress();
     }
-    local.lastListenState=a.state;
   }
   function updateEpubProgress(){
     const local=active;

@@ -74,6 +74,21 @@ try{for(const width of [360,780,1280]){
  await page.screenshot({path:'test-output/book-appearance-'+width+'.png',fullPage:true});
  await page.locator('#reader-book-settings [data-reader-settings-close]').click();
  await page.locator('[data-reader-action="close"]').click();assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().owner),'');
+ if(width===1280){
+   // The scheduled-reading meter represents the same playback point, scaled
+   // over its assigned range; neither seeking nor listening completes it.
+   await page.evaluate(data=>{window.__progress=[];window.__finished=0;return StewardLocalReader.openFile(new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],'original-test.epub',{type:'application/epub+zip'}),{kind:'epub',title:'Scheduled test',fileId:'scheduled-test',session:{id:'session-a',label:'Assigned section',epubStart:1,epubEnd:1},onProgress:p=>__progress.push(p),onComplete:()=>{__finished++;return true;}});},epub);
+   await page.waitForSelector('#local-reader-body .books-epub-chapter');
+   await page.locator('#reader-book-audio [data-ra="play"]').click();
+   await page.evaluate(()=>StewardReaderAudio.seekPercent(65));
+   await matchPosition();
+   await page.waitForFunction(()=>{const a=StewardReaderAudio.snapshot(),v=Number(document.querySelector('#local-reader-meter').parentElement.getAttribute('aria-valuenow'));return Math.abs(v-Math.min(99,Math.floor(a.percent)))<=1;});
+   await page.locator('#reader-book-audio [data-ra="play"]').click();
+   await page.locator('[data-reader-action="close"]').click();
+   const saved=await page.evaluate(()=>({progress:__progress.at(-1),finished:__finished}));
+   assert.ok(saved.progress.percent>=62&&saved.progress.percent<=70,'Session position follows listening rather than padded scroll geometry');
+   assert.equal(saved.finished,0);
+ }
  assert.equal(errors.length,0,errors.join('\n'));
  }catch(e){await page.screenshot({path:'test-output/failure-'+width+'.png',fullPage:true});throw e;}finally{await context.close();}
 }console.log('Reader browser: 360/780/1280px, US/UK/AU, real EPUB, manual completion invariants, independent appearance and cleanup passed.');}
