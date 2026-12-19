@@ -69,7 +69,7 @@
   }
   const put=item=>transact("readwrite",store=>store.put(item)); // legacy internal fixture/cache entry
   async function remove(id){
-    const t=accountToken(),key=await ownerKey(t);await window.StewardLocalReader?.pauseBookQueue?.(id);check(t);
+    const t=accountToken(),key=await ownerKey(t);if(bookById(id))await window.StewardDriveArchive?.changeIncomingExclusion?.(String(id),'book',true);await window.StewardLocalReader?.pauseBookQueue?.(id);check(t);
     return modifyFile(id,()=>sameAccount(t),r=>{if(r?.driveOwner&&r.driveOwner!==key)throw Error("This file belongs to a different signed-in account.");return null;});
   }
   // Imported Bible rows share this existing file store, but never a book plan.
@@ -108,7 +108,7 @@
     window.StewardActivity?.post('book-archive:'+meta.digest,'Book backup verified','An original book is encrypted in your private Drive. The local copy is kept.','books');
     return true;
   }
-  async function restoreArchive(id,parsed,key,guard){
+  async function restoreArchive(id,parsed,key,guard,{quiet=false}={}){
     const t=accountToken();if(key!==await ownerKey(t)||!guard())throw Error("Book or account changed.");
     const m=parsed.meta,book=bookById(id);
     if(!book?.driveFileDigest||!window.StewardBookPackage.matches(book,m))throw Error("The synced book edition changed.");
@@ -123,7 +123,7 @@
     });
     check(t);if(!guard())throw Error("Book changed after download; no reading progress was modified.");
     window.StewardBooks?.render?.();refreshControls();
-    window.StewardActivity?.post('book-download:'+m.digest,'Book download completed','The exact original book is verified and available offline.','books');
+    if(!quiet){await window.StewardDriveArchive?.changeIncomingExclusion?.(String(id),'book',false);window.StewardActivity?.post('book-download:'+m.digest,'Book download completed','The exact original book is verified and available offline.','books');}
     return record;
   }
   const notice=message=>bridge.notice?.(message);
@@ -349,7 +349,7 @@
         await drive.trashBook(id,(count,bytes)=>window.confirm('Move '+count+' matching encrypted book archive(s) ('+(bytes/1048576).toFixed(1)+' MiB) to Drive Trash? This turns off automatic book backup on this device. Your local book, audio and progress stay.'));
       }else if(action==="export")await exportFile(id);
       else if(action==="remove"){
-        if(!window.confirm("Delete this device's EPUB/PDF? Your book plan, notes, audio and existing Drive archives will stay. Verify your backup before deleting your only copy."))return;
+        if(!window.confirm("Delete this device's EPUB/PDF? Automatic receiving for this book will pause on this device. Your book plan, notes, audio and existing Drive archives will stay. Verify your backup before deleting your only copy."))return;
         const t=accountToken();await remove(id);check(t);
         bridge.updateBooks(all=>{
           const book=all.find(b=>b.id===id);
