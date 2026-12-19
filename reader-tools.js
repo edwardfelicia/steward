@@ -99,7 +99,7 @@
             <label>Pitch <output data-ra-output="pitch"></output><input data-ra-pref="pitch" type="range" min="0.5" max="1.5" step="0.05" aria-label="Narration pitch"></label>
             <label>Volume <output data-ra-output="volume"></output><input data-ra-pref="volume" type="range" min="0" max="1" step="0.05" aria-label="Narration volume"></label>
             <label>Paragraph pause <output data-ra-output="pauseMs"></output><input data-ra-pref="pauseMs" type="range" min="0" max="1200" step="50" aria-label="Pause between verses or paragraphs"></label>
-            <label>Sleep timer<select data-ra-pref="sleep" aria-label="Sleep timer"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
+            <label>Sleep timer<select data-ra-pref="sleep" aria-label="Sleep timer"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="-1">End of this passage or section</option></select></label>
             <label data-ra-scope-label hidden>Read from<select data-ra-scope aria-label="Narration scope"><option value="passage">Planned verses</option><option value="all">All displayed verses</option></select></label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="highlight"> Highlight current verse / paragraph</label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="remember"> Remember listening place on this device</label><label class="reader-check"><input type="checkbox" data-ra-pref="pocket"> Pocket listening for prepared audio</label><label class="reader-check"><input type="checkbox" data-ra-pref="autoNext"> Continue to the next prepared EPUB section (optional)</label>
@@ -116,7 +116,7 @@
           <p class="reader-help">Styles adjust pacing, not AI emotion. Natural audio preserves pitch when speed changes. Skips use actual generated audio seconds where available; system voices and text-position jumps remain approximate. Prepare-first is limited to 3,600 words and 64 MiB of temporary audio. Graphics is experimental and falls back to CPU if unavailable; no voice is changed silently.</p>
           <details class="reader-voice-help"><summary>More voices, offline listening &amp; limitations</summary>
             <p class="reader-help">Install or download English (US), English (UK), English (Australia) or other voices in your device's text-to-speech / accessibility settings, then refresh this list. Available names and accents depend on your device and browser. Steward cannot install voices or promise hundreds of voices.</p>
-            <p class="reader-help">No book text is sent by Steward to a remote AI or narration service. Only voices reported as local are used; verify your device's downloaded voices offline. Fully prepared audio uses a single native media track for pocket listening when supported. Keep Steward open, start playback before locking the phone, and use supported headset or lock-screen controls. Streaming synthesis and system voices pause when hidden. Browser or OS suspension can still interrupt playback. Listening never completes a reading automatically.</p>
+            <p class="reader-help">No book text is sent by Steward to a remote AI or narration service. Only voices reported as local are used; verify your device's downloaded voices offline. Fully prepared audio uses a single native media track for pocket listening when supported. Keep Steward open, start playback before locking the phone, and use supported headset or lock-screen controls (system skips are ten seconds; titles may be visible on your lock screen). Streaming synthesis and system voices pause when hidden. Browser or OS suspension can still interrupt playback. Listening never completes a reading automatically.</p>
           </details>
         </div>
       </details>`;
@@ -225,7 +225,7 @@
       if(own&&s.total&&!s.preview){
         if(!draggingSeek)seek.value=String(Math.round(s.percent));
         query('[data-ra-position]').textContent=Math.round(s.percent)+'% · '+(s.buffer?.exactTime?'':'~')+formatTime(s.remaining)+' remaining'+
-          (s.sleepRemaining?' - sleep in ~'+formatTime(s.sleepRemaining/1000):'');
+          (s.sleepRemaining?' - sleep in ~'+formatTime(s.sleepRemaining/1000):s.prefs.sleep===-1?' - stop at end of section':'');
         seek.setAttribute('aria-valuetext',Math.round(s.percent)+' percent'+(s.buffer?.exactTime?' of audio':', approximate'));
       }
       for(const input of controls.querySelectorAll('[data-ra-pref]')){

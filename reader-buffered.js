@@ -53,12 +53,13 @@ function ahead(){
 }
 function snapshot(){
  const t=timeline(),count=session?.chunks.filter(c=>c.url).length||0;
+ const pocketTime=session?.pocketActive&&session.pocket?session.pocket.duration:0,pocketElapsed=pocketTime?clamp(active?.currentTime||0,0,pocketTime):0;
  return {state,message:Date.now()<feedbackUntil?feedback:message,word:wordPosition(),
   buffered:ahead(),progress:session?Math.round(count/session.chunks.length*100):0,
   prepared:!!session&&count===session.chunks.length,preparing,generated,underruns,bytes,backend,saved,restoring,
   generationRatio:ratio,slow:measured>=2&&ratio*settings.rate>1.05,
-  elapsed:t.elapsed,totalSeconds:t.total,exactTime:t.exact,remaining:(t.total-t.elapsed)/settings.rate,
-  percent:t.total?t.elapsed/t.total*100:0,voice:session?.voice||'',active:!!session,pocket:!!session?.pocketActive&&settings.pocket!==false,pocketAvailable:!!session?.fullyPrepared&&settings.pocket!==false&&!session?.pocketFailed,mediaDuration:session?.pocketActive?session.pocket.duration:0,mediaElapsed:session?.pocketActive?(active?.currentTime||0):0};
+  elapsed:t.elapsed,totalSeconds:t.total,exactTime:t.exact,remaining:(pocketTime?pocketTime-pocketElapsed:t.total-t.elapsed)/settings.rate,
+  percent:pocketTime?pocketElapsed/pocketTime*100:t.total?t.elapsed/t.total*100:0,voice:session?.voice||'',active:!!session,pocket:!!session?.pocketActive&&settings.pocket!==false,pocketAvailable:!!session?.fullyPrepared&&settings.pocket!==false&&!session?.pocketFailed,mediaDuration:pocketTime,mediaElapsed:pocketElapsed};
 }
 function emit(){const s=snapshot();for(const fn of listeners){try{fn(s);}catch{}}}
 function setState(next,text){state=next;message=text;emit();}
@@ -116,13 +117,14 @@ async function startPocket(){
   }
   if(!valid())return;
   const track=local.pocket,a=active||audioPair()[0],i=Math.min(index,local.chunks.length-1),time=track.map[i].start+clamp(offset,0,track.map[i].duration);
-  if(a.src!==track.url){releaseAudio(a);a.src=track.url;}
+  const retain=local.pocketActive&&a===active&&a.src===track.url&&Number.isFinite(a.currentTime);
+   if(a.src!==track.url){releaseAudio(a);a.src=track.url;}
   active=a;spare=null;local.pocketActive=true;
   a.volume=settings.volume;a.playbackRate=settings.rate;a.preservesPitch=true;
-  try{a.currentTime=Math.min(track.duration-.01,time);}catch{}
+  if(!retain)try{a.currentTime=Math.min(track.duration-.01,time);}catch{}
   a.onplaying=()=>{if(valid()){starting=false;startedOnce=true;setState('playing','Pocket listening ready. Screen-lock playback depends on your browser.');}};
   a.ontimeupdate=()=>{if(valid()){syncPocket();emit();}};
-  a.onpause=()=>{if(valid()&&!a.ended&&!starting){syncPocket();wanted=false;setState('paused','Paused by the device. Resume when ready.');}};
+  a.onpause=()=>{if(valid()&&a.paused&&!a.ended&&!starting){syncPocket();wanted=false;setState('paused','Paused by the device. Resume when ready.');}};
   a.onended=()=>{if(valid()){wanted=false;starting=false;index=local.chunks.length;offset=0;setState('ended','End of this passage. Your reading checkmarks are unchanged.');}};
   a.onerror=()=>{if(valid()){local.pocketFailed=true;local.pocketActive=false;releaseAudio(a);active=null;starting=false;setState('buffering','Pocket track unavailable; using normal playback.');startAudio();}};
   await a.play();
@@ -147,7 +149,8 @@ function startAudio(){
   if(token!==playToken||!wanted)return;
   starting=false;startedOnce=true;setState('playing',session.doc.preview?'Previewing your voice settings.':'Reading aloud.');preloadNext();pump();
  };
- a.onerror=()=>{if(token===playToken)fail('Prepared audio could not play. Tap Listen again or choose an installed device voice.');};
+ a.onpause=()=>{if(token===playToken&&wanted&&a.paused&&!a.ended&&!starting){offset=currentOffset();wanted=false;setState('paused','Paused by the device. Resume when ready.');}};
+  a.onerror=()=>{if(token===playToken)fail('Prepared audio could not play. Tap Listen again or choose an installed device voice.');};
  a.onended=()=>{
   if(token!==playToken||!wanted)return;
   const paragraphEnd=c.paragraphEnd;
@@ -254,8 +257,19 @@ function setSettings(next){
  for(const a of session?.players||[]){a.volume=settings.volume;a.playbackRate=settings.rate;a.preservesPitch=true;}
  emit();pump();
 }
+// Keep the same native media element and continuous track when seeking in pocket mode.
+function seekPocketTime(time){
+ const track=session?.pocket;
+ if(!session?.pocketActive||!track||!active||active.src!==track.url||!Number.isFinite(time))return false;
+ const t=clamp(time,0,Math.max(0,track.duration-.01));
+ try{active.currentTime=t;}catch{return false;}
+ const p=window.StewardPocket.locate(track.map,t);index=p.index;offset=p.offset;
+ if(!wanted)state='paused';feedback='';feedbackUntil=0;emit();return true;
+}
 function move(i,time,explain=''){
  if(!session)return;
+ const target=clamp(i,0,session.chunks.length-1),p=session.pocket?.map[target];
+ if(p&&seekPocketTime(p.start+clamp(time,0,p.duration))){if(explain)alert(explain);return;}
  const playing=wanted;
  ++playToken;starting=false;active?.pause();clearTimeout(gapTimer);gapTimer=null;
  index=clamp(i,0,session.chunks.length-1);offset=clamp(time,0,Math.max(0,estimated(session.chunks[index])-.01));if(session.pocketActive)session.pocketActive=false;active=null;spare=null;
@@ -269,7 +283,9 @@ function seekWord(word){
  move(n,clamp((word-c.start)/(c.end-c.start),0,1)*estimated(c),'Text position is approximate within the spoken paragraph.');
 }
 function skip(seconds){
- if(!session)return;syncPocket();let i=Math.min(index,session.chunks.length-1);
+ if(!session||!Number.isFinite(seconds))return;
+ if(session.pocketActive&&seekPocketTime((active?.currentTime||0)+seconds))return;
+ syncPocket();let i=Math.min(index,session.chunks.length-1);
  const atEnd=index>=session.chunks.length;
  let time=(atEnd?estimated(session.chunks[i]):currentOffset())+seconds;
  while(time<0&&i>0){i--;const c=session.chunks[i];if(!c.duration){alert('That earlier audio is not prepared. Use Previous paragraph to move there.');return;}time+=c.duration;}
@@ -278,12 +294,14 @@ function skip(seconds){
  move(i,time);
 }
 function seekPercent(percent){
- if(!session)return;const t=timeline();
+ if(!session)return;
+ if(session.pocketActive&&seekPocketTime(session.pocket.duration*clamp(percent,0,100)/100))return;
+ const t=timeline();
  if(!t.exact){seekWord(Math.floor(session.doc.words.length*clamp(percent,0,100)/100));return;}
  let time=t.total*clamp(percent,0,100)/100,i=0;
  while(i<session.chunks.length-1&&time>session.chunks[i].duration){time-=session.chunks[i].duration;i++;}move(i,time);
 }
-function seekMediaTime(time){if(session?.pocket){const p=window.StewardPocket.locate(session.pocket.map,time);move(p.index,p.offset);}else if(session)seekPercent(time/timeline().total*100);}
+function seekMediaTime(time){if(!session||!Number.isFinite(time))return;if(seekPocketTime(time))return;const t=timeline();if(t.exact&&t.total>0)seekPercent(time/t.total*100);}
 function preparedData(){
  if(!session||!session.chunks.every(c=>c.blob)||preparing||restoring)return null;
  return {doc:session.doc,voice:session.voice,chunks:session.chunks.map(({start,end,segment,paragraphEnd,duration,blob})=>({start,end,segment,paragraphEnd,duration,blob}))};

@@ -1,8 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 function setup(list,neural=false){
- const storage=new Map(),events={},timers=new Map();let n=0,last=null,cancelled=0;
+ const storage=new Map(),events={},timers=new Map(),handlers=new Map();let n=0,last=null,cancelled=0;
+ const mediaSession={metadata:null,playbackState:'none',position:null,setActionHandler:(k,fn)=>handlers.set(k,fn),setPositionState(v){this.position=v||null;}};
  const speech={getVoices:()=>list,cancel:()=>cancelled++,speak:u=>{last=u;u.onstart?.();},addEventListener:(name,fn)=>events[name]=fn};
- const window={speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;let selected=null;
+ const window={location:{href:'https://example.test/steward/'},speechSynthesis:speech,SpeechSynthesisUtterance:function(text){this.text=text;let selected=null;
    Object.defineProperty(this,'voice',{get(){return selected;},set(value){
     if(value?.neural)throw new TypeError('Expected a native SpeechSynthesisVoice');selected=value;
    }});
@@ -10,10 +11,10 @@ function setup(list,neural=false){
  if(neural)window.StewardNeuralSpeech={supported:true,
   voices:()=>[{name:'Kokoro Heart',voiceURI:'kokoro:af_heart',lang:'en-US',localService:true,neural:true},{name:'Kokoro Michael',voiceURI:'kokoro:am_michael',lang:'en-US',localService:true,neural:true}],
   speak:u=>{last=u;u.onstart?.();},cancel(){},dispose(){}};
- const context={window,document:{addEventListener:(name,fn)=>events[name]=fn},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+ const context={window,navigator:{mediaSession},MediaMetadata:function(data){Object.assign(this,data);},URL,document:{addEventListener:(name,fn)=>events[name]=fn},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   setTimeout:fn=>{timers.set(++n,fn);return n;},clearTimeout:i=>timers.delete(i),setInterval:fn=>{timers.set(++n,fn);return n;},clearInterval:i=>timers.delete(i),console};
  vm.runInNewContext(fs.readFileSync('reader-audio.js','utf8'),context);
- return {a:window.StewardReaderAudio,storage,events,timers,last:()=>last,cancelled:()=>cancelled,window};
+ return {a:window.StewardReaderAudio,storage,events,timers,last:()=>last,cancelled:()=>cancelled,window,mediaSession,handlers};
 }
 const voice=(name,lang='en-US',localService=true)=>({name,lang,localService,voiceURI:name});
 const s=setup([voice('Cloud Natural','en-US',false),voice('Z Natural','en-US'),voice('A Basic','en-US'),voice('UK','en-GB'),voice('AU','en-AU')]);
@@ -51,4 +52,18 @@ assert.equal(natural.a.snapshot().state,'error');assert.match(natural.a.snapshot
 const bad=setup([voice('System voice')]);
 bad.window.SpeechSynthesisUtterance=function(){throw new TypeError('Unavailable engine');};
 assert.doesNotThrow(()=>bad.a.play(make('bible')));assert.equal(bad.a.snapshot().state,'error');
-console.log('Reader audio: strict native voice types, neural/system routing, graceful setup errors, playback, bookmarks and cleanup passed.');
+// System actions use fixed skips without exposing reading text.
+const m=setup([voice('System voice')]);
+const long={id:'media-long',owner:'bible',title:'ESV Romans 8',blocks:[{text:Array.from({length:120},(_,i)=>'word'+i).join(' '),label:'Verse 1'}]};
+m.a.play(long);assert.equal(m.mediaSession.metadata.title,'ESV Romans 8');assert.equal(m.mediaSession.playbackState,'playing');
+m.handlers.get('pause')();const before=m.a.snapshot().word;
+m.a.setPreferences({skip:5});
+m.handlers.get('seekforward')({seekOffset:30});assert.equal(m.a.snapshot().word,before+30,'system seek uses ten seconds, not OS offset or in-app setting');
+m.handlers.get('seekbackward')({seekOffset:30});assert.equal(m.a.snapshot().word,before);
+m.handlers.get('play')();assert.equal(m.a.snapshot().state,'playing');
+m.last().onerror({error:'interrupted'});assert.equal(m.a.snapshot().state,'paused','device interruption is resumable');
+m.a.play({...long,id:'media-book',owner:'book',title:'My book - 2'});assert.equal(m.mediaSession.metadata.title,'My book - 2');
+m.a.preview('book');assert.equal(m.mediaSession.metadata,null);assert.equal(m.handlers.get('seekforward'),null);
+assert.equal(m.a.sanitize({sleep:-1}).sleep,-1);
+m.a.stop();assert.equal(m.mediaSession.playbackState,'none');
+console.log('Reader audio: strict native voice types, neural/system routing, graceful setup errors, playback, bookmarks, Media Session actions and cleanup passed.');
