@@ -53,6 +53,20 @@ function request(type,fields={}){
   });
 }
 function render(text,voice,backend='cpu'){return request('speak',{text,voice,rate:1,backend});}
+// Only the fixed public voice sample is cached; never retain book or Bible text.
+// Bounded in-memory LRU survives worker idle disposal, not app reload or pack removal.
+const PREVIEW_TEXT='Welcome to Steward. This is my reading voice.',previewCache=new Map(),PREVIEW_BYTES=4*1024*1024;
+async function renderPreview(text,voice,backend='cpu'){
+ if(text!==PREVIEW_TEXT||!VOICES.includes(voice)||!installed||!supported)return render(text,voice,backend);
+ const key=voice+'|'+backend,hit=previewCache.get(key);
+ if(hit){previewCache.delete(key);previewCache.set(key,hit);return {...hit,samples:hit.samples.slice(),generationMs:0,cached:true};}
+ const result=await render(text,voice,backend);
+ if(installed&&result.samples.byteLength<=PREVIEW_BYTES){
+  previewCache.set(key,{...result,samples:result.samples.slice()});
+  while(previewCache.size>8||[...previewCache.values()].reduce((n,x)=>n+x.samples.byteLength,0)>PREVIEW_BYTES)previewCache.delete(previewCache.keys().next().value);
+ }
+ return result;
+}
 function warmup(backend='cpu'){return request('ready',{backend});}
 // A queue worker has its own lifecycle. Reader resets must not cancel its work.
 function createBatchRenderer(){
@@ -86,7 +100,7 @@ const hex=data=>Array.from(new Uint8Array(data),b=>b.toString(16).padStart(2,'0'
 async function install(){
   if(installing||!supported)return;
   window.StewardLocalReader?.suspendQueue?.();
-  installing=true;installed=false;save(false);progress=0;notice='Preparing the natural voice download...';aborter=new AbortController();update();
+  installing=true;installed=false;previewCache.clear();save(false);progress=0;notice='Preparing the natural voice download...';aborter=new AbortController();update();
   try{
     const response=await fetch(MANIFEST,{cache:'no-cache',signal:aborter.signal,credentials:'omit'});
     if(!response.ok)throw Error('manifest');
@@ -122,7 +136,7 @@ async function install(){
   finally{installing=false;aborter=null;update();}
 }
 async function remove(){
-  window.StewardLocalReader?.suspendQueue?.();aborter?.abort();dispose();installed=false;save(false);await caches.delete(CACHE);notice='Natural voice pack removed from this device.';window.StewardReaderAudio?.reset();window.StewardReaderAudio?.setPreferences({voice:''});update();
+  window.StewardLocalReader?.suspendQueue?.();aborter?.abort();dispose();previewCache.clear();installed=false;save(false);await caches.delete(CACHE);notice='Natural voice pack removed from this device.';window.StewardReaderAudio?.reset();window.StewardReaderAudio?.setPreferences({voice:''});update();
 }
 function mount(controls){
   const target=controls.querySelector('.reader-settings-scroll');if(!target)return;
@@ -142,6 +156,6 @@ function mount(controls){
 // A marker is not proof of a complete pack; verify cached entries before offering voices.
 if(supported&&stored())(async()=>{try{const cache=await caches.open(CACHE),r=await cache.match(MANIFEST);if(r){const m=await r.json();let complete=m.version===1;for(const f of m.files||[]){if(!await cache.match(new URL(f.url,ROOT).href)){complete=false;break;}}installed=complete;}}
   catch{}finally{if(!installed)save(false);update();}})();
-window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,speak,render,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
+window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,speak,render,renderPreview,previewText:PREVIEW_TEXT,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
   cancelDownload:()=>aborter?.abort(),status:()=>({installed,installing,progress,notice})});
 })();
