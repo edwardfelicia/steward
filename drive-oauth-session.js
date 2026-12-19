@@ -9,6 +9,12 @@
  const PREFIX='steward.drive.oauth.intent.v1.',FLOW='steward.drive.oauth.flow.v1';
  const modes=new Set(['pending','granted','active','disconnect-pending','off']);
  const keyFor=uid=>PREFIX+uid;
+ // This is only a quiet UI entry point. The Worker still authenticates and
+ // authorizes the one allowlisted account; the URL is not a credential.
+ function pilotRequested(mode,search=''){
+  if(['pending','granted','active','disconnect-pending'].includes(mode))return true;
+  try{return new URLSearchParams(search).get('drive-pilot')==='1';}catch{return false;}
+ }
  function mode(storage,uid){try{const value=storage.getItem(keyFor(uid));return modes.has(value)?value:null;}catch{return null;}}
  function write(storage,uid,value){storage.setItem(keyFor(uid),value);if(mode(storage,uid)!==value)throw Error('This browser could not save the Drive authorization choice.');}
  function clearFlow(storage,uid){try{const flow=JSON.parse(storage.getItem(FLOW)||'null');if(flow?.uid===uid)storage.removeItem(FLOW);}catch{}}
@@ -81,5 +87,5 @@
   }
   return Object.freeze({state,begin,connect,disconnect});
  }
- return {create,mode,keyFor,forget,removed};
+ return {create,mode,keyFor,forget,removed,pilotRequested};
 });

@@ -20,6 +20,12 @@ const fetcher=async(u,opts)=>{
 };
 const opts={uid:'owner-a',storage:local,flowStorage:tab,valid:()=>allowed,remembered:()=>remembered,enabled:true,getIdToken:async()=>'mock-firebase',transportFactory:o=>transport.create({...o,fetcher,now:()=>now})};
 (async()=>{
+ // Ordinary devices stay on legacy Drive. The callback and established
+ // device intent continue even after the explicit entry URL is gone.
+ for(const mode of [null,'off','unknown']){assert.equal(sessions.pilotRequested(mode,''),false);assert.equal(sessions.pilotRequested(mode,'?drive-auth=return'),false);}
+ assert.equal(sessions.pilotRequested(null,'?drive-pilot=0'),false);
+ assert.equal(sessions.pilotRequested(null,'?drive-pilot=1'),true);
+ for(const mode of ['pending','granted','active','disconnect-pending'])assert.equal(sessions.pilotRequested(mode,''),true);
  const disabled=sessions.create({...opts,enabled:false});await assert.rejects(()=>disabled.begin(),/enabled pilot/);assert.equal(calls.length,0);
  const a=sessions.create(opts);
  remembered=false;await assert.rejects(()=>a.connect({adopt:true}),/remembered/);remembered=true;
@@ -52,10 +58,13 @@ const opts={uid:'owner-a',storage:local,flowStorage:tab,valid:()=>allowed,rememb
  failDisconnect=false;assert.equal(await b.disconnect(),true);assert.equal(b.state(),'off');assert.equal(grant,false);
  await assert.rejects(()=>c.connect(),{code:'reconnect_required'});sessions.forget(otherDevice,otherTab,'owner-a');assert.equal(c.state(),'off');
  assert.equal(sessions.mode(local,'owner-b'),null);
- // The actual app must use the reviewed module and keep all new network paths disabled.
+ // The actual app only enables the owner test entry or an existing device
+ // intent; the remote Worker remains the authorization boundary.
  const config=fs.readFileSync('firebase-config.js','utf8'),html=fs.readFileSync('index.html','utf8'),cloud=fs.readFileSync('cloud-sync.js','utf8');
- assert.match(config,/STEWARD_DRIVE_OAUTH_ENABLED\s*=\s*false/);
- assert.match(config,/STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED\s*=\s*false/);
+ assert.match(config,/STEWARD_DRIVE_OAUTH_ENABLED\s*=\s*true/);
+ assert.match(config,/STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED\s*=\s*true/);
+ assert.match(cloud,/StewardDriveOAuthSession\?\.pilotRequested\?\.\(pilotMode\(user\?\.uid\),window\.location\?\.search\|\|''\)/);
+ assert.equal(JSON.parse(fs.readFileSync('server/drive-oauth/worker/wrangler.jsonc','utf8')).vars.DRIVE_OAUTH_ENABLED,'false','Deployment default remains disabled');
  assert.ok(html.indexOf('src="./drive-oauth-transport.js"')<html.indexOf('src="./cloud-sync.js"'));
  assert.ok(html.indexOf('src="./drive-oauth-session.js"')<html.indexOf('src="./cloud-sync.js"'));
  assert.match(cloud,/if\(pilotMode\(ctx\.uid\)==='active'\)return ctx\.renewable\(\)/);

@@ -1,6 +1,20 @@
 {
-  "version": 60,
+  "version": 61,
   "history": [
+    {
+      "version": 61,
+      "displayVersion": "1.0.4",
+      "date": "2026-12-19",
+      "title": "Controlled automatic Drive authorization test",
+      "priority": "normal",
+      "changes": [
+        "Prepare a quiet, explicit owner-only acceptance entry for renewable Drive authorization. The normal Google Drive connection remains available to other users.",
+        "Keep the server-side single-account restriction and credential cleanup. No change to personal files, backup settings, paid services or Google scopes. Automatic renewal still depends on the verified Worker activation."
+      ],
+      "prs": [
+        66
+      ]
+    },
     {
       "version": 60,
       "displayVersion": "1.0.3",
@@ -661,5 +675,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.3"
+  "displayVersion": "1.0.4"
 }

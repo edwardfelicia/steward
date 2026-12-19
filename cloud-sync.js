@@ -445,7 +445,7 @@
       const driveVerified=()=>{try{return driveReady()&&localStorage.getItem(verifiedDriveKey(user.uid))==='1';}catch{return false;}};
       const rememberDriveKey=uid=>'steward.drive.tab-consent.v1.'+uid;
       const canRememberSession=()=>driveReady()&&vaultRemembered;
-      const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthSession&&!!window.StewardDriveOAuthTransport;
+      const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthTransport&&window.StewardDriveOAuthSession?.pilotRequested?.(pilotMode(user?.uid),window.location?.search||'')===true;
       const pilotMode=uid=>uid?window.StewardDriveOAuthSession?.mode(localStorage,uid)||null:null;
       const rememberSessionEnabled=()=>{try{const mode=pilotMode(user?.uid);return canRememberSession()&&(!mode||mode==='off'||mode==='active'&&pilotEnabled())&&localStorage.getItem(rememberDriveKey(user.uid))==='1';}catch{return false;}};
       const setRememberSession=v=>{if(v&&!canRememberSession())throw Error('Remember private sync on this trusted device first.');if(!user)return;try{localStorage.setItem(rememberDriveKey(user.uid),v?'1':'0');}catch{throw Error('This browser could not save the preference.');}if(!v)clearDriveTabSession();};
