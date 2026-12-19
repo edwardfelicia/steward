@@ -1,14 +1,8 @@
 name: Verify natural voice engine
 on:
-  pull_request:
-    paths:
-      - 'reader-*.js'
-      - 'vendor/kokoro/**'
-      - 'scripts/build_voice_previews.cjs'
-      - '.github/workflows/deploy-pages.yml'
-      - 'sw.js'
-      - 'test/reader-neural-browser.cjs'
-      - '.github/workflows/verify-reader-neural.yml'
+  # Invoked unconditionally by the pull-request release gate.
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -17,6 +11,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

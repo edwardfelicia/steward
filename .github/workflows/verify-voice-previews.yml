@@ -1,15 +1,6 @@
 name: Verify public voice previews
 on:
-  pull_request:
-    paths:
-      - 'reader-neural.js'
-      - 'reader-neural-worker.js'
-      - 'reader-audio.js'
-      - 'reader-buffered.js'
-      - 'scripts/build_voice_previews.cjs'
-      - 'vendor/kokoro/**'
-      - '.github/workflows/verify-voice-previews.yml'
-      - '.github/workflows/deploy-pages.yml'
+  # Standalone diagnostics only; the PR gate validates the same 28 clips in the natural-voice job.
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +10,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
