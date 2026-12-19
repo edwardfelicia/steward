@@ -216,7 +216,11 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const uploadsBefore=realUploads;
   // One device consent, no book/reader interaction after enabling.
   await rp.evaluate(()=>StewardDriveArchive.setBookSync(true));
-  await rp.waitForFunction(async id=>!!(await StewardBookFiles.get(id))&&StewardSavedAudio.bookSummary(id).count===2&&StewardLocalReader.queueStatus().jobs.some(j=>j.bookId===id&&j.state==='ready')&&!StewardDriveArchive.status().receiving&&!StewardDriveArchive.status().active&&!StewardDriveArchive.status().bookBusy,sharedId,{timeout:60000});
+  // Use a synchronous Playwright polling predicate: an async predicate may
+  // yield a truthy Promise before its boolean result. Independently check the
+  // durable book file after the audio and transfer states have settled.
+  await rp.waitForFunction(id=>StewardSavedAudio.bookSummary(id).count===2&&StewardLocalReader.queueStatus().jobs.some(j=>j.bookId===id&&j.state==='ready')&&!StewardDriveArchive.status().receiving&&!StewardDriveArchive.status().active&&!StewardDriveArchive.status().bookBusy,sharedId,{timeout:60000});
+  assert.equal(await rp.evaluate(async id=>!!(await StewardBookFiles.get(id)),sharedId),true,'Exact original book is stored locally');
   assert.equal(await rp.evaluate(()=>document.querySelector('#local-reader-dialog')?.open||false),false);
   assert.equal(realUploads,uploadsBefore,'Verified inbound audio does not generate or re-upload duplicates');
   assert.equal(duplicate.trashed,false,'Unverified duplicates are not automatically destroyed');
