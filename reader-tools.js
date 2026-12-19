@@ -261,7 +261,7 @@
       if(action==='cancel-prepare'){if(own)audio.pause('Preparation cancelled. Completed audio is kept temporarily.');return;}
       if(action==='follow'){audio.resumeFollowing();return;}
       if(action==='voice-quick'){openSettings('voice');return;}
-      if(action==='prepare-quick'){selectSettings('saved');return;}
+      if(action==='prepare-quick'){if(own&&s.preview)audio.stopOwner(kind);selectSettings('saved');return;}
       if(action==='preview'){if(own&&s.preview&&['playing','buffering','preparing','paused'].includes(s.state))audio.stopOwner(kind);else audio.preview(kind);return;}
       if(action==='voices'){audio.refreshVoices();voices(true);return;}
       if(action==='reset'){audio.stop();audio.setPreferences({...audio.defaults});return;}
