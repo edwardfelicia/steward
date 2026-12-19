@@ -1,6 +1,23 @@
 {
-  "version": 51,
+  "version": 52,
   "history": [
+    {
+      "version": 52,
+      "date": "2026-12-19",
+      "title": "Install updates without getting stuck; centered book listening",
+      "priority": "normal",
+      "changes": [
+        "The update dialog distinguishes resumable background work from manual file operations. One confirmation checkpoints book narration, saves listening position, pauses automatic Drive work if needed, and installs the selected offline release. No queued narration task can restart while the install is being finalized.",
+        "The app identifies specific manual operations that need to finish rather than repeating a generic playback warning. Installation is confirmed only when the selected offline version is verified.",
+        "EPUB Listen follows the current spoken line near the center of the reading viewport, including long paragraphs; manual browsing temporarily suspends follow, and Recenter or the next Listen resumes it.",
+        "The listening progress slider stays beside playback controls and uses the same playback position as the spoken text. Scheduled reading progress follows the current portion without marking completion; exact audio timing is available when the recording has known durations.",
+        "Select a natural narration voice directly in Whole book preparation without changing your current playback voice. Each voice has a separate durable task and can be selected explicitly for listening.",
+        "Choose books using clearer library cards with title, author, format, reading progress and live local narration readiness by voice. Search larger libraries; completed readiness survives dismissing the floating task."
+      ],
+      "prs": [
+        54
+      ]
+    },
     {
       "version": 51,
       "date": "2026-12-19",

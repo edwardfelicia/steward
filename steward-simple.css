@@ -547,3 +547,13 @@
 .settings-help-links>div{display:contents}.settings-help-links>div[hidden]{display:none!important}
 #screen-more .more-options{max-width:850px}
 #screen-more .more-option{min-height:70px}
+
+/* Compact update dialog with an explicit work/installation status. */
+#release-install-dialog{box-sizing:border-box;width:min(430px,calc(100vw - 28px));padding:24px}
+#release-install-dialog h2{font-size:26px;margin:0 0 10px}
+#release-install-detail{line-height:1.55;margin:0;color:var(--muted)}
+.release-install-feedback{margin-top:16px;border-radius:10px;background:var(--soft);padding:12px 14px}
+#release-install-status{margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#release-install-dialog .modal-actions{margin-top:18px;flex-wrap:wrap}
+#release-install-dialog button{min-height:44px}
+@media(max-width:420px){#release-install-dialog{padding:20px}#release-install-dialog .modal-actions>button{flex:1}}

@@ -9,7 +9,7 @@ const reloadButton=document.getElementById("release-reload");
 if(!versionNode||!status||!list||!checkButton||!reloadButton)return;
 const loaded=Number(versionNode.dataset.releaseVersion);
 if(!Number.isSafeInteger(loaded)||loaded<1)return;
-let checking=false,knownHistory=null,applying=false,lastCheck=0,selectedVersion=null,installed=false;
+let checking=false,knownHistory=null,applying=false,lastCheck=0,selectedVersion=null,installed=false,holdingWork=false;
 const selectedNode=document.getElementById('release-selected'),dialog=document.getElementById('release-install-dialog'),installTitle=document.getElementById('release-install-title'),installDetail=document.getElementById('release-install-detail'),installStatus=document.getElementById('release-install-status'),installCancel=document.getElementById('release-install-cancel'),installConfirm=document.getElementById('release-install-confirm'),installReload=document.getElementById('release-install-reload');
 // Read only the public offline-shell selection, even on an uncontrolled hard refresh.
 async function selectedRelease(){try{const storage=window.caches;if(!storage||!await storage.has('steward-release-control-v1'))return null;const c=await storage.open('steward-release-control-v1'),r=await c.match(new URL('./__steward_release_pin__',window.location.href).href);const v=r?Number(await r.text()):null;return Number.isSafeInteger(v)&&v>=45?v:null;}catch{return null;}}
@@ -89,9 +89,38 @@ async function check(){
    }
  }finally{checking=false;checkButton.disabled=false;}
 }
-function busy(){
- const a=window.StewardReaderAudio?.snapshot?.(),q=window.StewardLocalReader?.queueStatus?.(),d=window.StewardDriveArchive?.status?.(),v=window.StewardNeuralSpeech?.status?.();
- return ['playing','buffering','preparing'].includes(a?.state)||q?.scanning||q?.jobs?.some(j=>['preparing','queued'].includes(j.state))||d?.active||d?.bookBusy||d?.connecting||d?.picking||v?.installing||window.StewardActivity?.busy?.();
+function workState(){
+ const audio=window.StewardReaderAudio,queue=window.StewardLocalReader,drive=window.StewardDriveArchive,voice=window.StewardNeuralSpeech,activity=window.StewardActivity;
+ const a=audio?.snapshot?.(),q=queue?.queueStatus?.(),d=drive?.status?.(),v=voice?.status?.();
+ const pause=[],block=[];
+ if(['playing','buffering','preparing'].includes(a?.state))(audio?.stop?pause:block).push('Audio playback');
+ if(q?.scanning||q?.updateSettling||q?.jobs?.some(j=>['queued','preparing'].includes(j.state)))(queue?.holdForUpdate?pause:block).push('Book narration preparation');
+ if(d?.manualOperations?.length)block.push(...d.manualOperations);
+ else if(d?.picking||d?.bookBusy&&!d?.automaticBookBusy)block.push('Drive file operation');
+ else if(d?.connecting||d?.active||d?.automaticBookBusy)(drive?.holdForUpdate?pause:block).push('Automatic Drive work');
+ if(v?.installing)(voice?.cancelDownload?pause:block).push('Natural voice download');
+ if(activity?.busy?.())block.push(...(activity.activeTasks?.()||['Active file operation']));
+ return {pause:[...new Set(pause)],block:[...new Set(block)],settling:!!q?.updateSettling||!!v?.installing||!!a&&['playing','buffering','preparing'].includes(a.state)};
+}
+function workText(names){return names.join(' · ');}
+function releaseWork(){
+ if(!holdingWork)return;holdingWork=false;
+ window.StewardLocalReader?.releaseUpdateHold?.();window.StewardDriveArchive?.releaseUpdateHold?.();
+}
+async function holdWork(){
+ const work=workState();if(work.block.length)throw Error('Finish or cancel: '+workText(work.block)+'. Then try Install update again.');
+ holdingWork=true;
+ // Prevent an auto-queued job from starting in between the final check and reload.
+ window.StewardLocalReader?.holdForUpdate?.();
+ window.StewardDriveArchive?.holdForUpdate?.();
+ if(work.pause.includes('Audio playback'))window.StewardReaderAudio?.stop?.('Paused for the update. Your listening position is saved.');
+ if(work.pause.includes('Natural voice download'))window.StewardNeuralSpeech?.cancelDownload?.();
+ const deadline=Date.now()+15000;
+ while(workState().settling){
+  if(Date.now()>=deadline)throw Error('Could not finish saving current audio checkpoints. Retry the update or close the active reader first.');
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
+ const remaining=workState();if(remaining.block.length)throw Error('Finish or cancel: '+workText(remaining.block)+'.');
 }
 function askWorker(worker,version){
  return new Promise((resolve,reject)=>{
@@ -106,23 +135,27 @@ function showInstall(){
  if(!canApply()||applying)return;
  if(!dialog?.showModal){void apply();return;}
  installTitle.textContent='Install Steward v'+knownHistory.version+'?';
- installDetail.textContent='Save any unsaved form edits. Close other Steward tabs and windows, including an installed app window. Books, audio and reading progress stay on this device.';
- installStatus.textContent='';installCancel.hidden=false;installCancel.disabled=false;installConfirm.hidden=false;installConfirm.disabled=false;installReload.hidden=true;
+ installDetail.textContent='Your books, saved audio and reading progress stay on this device. Save any unsaved edits and close other Steward windows.';
+ const work=workState();installConfirm.textContent=work.pause.length?'Pause & install':'Install update';
+ installStatus.textContent=work.block.length?'Finish or cancel: '+workText(work.block)+'.':work.pause.length?'Steward will pause '+workText(work.pause)+' and keep saved checkpoints.':'Ready to install.';installCancel.hidden=false;installCancel.disabled=false;installConfirm.hidden=false;installConfirm.disabled=false;installReload.hidden=true;
  if(!dialog.open)dialog.showModal();
 }
 async function apply(){
  if(applying||installed||!canApply())return;
- if(busy()){report('Pause playback and active preparation or finish current transfers before updating. Then try Install update again.');return;}
+ const work=workState();
+ if(work.block.length){report('Finish or cancel: '+workText(work.block)+'. Then try Install update again.');return;}
  if(!dialog&&!window.confirm?.('Install Steward v'+knownHistory.version+' now? Save any unsaved form edits first. Your books, audio and progress are preserved.'))return;
  if(window.StewardBridge?.saveBeforeUpdate?.()===false){report('Your plan could not be saved. Export a backup before updating.');return;}
  applying=true;reloadButton.disabled=true;checkButton.disabled=true;if(installConfirm)installConfirm.disabled=true;if(installCancel)installCancel.disabled=true;
- report('Downloading and verifying v'+knownHistory.version+' for offline use. Keep this window open.');
+ report('Saving your place and pausing background work…');
  try{
+  await holdWork();
+  report('Downloading and verifying v'+knownHistory.version+'… Keep Steward open.');
   const service=navigator.serviceWorker,reg=await service?.getRegistration();
   if(!reg)throw Error('Controlled updates require a supported browser service worker. Open Steward online first.');
   await reg.update();
-  if(reg.installing)await new Promise((resolve,reject)=>{const w=reg.installing,t=setTimeout(()=>reject(Error('The release is still downloading. Check again later.')),30000);const done=()=>{if(['installed','activated','redundant'].includes(w.state)){clearTimeout(t);w.removeEventListener('statechange',done);resolve();}};w.addEventListener('statechange',done);done();});
-  if(busy())throw Error('An activity started. Pause it before updating.');
+  if(reg.installing)await new Promise((resolve,reject)=>{const w=reg.installing,t=setTimeout(()=>reject(Error('The release is still downloading. Retry when your connection is stable.')),120000);const done=()=>{if(['installed','activated','redundant'].includes(w.state)){clearTimeout(t);w.removeEventListener('statechange',done);resolve();}};w.addEventListener('statechange',done);done();});
+  const remaining=workState();if(remaining.block.length||remaining.settling)throw Error('Finish or cancel: '+workText([...remaining.block,...remaining.pause])+'.');
   const worker=reg.waiting||reg.active;if(!worker)throw Error('The release is not staged yet.');
   const waiting=worker===reg.waiting;
   let activation=null;
@@ -131,7 +164,7 @@ async function apply(){
   await askWorker(worker,knownHistory.version);
   const activated=activation?await activation:true;
   selectedVersion=await selectedRelease();showSelected();
-  if(selectedVersion!==null&&selectedVersion!==knownHistory.version)throw Error("The offline version was not selected. Try installing again.");
+  if(selectedVersion!==knownHistory.version)throw Error("The offline version was not selected. Try installing again.");
   if(!activated&&selectedVersion!==knownHistory.version)throw Error("The update has not activated yet. Close other Steward windows and try again.");
   if(!dialog){window.location.reload();return;}
   installed=true;reloadButton.textContent="Reload Steward";
@@ -139,13 +172,13 @@ async function apply(){
   installDetail.textContent="The new offline version is selected. Reload Steward to open it. Your saved data was not cleared.";
   report("Installation complete. Select Reload Steward to finish.");
   installCancel.hidden=true;installConfirm.hidden=true;installReload.hidden=false;installReload.focus();
- }catch(e){report((e.message||"Update could not be installed.")+" No personal files were removed. Close other Steward windows if needed, then retry.");}
+ }catch(e){releaseWork();report(e.message||'Update could not be installed. Your personal files are unchanged.');}
  finally{applying=false;reloadButton.disabled=false;checkButton.disabled=installed;if(installConfirm)installConfirm.disabled=false;if(installCancel)installCancel.disabled=false;}
 }
 checkButton.addEventListener("click",check);
 reloadButton.addEventListener("click",showInstall);
 installConfirm?.addEventListener("click",()=>void apply());
-installCancel?.addEventListener("click",()=>{if(!applying)dialog.close();});
+installCancel?.addEventListener("click",()=>{if(!applying){releaseWork();dialog.close();}});
 installReload?.addEventListener("click",()=>window.location.reload());
 dialog?.addEventListener("cancel",e=>{if(applying||installed)e.preventDefault();});
 later?.addEventListener('click',()=>{if(knownHistory){window.StewardActivity?.mark('release:'+knownHistory.version);status.textContent='Update deferred. Review it from What’s new whenever you are ready.';}});

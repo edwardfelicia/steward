@@ -5,7 +5,7 @@
   const PREF_KEY="steward.audio.preferences.v1", PLACE_KEY="steward.audio.places.v1";
   const synth=window.speechSynthesis;
   const buffered=window.StewardBufferedAudio;
-  let usingBuffered=false,bufferInfo=null,followSuppressed=false,lit=null,lastPlace=0,resumeSeconds=null,mediaState="",lastMedia=0,nextGuard=0;
+  let usingBuffered=false,bufferInfo=null,followSuppressed=false,lit=null,followedWord=-1,followedElement=null,lastPlace=0,resumeSeconds=null,mediaState="",lastMedia=0,nextGuard=0;
   const supported=Boolean((synth&&window.SpeechSynthesisUtterance)||window.StewardNeuralSpeech?.supported||buffered);
   const presets=Object.freeze({
     natural:{rate:1,pitch:1,pauseMs:200},
@@ -14,7 +14,7 @@
     brisk:{rate:1.25,pitch:1,pauseMs:100}
   });
   const defaults=Object.freeze({voice:"",rate:1,pitch:1,volume:1,pauseMs:200,
-    skip:10,style:"natural",highlight:true,sleep:0,remember:true,follow:false,backend:"cpu",pocket:true,autoNext:false});
+    skip:10,style:"natural",highlight:true,sleep:0,remember:true,follow:false,bookFollow:true,backend:"cpu",pocket:true,autoNext:false});
   const bounded=(value,min,max,fallback)=>Number.isFinite(Number(value))?
     Math.max(min,Math.min(max,Number(value))):fallback;
   const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
@@ -26,7 +26,7 @@
       pauseMs:bounded(p.pauseMs,0,1200,200),skip:[5,10,15].includes(Number(p.skip))?Number(p.skip):10,
       style:Object.hasOwn(presets,p.style)||p.style==="custom"?p.style:"natural",
       highlight:p.highlight!==false,sleep:[0,5,10,15,30,45,60].includes(Number(p.sleep))?Number(p.sleep):0,
-      remember:p.remember!==false,follow:p.follow===true,backend:p.backend==="gpu"?"gpu":"cpu",pocket:p.pocket!==false,autoNext:p.autoNext===true};
+      remember:p.remember!==false,follow:p.follow===true,bookFollow:p.bookFollow!==false,backend:p.backend==="gpu"?"gpu":"cpu",pocket:p.pocket!==false,autoNext:p.autoNext===true};
   }
   // A non-secret fingerprint, not encryption. Saved places contain numbers and hashes only.
   function fingerprint(value) {
@@ -80,12 +80,13 @@
     return Math.max(cursor,Math.min(utteranceEnd-1,base+Math.floor(elapsed*3*prefs.rate)));
   }
   function snapshot() {
-    const word=position(),voice=chooseVoice(availableVoices(),prefs);
+    const word=position(),voice=chooseVoice(availableVoices(),prefs),buffer=usingBuffered?buffered.snapshot():null,total=doc?.words.length||0;
+    const percent=Math.max(0,Math.min(100,buffer?.exactTime?buffer.percent:total?word/total*100:0));
     return {supported,state,message,owner:doc?.owner||"",id:doc?.id||"",preview:doc?.preview===true,
-      word,total:doc?.words.length||0,segment:doc?.words[word]?.segment??doc?.blocks.length??0,
+      word,total,percent,segment:doc?.words[word]?.segment??doc?.blocks.length??0,
       label:doc?.blocks[doc?.words[word]?.segment]?.label||"",segments:doc?.blocks.length||0,
       remaining:usingBuffered?buffered.snapshot().remaining:Math.max(0,((doc?.words.length||0)-word)/(3*prefs.rate)),
-      buffer:usingBuffered?buffered.snapshot():null,followSuppressed,
+      buffer,followSuppressed,
       sleepRemaining:sleepDeadline?Math.max(0,sleepDeadline-now()):sleepRemaining,
       voice:voice?{key:voiceKey(voice),name:voice.name,lang:voice.lang}:null,prefs:{...prefs}};
   }
@@ -111,22 +112,58 @@
       }
     }catch{}
   }
-  function clearHighlight() {lit?.classList?.remove("reader-speaking");lit=null;}
-  function userScrolled(){followSuppressed=true;emit();}
-  function followCurrent(element){
-    if(!prefs.follow||followSuppressed||!element||document.querySelector?.('.reader-settings-dialog[open]'))return;
-    const host=document.getElementById?.(doc?.owner==='book'?'local-reader-body':'bible-text');
-    if(!host?.contains(element))return;
-    const box=host.getBoundingClientRect(),row=element.getBoundingClientRect();
-    if(row.top<box.top+10||row.bottom>box.bottom-16){
-      host.dataset.narrationScroll='true';
-      host.scrollTop+=row.top-box.top-20;
-    }
+  function clearHighlight(){lit?.classList?.remove("reader-speaking");lit=null;}
+  const wordMaps=new WeakMap();
+  function following(){return doc?.owner==='book'?prefs.bookFollow:prefs.follow;}
+  function userScrolled(owner){if(owner&&doc?.owner!==owner)return;followSuppressed=true;emit();}
+  // Match normalized spoken words to the existing DOM, without changing book markup.
+  // The speech engine supplies a paragraph/word estimate; the Range gives its visual line.
+  function wordRect(element,word){
+    if(!element||!document.createRange||!document.createTreeWalker)return null;
+    try{
+      let map=wordMaps.get(element);
+      if(!map){
+        const nodes=[],walker=document.createTreeWalker(element,4);let length=0,node;
+        while((node=walker.nextNode())){nodes.push({node,offset:length});length+=node.data.length;}
+        map={nodes,words:Array.from((element.textContent||'').matchAll(/\S+/g),m=>m.index)};wordMaps.set(element,map);
+      }
+      const block=doc.blocks[doc.words[word]?.segment],at=map.words[word-block.first];
+      if(at==null)return null;
+      let lo=0,hi=map.nodes.length-1;
+      while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(map.nodes[mid].offset<=at)lo=mid;else hi=mid-1;}
+      const entry=map.nodes[lo],offset=at-entry.offset,r=document.createRange();
+      r.setStart(entry.node,offset);r.setEnd(entry.node,Math.min(entry.node.data.length,offset+1));
+      const rect=r.getBoundingClientRect();return rect.height?rect:null;
+    }catch{return null;}
   }
-  function highlight() {
-    const element=state==="playing"?doc?.blocks[doc.words[position()]?.segment]?.element:null;
-    if(element!==lit){clearHighlight();if(prefs.highlight){lit=element;lit?.classList?.add("reader-speaking");}followCurrent(element);}
-    if(!prefs.highlight)clearHighlight();
+  function followCurrent(element,force=false){
+    if(!following()||followSuppressed||!element||doc?.preview||document.querySelector?.('.reader-settings-dialog[open]'))return;
+    const book=doc?.owner==='book',host=document.getElementById?.(book?'local-reader-body':'bible-text');
+    if(!host?.contains(element))return;
+    const word=position();
+    if(book){
+      // Allow the first and last spoken lines to reach the center as well.
+      const padding=Math.round(host.clientHeight/2);
+      if(host.dataset.listeningFollow!=='true'||host.dataset.followPad!==String(padding)){
+        host.dataset.listeningFollow='true';host.dataset.followPad=String(padding);
+        host.style.setProperty('--reading-follow-pad',padding+'px');force=true;
+      }
+      if(!force&&followedWord===word&&followedElement===element)return;
+    }
+    const box=host.getBoundingClientRect(),row=book?(wordRect(element,word)||element.getBoundingClientRect()):element.getBoundingClientRect();
+    const delta=book?row.top+row.height/2-(box.top+box.height/2):row.top-box.top-20;
+    if(book?Math.abs(delta)>4:row.top<box.top+10||row.bottom>box.bottom-16){
+      host.dataset.narrationScroll='true';host.scrollTop+=delta;
+    }
+    followedWord=word;followedElement=element;
+  }
+  function highlight(force=false){
+    const visible=state==="playing"||doc?.owner==='book'&&['paused','buffering'].includes(state);
+    const element=visible&&!doc?.preview?doc?.blocks[doc.words[position()]?.segment]?.element:null;
+    if(prefs.highlight){if(element!==lit){clearHighlight();lit=element;lit?.classList?.add("reader-speaking");}}
+    else clearHighlight();
+    if(element&&(doc?.owner==='book'||element!==followedElement||force))followCurrent(element,force);
+    if(!element){followedWord=-1;followedElement=null;}
   }
   function savePlace() {
     if(!doc||doc.preview||doc.remember===false||!prefs.remember)return;
@@ -261,7 +298,7 @@
     if(!doc.preview&&prefs.sleep&&!sleepDeadline){sleepDeadline=now()+(sleepRemaining||prefs.sleep*60000);sleepRemaining=0;}
     tick=setInterval(()=>{
       if(sleepDeadline&&now()>=sleepDeadline){pause("Sleep timer finished. Press Resume when ready.");sleepRemaining=0;return;}
-      emit();
+      highlight();emit();
     },500);
     speakChunk();emit();
   }
@@ -278,7 +315,8 @@
         if(saved?.total===doc.words.length&&Number.isInteger(saved.word)&&saved.word>=0&&saved.word<saved.total){cursor=saved.word;if(Number.isFinite(saved.seconds)&&typeof saved.voice==="string")resumeSeconds={seconds:saved.seconds,voice:saved.voice};}
       }
     }else{if(!usingBuffered)cancelCurrent();clearHighlight();doc=next;}
-    begin(prepareOnly);
+    if(!prepareOnly&&doc.owner==='book'){followSuppressed=false;followedWord=-1;followedElement=null;}
+    begin(prepareOnly);if(!prepareOnly)highlight(true);
   }
   function seekWords(target) {
     if(!doc?.words.length)return;
@@ -286,7 +324,7 @@
     const playing=state==="playing";
     cancelCurrent();clearHighlight();cursor=Math.max(0,Math.min(doc.words.length-1,Math.round(target)));
     savePlace();state=playing?"playing":"paused";message="Listening position changed; seconds are estimated from words and speed.";
-    if(playing)begin();else emit();
+    if(playing)begin();else{highlight(true);emit();}
   }
   function skip(seconds) {if(usingBuffered){buffered.skip(Number(seconds));return;}seekWords(position()+Number(seconds)*3*prefs.rate);}
   function skipSegment(delta) {
@@ -309,7 +347,7 @@
     prefs=next;write(PREF_KEY,prefs);
     if(!prefs.remember){try{localStorage.removeItem(PLACE_KEY);}catch{}}
     if(before.sleep!==prefs.sleep){sleepRemaining=0;sleepDeadline=state==="playing"&&!doc?.preview&&prefs.sleep?now()+prefs.sleep*60000:0;}
-    if(before.follow!==prefs.follow)followSuppressed=false;
+    if(before.follow!==prefs.follow||before.bookFollow!==prefs.bookFollow){followSuppressed=false;followedWord=-1;followedElement=null;}
     if(restart)begin(wasPreparing);else{if(usingBuffered)buffered.setSettings(prefs);highlight();emit();}
   }
   function refreshVoices(){emit();return availableVoices();}
@@ -336,9 +374,9 @@
   window.StewardReaderAudio=Object.freeze({supported,defaults,presets,sanitize,fingerprint,prepare,voiceKey,
     voices:availableVoices,refreshVoices,snapshot,play,pause,stop,reset,skip,skipSegment,
     prepareReading:source=>play(source,{prepareOnly:true}),userScrolled,
-    resumeFollowing:()=>{followSuppressed=false;followCurrent(doc?.blocks[doc?.words[position()]?.segment]?.element);emit();},
-    resume:()=>{window.StewardLocalReader?.suspendQueue?.();if(doc&&['paused','ready'].includes(state)){if(usingBuffered)buffered.resume();else{cancelCurrent();begin();}}},
-    seekPercent:value=>{if(usingBuffered)buffered.seekPercent(bounded(value,0,100,0));else if(doc)seekWords(bounded(value,0,100,0)/100*doc.words.length);},
+    resumeFollowing:()=>{followSuppressed=false;followedWord=-1;followedElement=null;highlight(true);emit();},
+    resume:()=>{window.StewardLocalReader?.suspendQueue?.();if(doc&&['paused','ready'].includes(state)){if(doc.owner==='book'){followSuppressed=false;followedWord=-1;}if(usingBuffered)buffered.resume();else{cancelCurrent();begin();}highlight(true);}},
+    seekPercent:value=>{if(!doc)return;if(doc.owner==='book'){followSuppressed=false;followedWord=-1;}if(usingBuffered)buffered.seekPercent(bounded(value,0,100,0));else seekWords(bounded(value,0,100,0)/100*doc.words.length);highlight(true);},
     restart:()=>seekWords(0),setPreferences,
     stopOwner:owner=>{if(doc?.owner===owner)reset();},
     preview:owner=>play({id:"voice-preview",owner,preview:true,remember:false,

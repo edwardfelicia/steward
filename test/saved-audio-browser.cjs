@@ -10,9 +10,9 @@ assert.ok(wavStart>=0&&wavEnd>wavStart);
 const wavFunction=neuralSource.slice(wavStart,wavEnd);
 const fakeEngine=`(function(){${wavFunction}
  window.__renders=0;
- const voices=[{name:'Kokoro Michael',voiceURI:'kokoro:am_michael',lang:'en-US',localService:true,neural:true}];
+ const voices=[{name:'Kokoro Michael',voiceURI:'kokoro:am_michael',lang:'en-US',localService:true,neural:true},{name:'Kokoro Emma',voiceURI:'kokoro:bf_emma',lang:'en-GB',localService:true,neural:true}];
  window.StewardNeuralSpeech={supported:true,voices:()=>window.__noModel?[]:voices,wav,mount(){},cancel(){},dispose(){},cancelGeneration(){},
- createBatchRenderer(){let closed=false;return {dispose(){closed=true;},async render(...args){window.__batchRenders=(window.__batchRenders||0)+1;(window.__batchTexts||=[]).push(args[0]);if(window.__holdThird&&window.__batchRenders>1)await new Promise(()=>{});const result=await window.StewardNeuralSpeech.render(...args);if(closed)throw Error('cancelled batch');return result;}};},
+ createBatchRenderer(){let closed=false;return {dispose(){closed=true;},async render(...args){window.__batchRenders=(window.__batchRenders||0)+1;(window.__batchTexts||=[]).push(args[0]);(window.__batchVoices||=[]).push(args[1]);if(window.__holdThird&&window.__batchRenders>1)await new Promise(()=>{});const result=await window.StewardNeuralSpeech.render(...args);if(closed)throw Error('cancelled batch');return result;}};},
  render:async()=>{window.__renders++;if(window.__noModel||localStorage.getItem('forbid-render'))throw Error('Unexpected model use');await new Promise(r=>setTimeout(r,window.__renderDelay||20));
  const samples=new Float32Array(24000);for(let i=0;i<samples.length;i++)samples[i]=.02*Math.sin(i/20);return {samples,sampleRate:24000,generationMs:20,backend:'test'};}};
 })();`;
@@ -92,6 +92,10 @@ try{
   await StewardBookFiles.readBook(id,'whole-1');return id;
  },epub);
  await p.waitForSelector('#local-reader-body .books-epub-chapter');await gear(p,'book');
+ const wholeVoice=p.locator('#reader-book-audio [data-whole-voice]');await wholeVoice.waitFor({state:'visible'});
+ const playbackVoice=await p.evaluate(()=>StewardReaderAudio.snapshot().voice.key);
+ await wholeVoice.selectOption('bf_emma');assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().voice.key),playbackVoice,'Preparing a different voice must not change playback');
+ await wholeVoice.selectOption('am_michael');
  await p.locator('#reader-book-audio [data-saved="save"]').click();await p.waitForFunction(()=>StewardSavedAudio.list().length===2);
  assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().state),'ready');
  const beforeBatch=await p.evaluate(()=>__renders);
@@ -138,6 +142,11 @@ try{
  await p.screenshot({path:'test-output/narration-queue-active-360.png',fullPage:true});
  await queue.locator('[data-queue-minimize]').click();await compact(360);
  assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0].state),'preparing','Minimizing never pauses preparation');
+ // Hold an in-flight queue for update without losing durable checkpoints.
+ await p.evaluate(()=>StewardLocalReader.holdForUpdate());
+ await p.waitForFunction(()=>StewardLocalReader.queueStatus().updateHeld&&!StewardLocalReader.queueStatus().updateSettling);
+ assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0].segment),2);
+ assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0].auto),true);
  // Confirmed work automatically resumes after page reload, while manually
  // paused work stayed paused above. No model call for the two saved segments.
  await p.reload();await p.waitForFunction(()=>StewardLocalReader?.queueStatus().jobs[0]?.state==='ready',null,{timeout:45000});
@@ -190,13 +199,38 @@ try{
  await p.locator('#reader-book-audio [data-ra="play"]').click();
  await p.waitForFunction(()=>StewardReaderAudio.snapshot().buffer?.saved);
  assert.equal(await p.evaluate(()=>__renders),completeRenders,'later portion plays saved whole-book audio');
- await p.evaluate(()=>StewardLocalReader.close());
+ await p.evaluate(()=>StewardReaderAudio.stop());await gear(p,'book');
+ await wholeVoice.selectOption('bf_emma');const beforeEmma=await p.evaluate(()=>window.__batchVoices?.length||0);
+ await p.locator('#reader-book-audio [data-saved="whole"]').click();
+ await p.waitForFunction(()=>StewardLocalReader.queueStatus().jobs.some(j=>j.voice==='bf_emma'&&j.state==='ready'),null,{timeout:45000});
+ assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().voice.key),playbackVoice,'Preparation does not silently switch the playback voice');
+ assert.ok((await p.evaluate(n=>(window.__batchVoices||[]).slice(n),beforeEmma)).every(v=>v==='bf_emma'),'Selected alternate voice reaches the renderer');
+ assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),4,'Two complete voices kept independently');
+ await p.locator('#reader-book-audio [data-saved="whole-listen-voice"]').click();
+ assert.match(await p.evaluate(()=>StewardReaderAudio.snapshot().voice.key),/bf_emma/);
+ await done(p,'book');await p.evaluate(()=>StewardLocalReader.close());
+ await p.evaluate(()=>document.querySelector('[data-tab="books"]').click());
+ await p.waitForSelector('#screen-books:not([hidden])');
+ await p.evaluate(()=>{StewardBridge.updateBooks(all=>all.push({id:'book-other-choice',title:'Another physical book',author:'Another Author',type:'physical',plan:{title:'',sessions:[]},completed:{},history:[],daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:StewardBridge.dayKey(),updatedAt:new Date().toISOString()}));});
+ await p.locator('#books-switch-details>summary').click();
+ const card=p.locator('.books-choice').filter({has:p.locator('[data-book-audio-summary]')});
+ await card.waitFor({state:'visible'});await p.waitForFunction(()=>[...document.querySelectorAll('.books-choice [data-book-audio-summary] progress')].filter(p=>p.value===100).length===2);
+ assert.match(await card.innerText(),/Michael/);assert.match(await card.innerText(),/Emma/);
+ const jobKeys=await p.evaluate(()=>StewardLocalReader.queueStatus().jobs.filter(j=>j.state==='ready').map(j=>j.key));
+ for(const key of jobKeys)await p.evaluate(key=>StewardLocalReader.dismissReady(key),key);
+ await p.waitForFunction(()=>document.getElementById('narration-queue').hidden);
+ assert.equal(await card.locator('progress[value="100"]').count(),2,'Dismissing a task keeps library readiness');
+ await p.screenshot({path:'test-output/book-chooser-audio-360.png',fullPage:true});
+ await p.locator('.books-choice').filter({hasText:'Another physical book'}).click();
+ assert.match(await p.locator('.books-detail h2').innerText(),/Another physical book/);
+ await p.locator('#books-switch-details>summary').click();await p.locator('.books-choice[data-id="'+bookId+'"]').click();
+ assert.equal(await p.locator('#books-switch-details').evaluate(n=>n.open),false,'Book switch returns to the chosen book');
  assert.equal(await p.evaluate(id=>StewardBooks.completeSession(id,'whole-1'),bookId),true);
  assert.equal(await p.locator('.reader-cleanup-dialog').count(),0,'not prompted at partial completion');
  assert.equal(await p.evaluate(id=>StewardBooks.completeSession(id,'whole-2'),bookId),true);
  await p.waitForSelector('.reader-cleanup-dialog[open]');
  await p.locator('.reader-cleanup-dialog [data-cleanup="keep"]').click();
- assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),2,'keeping narration preserves it');
+ assert.equal(await p.evaluate(id=>StewardSavedAudio.bookSummary(id).count,bookId),4,'keeping narration preserves both voices');
  await p.evaluate(id=>StewardSavedAudioUI.manageBook(id),bookId);
  await p.waitForSelector('.reader-cleanup-dialog[open]');
  await p.locator('.reader-cleanup-dialog [data-cleanup="delete"]').click();

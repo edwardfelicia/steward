@@ -14,5 +14,7 @@ const assert=require('node:assert/strict'),p=require('../reader-prep.js');
  pool.dispose();assert.equal(made,2);assert.equal(disposed,2);
  const fail=p.createPool(()=>({render:()=>Promise.reject(Error('worker failed')),dispose(){}}),1);
  fail.prime(0,{text:'x'},'am_michael','cpu');await assert.rejects(()=>fail.take(0),/worker failed/);fail.dispose();
+ const stuck=p.createPool(()=>({render:()=>new Promise(()=>{}),dispose(){}}),1);
+ stuck.prime(0,{text:'unfinished'},'am_michael','cpu');const inFlight=stuck.take(0);stuck.dispose();await assert.rejects(inFlight,/Preparation interrupted/);
  console.log('Preparation pool PASS: bounded workers, ordered results, reuse, disposal and errors.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

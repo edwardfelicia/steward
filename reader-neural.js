@@ -96,6 +96,7 @@ async function install(){
     if(!window.confirm('Download the natural voice pack ('+Math.ceil(total/1000000)+' MB) to this device? Use Wi-Fi. Public model files come from Hugging Face; your book text is not uploaded.')){notice='Download not started.';return;}
     const cache=await caches.open(CACHE);let done=0;
     for(const f of manifest.files){
+      aborter.signal.throwIfAborted();
       const url=new URL(f.url,ROOT),local=url.origin===ROOT.origin&&url.pathname.startsWith(new URL('vendor/kokoro/',ROOT).pathname);
       const model=url.origin==='https://huggingface.co'&&url.pathname.startsWith('/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/468588286ebb2dd77c25b9771e5d165896538cce/');
       if((!local&&!model)||url.search||!Number.isSafeInteger(f.bytes)||f.bytes<1||f.bytes>100000000||!/^[a-f0-9]{64}$/.test(f.sha256))throw Error('manifest');
@@ -113,6 +114,7 @@ async function install(){
       }
       done+=f.bytes;progress=Math.round(done/total*100);
     }
+    aborter.signal.throwIfAborted();
     await cache.put(MANIFEST,new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/json'}}));
     installed=true;save(true);notice='Natural voices installed. Michael (American English) is the recommended default.';
     // Installation never replaces an explicitly chosen voice. Automatic selects Michael.
@@ -141,5 +143,5 @@ function mount(controls){
 if(supported&&stored())(async()=>{try{const cache=await caches.open(CACHE),r=await cache.match(MANIFEST);if(r){const m=await r.json();let complete=m.version===1;for(const f of m.files||[]){if(!await cache.match(new URL(f.url,ROOT).href)){complete=false;break;}}installed=complete;}}
   catch{}finally{if(!installed)save(false);update();}})();
 window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,speak,render,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
-  status:()=>({installed,installing,progress,notice})});
+  cancelDownload:()=>aborter?.abort(),status:()=>({installed,installing,progress,notice})});
 })();

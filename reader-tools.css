@@ -182,3 +182,13 @@ body>#narration-queue:not([open]) .narration-queue-body{display:none}
 .narration-queue .queue-preferences{margin:8px 0 12px}
 .narration-queue .queue-preferences>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650}
 @media(prefers-reduced-motion:reduce){.narration-queue-ring .queue-ring-fill{transition:none}}
+
+/* Book listening: one seek control, kept with playback; reserve room to center edge lines. */
+#reader-book-audio>.reader-audio-progress:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin:3px 0 0;max-width:500px}
+#reader-book-audio>.reader-audio-progress label{flex-basis:100%;font-variant-numeric:tabular-nums}
+#reader-book-audio>.reader-audio-progress input[type=range]{flex:1;min-width:80px;width:auto;min-height:28px}
+#reader-book-audio .reader-recenter:not([hidden]){min-height:32px;padding:3px 8px;font-size:11px}
+#local-reader-body[data-listening-follow="true"]>.books-epub-chapter{padding-block:var(--reading-follow-pad,0px)}
+
+.whole-voice-choice{display:grid;gap:6px;font-size:12px;font-weight:650;margin:12px 0 8px;color:var(--rt-ink)}
+.whole-voice-choice select{max-width:100%;width:100%;min-height:44px;padding:8px 10px;background:var(--rt-bg);color:var(--rt-ink);border:1px solid var(--rt-line);border-radius:9px;font:inherit}

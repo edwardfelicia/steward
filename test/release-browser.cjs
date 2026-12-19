@@ -36,10 +36,26 @@ const server=http.createServer((req,res)=>{
   // Remove the test-only bypass from the address bar; the next reload must use
   // the real worker and the release selected through the actual install UI.
   await p.evaluate(()=>history.replaceState(null,'',location.pathname));
+  // Reproduce the owner's stuck updater with active resumable work.
+  await p.evaluate(()=>{
+   window.__updateWork={audio:true,queued:true,drive:true,held:false,manual:true};
+   window.StewardReaderAudio={snapshot:()=>({state:__updateWork.audio?'playing':'idle'}),stop(){__updateWork.audio=false;}};
+   window.StewardLocalReader={queueStatus:()=>({jobs:__updateWork.queued?[{state:'queued'}]:[],updateSettling:false}),holdForUpdate(){__updateWork.held=true;},releaseUpdateHold(){__updateWork.held=false;}};
+   window.StewardDriveArchive={status:()=>({active:__updateWork.drive,manualOperations:__updateWork.manual?['Importing a Drive book']:[]}),holdForUpdate(){__updateWork.drive=false;},releaseUpdateHold(){__updateWork.drive=true;}};
+  });
   await p.locator('#release-reload').click();await p.locator('#release-install-dialog[open]').waitFor();
   assert.match(await p.locator('#release-install-title').textContent(),/Install Steward v46/);
   await p.locator('#release-install-confirm').click();
+  assert.match(await p.locator('#release-install-status').textContent(),/Importing a Drive book/);
+  assert.equal(await p.locator('#release-install-reload').isVisible(),false);
+  assert.equal(await p.evaluate(()=>__updateWork.held),false);
+  await p.locator('#release-install-cancel').click();
+  await p.evaluate(()=>{__updateWork.manual=false;});
+  await p.locator('#release-reload').click();
+  assert.equal(await p.locator('#release-install-confirm').textContent(),'Pause & install');
+  await p.locator('#release-install-confirm').click();
   await p.locator('#release-install-reload').waitFor({state:'visible'});
+  assert.deepEqual(await p.evaluate(()=>__updateWork),{audio:false,queued:true,drive:false,held:true,manual:false});
   assert.match(await p.locator('#release-install-status').textContent(),/Installation complete/);
   await p.locator('#release-install-reload').click();await assertVersion(p,46);
   await p.reload();await assertVersion(p,46);

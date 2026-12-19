@@ -84,9 +84,12 @@ function positionPopover(){
 }
 function closePopover(restoreFocus=false){
  if(!popover||popover.hidden)return;
+ // Capture focus before moving the single inbox out of the open card. Closing
+ // due to a viewport change or a refresh must not strand keyboard focus.
+ const focusWasInside=popover.contains(document.activeElement);
  notificationHome.append(notificationCard);popover.hidden=true;
  if(desktopBell.matches)bell.setAttribute('aria-expanded','false');
- if(restoreFocus)bell.focus();
+ if(restoreFocus||focusWasInside)bell.focus({preventScroll:true});
 }
 function bellMode(){
  if(desktopBell.matches){bell.setAttribute('aria-controls','activity-popover');bell.setAttribute('aria-expanded',String(!popover.hidden));}
@@ -214,7 +217,7 @@ window.addEventListener('steward:saved-audio',schedule);
 window.StewardDriveArchive?.subscribe(driveNotice);
 navigator.connection?.addEventListener?.('change',()=>{if(!metered()){window.StewardDriveArchive?.retryBooks();window.StewardDriveArchive?.retry();}schedule();});
 navigator.serviceWorker?.addEventListener?.('message',e=>{if(e.data?.type==='STEWARD_OPEN_ACTIVITY')openActivity();});
-window.StewardActivity=Object.freeze({post,mark,remove,clearUpdates,start,progress,finish,render,placeQueue,closePopover,metered,busy:()=>tasks.size>0});
+window.StewardActivity=Object.freeze({post,mark,remove,clearUpdates,start,progress,finish,render,placeQueue,closePopover,metered,activeTasks:()=>[...tasks.values()].map(t=>t.label),busy:()=>tasks.size>0});
 load();void account();voiceNotice();driveNotice();render();
 if(new URL(location.href).searchParams.get('activity')==='1')openActivity();
 })();
