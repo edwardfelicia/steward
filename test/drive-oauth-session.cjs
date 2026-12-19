@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const sessions=require('../drive-oauth-session.js'),transport=require('../drive-oauth-transport.js');
 const memory=()=>{const data=new Map();return {data,getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)};};
 const local=memory(),tab=memory(),otherTab=memory(),calls=[];
-let now=1700000000000,allowed=true,remembered=true,grant=false,pending=false,failDisconnect=false,n=0;
+let now=1700000000000,allowed=true,remembered=true,grant=false,pending=false,failDisconnect=false,denyPilot=false,n=0;
 const flow='a'.repeat(43),url=new URL('https://accounts.google.com/o/oauth2/v2/auth');
 for(const [k,v] of Object.entries({redirect_uri:'https://steward-drive-auth.edwardjohnfelicia.workers.dev/oauth2callback',response_type:'code',access_type:'offline',code_challenge_method:'S256',state:'synthetic-state'}))url.searchParams.set(k,v);
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json'}});
@@ -11,6 +11,7 @@ const fetcher=async(u,opts)=>{
  assert.ok(u.startsWith('https://steward-drive-auth.edwardjohnfelicia.workers.dev/v1/drive/'));
  assert.equal(opts.headers.Authorization,'Bearer mock-firebase');assert.equal(opts.credentials,'omit');
  const route=u.split('/').pop();calls.push(route);
+ if(denyPilot)return json({error:'not_enabled'},403);
  if(route==='begin'){pending=true;return json({url:url.href,expiresAt:now+300000,flowId:flow});}
  if(route==='finalize'){assert.equal(opts.headers['X-Steward-Flow'],flow);assert.ok(pending);pending=false;grant=true;return json({connected:true});}
  if(route==='disconnect'){if(failDisconnect)return json({error:'temporarily_unavailable'},503);grant=pending=false;return json({connected:false});}
@@ -23,7 +24,11 @@ const opts={uid:'owner-a',storage:local,flowStorage:tab,valid:()=>allowed,rememb
  const a=sessions.create(opts);
  remembered=false;await assert.rejects(()=>a.connect({adopt:true}),/remembered/);remembered=true;
  await assert.rejects(()=>a.connect(),/Choose automatic/);assert.equal(calls.length,0);
- await assert.rejects(()=>a.connect({adopt:true}),{code:'reconnect_required'});assert.equal(a.state(),'granted');
+ denyPilot=true;
+ await assert.rejects(()=>a.connect({adopt:true}),{code:'not_enabled'});assert.equal(a.state(),null,'Denied pilot must preserve existing browser choice');
+ await assert.rejects(()=>a.begin(),{code:'not_enabled'});assert.equal(a.state(),null);assert.equal(tab.data.size,0);
+ denyPilot=false;
+ await assert.rejects(()=>a.connect({adopt:true}),{code:'reconnect_required'});assert.equal(a.state(),null,'Missing grant must not leave a false granted mode');
  assert.equal(await a.begin(),url.href);assert.equal(a.state(),'pending');
  await assert.rejects(()=>sessions.create({...opts,flowStorage:otherTab}).connect({finish:true}),/matching Google authorization/);
  await assert.rejects(()=>sessions.create({...opts,uid:'owner-b'}).connect({finish:true}),/matching Google authorization/);
@@ -35,6 +40,9 @@ const opts={uid:'owner-a',storage:local,flowStorage:tab,valid:()=>allowed,rememb
  now+=44*60000;assert.notEqual(await session.getAccessToken(),first,'Renew at request boundary before expiry');
  assert.ok(!JSON.stringify([...local.data,...tab.data]).includes('mock-access'));
  const reopened=await sessions.create(opts).connect();assert.equal(reopened.verified,true);
+ const consentCalls=calls.filter(x=>x==='begin'||x==='finalize').length;
+ denyPilot=true;await assert.rejects(()=>a.connect(),{code:'not_enabled'});assert.equal(a.state(),'active');
+ denyPilot=false;await sessions.create(opts).connect();assert.equal(calls.filter(x=>x==='begin'||x==='finalize').length,consentCalls,'Retry an existing grant without repeated Google consent');
  const otherDevice=memory(),c=sessions.create({...opts,storage:otherDevice,flowStorage:otherTab});
  assert.equal(c.state(),null);const adopted=await c.connect({adopt:true});assert.equal(adopted.verified,false);adopted.markVerified();assert.equal(c.state(),'active');
  allowed=false;await assert.rejects(()=>session.getAccessToken(),/changed/);allowed=true;

@@ -130,7 +130,7 @@ function renderStorage(){
  if(pilot){
   pilot.hidden=!d.pilot?.available||mode==='disconnect-pending'||d.connected&&mode==='active';
   pilot.disabled=d.connecting||d.active||d.bookBusy||d.picking||d.receiving||d.updateHeld||!!d.manualOperations?.length;
-  pilot.textContent=mode==='pending'&&d.pilot.returning?'Finish Google authorization':mode==='pending'?'Restart automatic authorization':mode==='active'||mode==='granted'?'Renew Google consent':'Enable automatic Drive authorization';
+  pilot.textContent=mode==='pending'&&d.pilot.returning?'Finish Google authorization':mode==='pending'?'Restart automatic authorization':mode==='active'||mode==='granted'?'Reconnect automatic Drive':'Enable automatic Drive authorization (pilot)';
  }
  if(mode==='pending'||mode==='disconnect-pending')$('storage-connect').hidden=true;
  $('storage-disconnect').hidden=!d.connected&&!d.connecting&&!d.recovering&&!d.rememberSession&&(!mode||mode==='off');
@@ -194,9 +194,10 @@ if($('storage-renewable'))$('storage-renewable').onclick=async()=>{
  if(!d.pilot?.available)return;
  try{
   if(d.pilot.mode==='pending'&&d.pilot.returning){await a.connect({renewable:true,finishOAuth:true});return;}
-  if(!window.confirm('Enable automatic Google Drive authorization on this remembered private device? Steward uses your existing account grant if available, otherwise opens Google consent. Existing local files and backups are kept. Disconnect removes the account grant.'))return;
-  if(!d.pilot.mode||d.pilot.mode==='off'){
-   try{await a.connect({renewable:true,adoptOAuth:true});return;}catch(e){if(e.code!=='reconnect_required')throw e;}
+  if(!window.confirm('Enable automatic Google Drive authorization on this remembered private device? This is an owner-only pilot. Steward uses your existing account grant if available, otherwise opens Google consent. Review archive visibility before automatic transfers resume. Disconnect removes the account grant.'))return;
+  if(d.pilot.mode!=='pending'){
+   const adopt=!d.pilot.mode||d.pilot.mode==='off';
+   try{await a.connect({renewable:true,adoptOAuth:adopt});return;}catch(e){if(e.code!=='reconnect_required')throw e;}
   }
   await a.beginRenewable();
  }catch(e){window.StewardBridge?.notice?.(e.message);}finally{renderStorage();}

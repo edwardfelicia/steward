@@ -31,26 +31,36 @@
   async function begin(){
    check();
    if(state()==='disconnect-pending')throw Error('Finish disconnecting Drive first.');
-   write(storage,uid,'pending');
-   const t=client(),result=await t.begin();
-   check();if(state()!=='pending')throw Error('Drive authorization choice changed.');
-   return result.url;
+   // Do not replace the existing device choice on a denied/offline pilot.
+   const prior=state(),unchanged=()=>context()&&state()===prior;
+   const t=client(false,unchanged);
+   try{
+    const result=await t.begin();
+    check();if(!unchanged())throw Error('Drive authorization choice changed.');
+    write(storage,uid,'pending');return result.url;
+   }catch(e){clearFlow(flowStorage,uid);throw e;}
   }
   async function connect({finish=false,adopt=false}={}){
    check();
    const prior=state();
    if(prior==='disconnect-pending')throw Error('Finish disconnecting Drive first.');
-   const t=client();
+   // Failed grant adoption must not strand the legacy connection.
+   let committed=false;
+   const unchanged=()=>context()&&state()===prior;
+   const live=()=>context()&&['active','granted'].includes(state());
+   const t=client(false,()=>committed?live():unchanged());
    if(finish){
     if(prior!=='pending'||!t.hasFlow())throw Error('No matching Google authorization in this tab. Start again.');
     await t.finalize();check();
-    if(state()!=='pending')throw Error('Drive authorization choice changed.');
+    if(!unchanged())throw Error('Drive authorization choice changed.');
     write(storage,uid,'granted');
    }else if(adopt){
     if(prior==='pending')throw Error('Finish or restart the pending Google authorization.');
+    await t.token();check();
+    if(!unchanged())throw Error('Drive authorization choice changed.');
     if(prior!=='active')write(storage,uid,'granted');
    }else if(!['active','granted'].includes(prior))throw Error('Choose automatic Drive authorization first.');
-   const live=()=>context()&&['active','granted'].includes(state());
+   committed=true;
    const assertLive=()=>{if(!live())throw Error('Private sync or Drive authorization choice changed.');};
    const access=async()=>{assertLive();const value=await t.token();assertLive();return value.accessToken;};
    await access(); // Verify a grant exists before archive operations or saving active consent.

@@ -99,6 +99,7 @@ jobs:
           node test/saved-audio-browser.cjs
           node test/reader-compact-browser.cjs
           node test/reader-drive-browser.cjs
+          node test/drive-oauth-browser.cjs
           node test/book-drive-browser.cjs
           node test/release-browser.cjs
       - name: Retain reader screenshots for visual acceptance
