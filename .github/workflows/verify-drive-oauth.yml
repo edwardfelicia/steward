@@ -22,6 +22,7 @@ jobs:
 
           node --check server/drive-oauth/worker/worker.mjs
           node server/drive-oauth/worker/worker.test.mjs
+          node server/drive-oauth/browser/transport.test.cjs
       - name: Check production Worker bundle (no deployment)
         run: npx --yes wrangler@4.173.1 deploy --config server/drive-oauth/worker/wrangler.jsonc --dry-run
         env:
