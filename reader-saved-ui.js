@@ -255,7 +255,8 @@ function openAudiobook(id){
  }
  function close(){stopPreview();if(approval){const finish=approval;approval=null;finish(false);}if(dialog.open)dialog.close();}
  const onVoice=()=>refresh(),onOwner=()=>{if(!valid())close();else refresh();};
- dialog.addEventListener('close',()=>{stopPreview();if(approval){const finish=approval;approval=null;finish(false);}window.removeEventListener('steward:voices',onVoice);window.removeEventListener('steward:whole-audio',onVoice);window.removeEventListener('steward:saved-audio',onOwner);dialog.remove();if(audiobookDialog===dialog)audiobookDialog=null;});
+ const unsubscribe=audio.subscribe(s=>{if(previewing&&s.owner==='audiobook-preview'&&['ended','error'].includes(s.state)){previewing=false;preview.textContent='Preview voice';if(s.state==='error')setMessage(s.message);}});
+ dialog.addEventListener('close',()=>{unsubscribe();stopPreview();if(approval){const finish=approval;approval=null;finish(false);}window.removeEventListener('steward:voices',onVoice);window.removeEventListener('steward:whole-audio',onVoice);window.removeEventListener('steward:saved-audio',onOwner);dialog.remove();if(audiobookDialog===dialog)audiobookDialog=null;});
  dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
  $('[data-audiobook-close]').onclick=close;
  select.onchange=()=>{stopPreview();wanted=select.value;refresh();};
@@ -270,7 +271,7 @@ function openAudiobook(id){
   if(phase!=='choose')return;
   stopPreview();
   const voice=wanted,b=current(),job=matchingBookJobs(b).find(j=>j.voice===voice);
-  if(job?.state==='ready'||['preparing','queued'].includes(job?.state)){window.StewardBooks?.rememberNarrationVoice(id,voice);close();return;}
+  if(job?.state==='ready'||['preparing','queued'].includes(job?.state)){window.StewardBooks?.rememberNarrationVoice(id,voice);window.StewardBooks?.closeAdmin?.();close();return;}
   phase='checking';primary.disabled=true;select.disabled=true;preview.disabled=true;download.hidden=true;setMessage('Checking saved audio and available storage…');
   try{
    const result=await reader.prepareBook(id,voice,{valid,review:info=>new Promise(resolve=>{
@@ -280,7 +281,7 @@ function openAudiobook(id){
     setMessage(info.already+' of '+info.total+' portions already saved. Estimated additional audio: '+mb(info.estimate)+'. Available: '+mb(info.available)+'.'+(info.estimate>info.available?' Storage may run out; increase the allowance under About preparation & storage before starting.':'')+' Saved checkpoints are kept.');
    })});
    if(!valid())return;
-   if(result?.state&&result.state!=='cancelled'){window.StewardBooks?.rememberNarrationVoice(id,voice);close();return;}
+   if(result?.state&&result.state!=='cancelled'){window.StewardBooks?.rememberNarrationVoice(id,voice);window.StewardBooks?.closeAdmin?.();close();return;}
    phase='choose';refresh();
   }catch(e){if(valid()){phase='choose';refresh();setMessage(e.message);}}
  };
