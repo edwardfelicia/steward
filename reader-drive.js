@@ -155,15 +155,23 @@ function createClient(session,fetcher=root.fetch.bind(root)){
   check();return file;
  }
  async function quota(){try{const r=await (await request(API+'/about?fields=storageQuota(limit,usage)')).json();const q=r.storageQuota;return q&&q.limit!=null&&q.usage!=null&&Number.isFinite(Number(q.limit))&&Number.isFinite(Number(q.usage))?Math.max(0,Number(q.limit)-Number(q.usage)):null;}catch(e){if(e.authExpired)throw e;return null;}}
- async function organize(approve){
+ async function locateFolder(){
+  check();const f=await findFolder();return f?(await checkFolder(f.id)).id:null;
+ }
+ async function organize(approve,report=()=>{}){
+  const progress=message=>{try{report(message);}catch{}};
   check();if(typeof approve!=='function')throw Error('Archive organization requires confirmation.');
   const entries=[];
+  progress('Checking existing private book, Bible and narration archives…');
   for(const type of [BOOK,BIBLE,TYPE])for(const file of await catalog(type))entries.push({file,type});
   check();const unique=new Map(entries.map(r=>[r.file.id,r]));
   const rows=[...unique.values()];
   if(!rows.length)return {moved:0,already:0,skipped:0,failed:0,cancelled:false};
   if(!await approve(rows.length))return {moved:0,already:0,skipped:0,failed:0,cancelled:true};
-  check();const folder=await ensureFolder();const result={moved:0,already:0,skipped:0,failed:0,cancelled:false};
+  check();progress('Verifying the private Steward folder…');
+  const folder=await ensureFolder();const result={moved:0,already:0,skipped:0,failed:0,cancelled:false,folderId:folder.id};
+  progress('Organizing '+rows.length+' archives. Keep Steward open.');
+  let checked=0;
   for(const {file,type} of rows){
    check();
    try{
@@ -180,8 +188,9 @@ function createClient(session,fetcher=root.fetch.bind(root)){
     if(moved.id!==file.id||!validFile(moved,type)||moved.appProperties.stewardKey!==file.appProperties.stewardKey||!Array.isArray(moved.parents)||moved.parents.length!==1||moved.parents[0]!==folder.id)throw Error('Archive move could not be confirmed.');
     result.moved++;
    }catch(e){check();if(e.authExpired)throw e;result.failed++;}
+   finally{progress('Checked '+(++checked)+' of '+rows.length+' archives: '+result.moved+' moved, '+result.already+' already organized, '+(result.skipped+result.failed)+' need attention.');}
   }
-  return result;
+  await checkFolder(folder.id);check();return result;
  }
  async function put(blob,key,voice,type=TYPE){
   if(![TYPE,PROBE,BOOK,BIBLE].includes(type))throw Error('Invalid archive kind.');
@@ -229,7 +238,7 @@ function createClient(session,fetcher=root.fetch.bind(root)){
   if(!verified)throw Error('Drive connection test failed. No narration was uploaded.');
   return true;
  }
- return {catalog,get,put,trash,quota,probe,selectedBook,organize};
+ return {catalog,get,put,trash,quota,probe,selectedBook,organize,locateFolder};
 }
 let connection=null,remote=[],bookRemote=[],bibleRemote=[],auto=false,bookAuto=false,bibleAuto=false,active=false,bookBusy=false,bookPaused=false,bookDirty=false,bookNotice='',paused=false,notice='',generation=0,refreshAt=0,controller=null,refreshTask=null,dirty=false,connecting=false,picking=false,freeBytes=null,catalogVersion=0;
 let resumeAttempted=false,expiryTimer=null,updateHold=false,automaticBookBusy=false,interruptedForUpdate=false;
@@ -488,11 +497,14 @@ async function backupBibleCore(code,slot,ctx,allowLegacy=false,automatic=false,r
 }
 // One explicit review of the precise current library. Older unscoped files
 // are not silently adopted, and other accounts' stamped files are excluded.
-async function organizeExisting(approve){
+async function locateExistingFolder(){
+ const ctx=bookContext();const id=await ctx.c.client.locateFolder();ctx.check();return id;
+}
+async function organizeExisting(approve,report){
  const ctx=bookContext();if(bookBusy||active||picking||receiving||manualOperations.size>1)throw Error('A Drive operation is active. Try again after it finishes.');
  bookBusy=true;bookNotice='Checking Steward archive locations…';emit();
  try{
-  const result=await ctx.c.client.organize(approve);ctx.check();
+  const result=await ctx.c.client.organize(approve,message=>{if(ctx.valid())report?.(message);});ctx.check();
   if(result.cancelled){bookNotice='Folder organization cancelled. No files moved.';return result;}
   bookNotice=result.moved+' archive(s) moved to Steward, '+result.already+' already there.'+(result.skipped||result.failed?' '+(result.skipped+result.failed)+' could not be safely moved; retry when connected.':' No archive contents or local copies changed.');
   await refresh(true);ctx.check();return result;
@@ -731,6 +743,6 @@ root.addEventListener?.('steward:book-file-saved',()=>void pumpBooks());
 
 root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden){void pumpBooks();void pump();scheduleReceive(100);if(recovering())kickRecovery();else resumeTrustedTab();}else{clearTimeout(receiveTimer);receiveTimer=null;clearRetryTimer();}});
 root.addEventListener?.('steward:data-updated',()=>scheduleReceive(500));root.addEventListener?.('steward:books-updated',()=>scheduleReceive(500));
-const api=Object.freeze({createClient,envelope,tabAuthorization,tabAuthorizationLifetime:TAB_AUTH_MS,archiveKey,validFile,connect:options=>manual('Connecting Google Drive',()=>connect(options)),disconnect:disconnectUser,status,setRememberSession,setAuto,setBookAuto,setLibraryAuto,setBookSync,setReceive,changeIncomingExclusion,isExcluded,holdForUpdate,releaseUpdateHold,organizeExisting:approve=>manual('Organizing existing Steward Drive backups',()=>organizeExisting(approve)),backupLibrary:(...a)=>manual('Reviewing or backing up library files',()=>backupLibrary(...a)),restoreBible:(...a)=>manual('Downloading a private Bible',()=>restoreBible(...a)),backupBook:(...a)=>manual('Backing up an original book',()=>backupBook(...a)),matchingBook,restoreBook:(...a)=>manual('Downloading an original book',()=>restoreBook(...a)),trashBook:(...a)=>manual('Moving a book archive to Drive Trash',()=>trashBook(...a)),pickBookFile:(...a)=>manual('Choosing or importing a Drive file',()=>pickBookFile(...a)),retryBooks:()=>{recoverBooks=false;bookPaused=false;void pumpBooks();},matching,restore:(doc,voice,guard,forceMiss=true)=>forceMiss?manual('Downloading saved narration',()=>restore(doc,voice,guard,forceMiss)):automaticDownload(()=>restore(doc,voice,guard,false)),trashReading:(...a)=>manual('Moving narration archives to Drive Trash',()=>trashReading(...a)),voices,refresh,retry:()=>{recoverAudio=false;paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
+const api=Object.freeze({createClient,envelope,tabAuthorization,tabAuthorizationLifetime:TAB_AUTH_MS,archiveKey,validFile,connect:options=>manual('Connecting Google Drive',()=>connect(options)),disconnect:disconnectUser,status,setRememberSession,setAuto,setBookAuto,setLibraryAuto,setBookSync,setReceive,changeIncomingExclusion,isExcluded,holdForUpdate,releaseUpdateHold,organizeExisting:(approve,report)=>manual('Organizing existing Steward Drive backups',()=>organizeExisting(approve,report)),locateExistingFolder:()=>manual('Locating the private Steward folder',locateExistingFolder),backupLibrary:(...a)=>manual('Reviewing or backing up library files',()=>backupLibrary(...a)),restoreBible:(...a)=>manual('Downloading a private Bible',()=>restoreBible(...a)),backupBook:(...a)=>manual('Backing up an original book',()=>backupBook(...a)),matchingBook,restoreBook:(...a)=>manual('Downloading an original book',()=>restoreBook(...a)),trashBook:(...a)=>manual('Moving a book archive to Drive Trash',()=>trashBook(...a)),pickBookFile:(...a)=>manual('Choosing or importing a Drive file',()=>pickBookFile(...a)),retryBooks:()=>{recoverBooks=false;bookPaused=false;void pumpBooks();},matching,restore:(doc,voice,guard,forceMiss=true)=>forceMiss?manual('Downloading saved narration',()=>restore(doc,voice,guard,forceMiss)):automaticDownload(()=>restore(doc,voice,guard,false)),trashReading:(...a)=>manual('Moving narration archives to Drive Trash',()=>trashReading(...a)),voices,refresh,retry:()=>{recoverAudio=false;paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
 root.StewardDriveArchive=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

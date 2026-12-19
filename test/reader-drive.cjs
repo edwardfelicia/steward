@@ -57,12 +57,15 @@ const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,hea
  };
  const c=d.createClient(session,mock);
  assert.deepEqual(await c.catalog(),[row]);assert.equal(await (await c.get(row)).text(),await encrypted.text());
+ assert.equal(await c.locateFolder(),null);assert.equal(folderCreates,0,'Read-only folder lookup never creates a folder');
  assert.equal((await c.organize(()=>false)).cancelled,true);assert.equal(folderCreates,0);assert.equal(moves,0);
- assert.deepEqual(await c.organize(count=>{assert.equal(count,1);return true;}),{moved:1,already:0,skipped:0,failed:0,cancelled:false});
+ const progress=[];
+ assert.deepEqual(await c.organize(count=>{assert.equal(count,1);return true;},message=>progress.push(message)),{moved:1,already:0,skipped:0,failed:0,cancelled:false,folderId:folder.id});
+ assert.ok(progress.some(x=>x.includes('Checked 1 of 1 archives')));assert.equal(await c.locateFolder(),folder.id);
  assert.equal(folderCreates,1);assert.equal(moves,1);
  assert.equal((await c.organize(()=>true)).already,1);assert.equal(moves,1);
  assert.equal((await c.put(encrypted,key,'am_michael')).id,row.id);assert.equal(folderCreates,1);
- folderShared=true;await assert.rejects(()=>c.put(encrypted,key,'am_michael'),/not private/);folderShared=false;
+ folderShared=true;await assert.rejects(()=>c.locateFolder(),/not private/);await assert.rejects(()=>c.put(encrypted,key,'am_michael'),/not private/);folderShared=false;
  await c.trash(row);
  assert.equal(await c.probe(),true,'synthetic encrypted write/read/trash connection test');
  assert.equal(d.validFile(probeRow),false,'connection probe is not narration');

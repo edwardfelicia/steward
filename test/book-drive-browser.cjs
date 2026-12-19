@@ -41,6 +41,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
    return json(route,{id,name:'Selected original.pdf',mimeType:'application/pdf',size:String(body.length),trashed:false,capabilities:{canDownload:true},sha256Checksum:createHash('sha256').update(body).digest('hex')});
   }
   const f=files.get(id);if(!f)return json(route,{},404);
+  if(method==='PATCH'&&u.searchParams.has('addParents')){assert.deepEqual(request.postDataJSON(),{});assert.equal(u.searchParams.get('removeParents'),f.parents[0]);f.parents=[u.searchParams.get('addParents')];return json(route,meta(f));}
   if(method==='PATCH'){assert.deepEqual(request.postDataJSON(),{trashed:true});f.trashed=true;return json(route,{id,trashed:true});}
   if(u.searchParams.get('alt')==='media')return route.fulfill({status:200,contentType:'application/octet-stream',headers:{'Access-Control-Allow-Origin':'*'},body:f.body});
   return json(route,meta(f));
@@ -106,6 +107,22 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const row=[...files.values()].find(f=>f.appProperties.stewardArchive==='steward-book-v1');
   const folder=[...files.values()].find(f=>f.appProperties.stewardArchiveFolder==='v1');assert.ok(folder);assert.deepEqual(row.parents,[folder.id]);
   assert.ok(row&&!row.trashed&&!row.body.includes(Buffer.from('original-test.epub'))&&!row.body.includes(Buffer.from('A quiet reading')));
+  // Exercise the actual phone controls, not just the archive API.
+  row.parents=['synthetic-root-id'];const originalHash=row.sha256Checksum;
+  await p.evaluate(()=>{document.querySelector('[data-tab="settings"]')?.click();document.querySelector('[data-settings-category="sync"]')?.click();document.getElementById('storage-backup-settings').open=true;StewardActivity.render();});
+  const folderStatus=p.locator('#storage-organize-status'),folderLink=p.locator('#storage-folder-link'),organize=p.locator('#storage-organize');
+  await p.locator('#storage-find-folder').click();
+  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('Private Steward folder verified'));
+  assert.equal(await folderLink.getAttribute('href'),'https://drive.google.com/drive/folders/'+folder.id);assert.deepEqual(row.parents,['synthetic-root-id'],'folder lookup must be read-only');
+  await organize.click();await p.locator('[data-folder-cancel]').click();
+  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('Organization cancelled'));
+  assert.deepEqual(row.parents,['synthetic-root-id'],'cancel never moves the archive');
+  await organize.click();await p.locator('[data-folder-confirm]').click();
+  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('1 archive(s) moved'));
+  assert.deepEqual(row.parents,[folder.id]);assert.equal(row.sha256Checksum,originalHash);assert.equal(bookUploads,1);assert.equal(await folderLink.getAttribute('href'),'https://drive.google.com/drive/folders/'+folder.id);
+  await p.evaluate(()=>StewardActivity.render());assert.match(await folderStatus.textContent(),/1 archive\(s\) moved/);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  await p.evaluate(()=>document.querySelector('[data-tab="books"]')?.click());
   // New signed-in PDF attaches through production import. Automatic book
   // backup is independent of narration consent.
   const pdfId=await p.evaluate(async()=>{

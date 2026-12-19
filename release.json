@@ -1,6 +1,21 @@
 {
-  "version": 57,
+  "version": 58,
   "history": [
+    {
+      "version": 58,
+      "displayVersion": "1.0.1",
+      "date": "2026-12-19",
+      "title": "Find and organize your private Drive folder",
+      "priority": "normal",
+      "changes": [
+        "Folder organization shows progress, confirmation, errors and results beside its button, separately from background synchronization.",
+        "Find Steward folder performs a read-only check and shows a direct link to the verified private folder. No file move or creation occurs during lookup.",
+        "Moving eligible encrypted archives still requires explicit approval and checks ownership, privacy, file identity and parent. Existing backups, local files and automatic sync preferences remain intact."
+      ],
+      "prs": [
+        62
+      ]
+    },
     {
       "version": 57,
       "date": "2026-12-19",
@@ -617,5 +632,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.0"
+  "displayVersion": "1.0.1"
 }

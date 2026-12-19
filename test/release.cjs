@@ -41,9 +41,10 @@ nodes["app-version"].dataset.releaseVersion=String(version);
 nodes["app-version"].dataset.displayVersion=manifest.displayVersion;
 nodes["screen-updates"].hidden=true;
 let mode="same",calls=[],reloads=0,pin=null;
-const newer={version:version+1,displayVersion:"1.0.1",history:[{version:version+1,displayVersion:"1.0.1",date:"2026-12-17",title:"Test release",changes:["Synthetic change"],prs:[]},...manifest.history]};
+const nextDisplay=manifest.displayVersion.replace(/\d+$/,n=>String(Number(n)+1));
+const newer={version:version+1,displayVersion:nextDisplay,history:[{version:version+1,displayVersion:nextDisplay,date:"2026-12-17",title:"Test release",changes:["Synthetic change"],prs:[]},...manifest.history]};
 const priorHistory=manifest.history.filter(r=>r.version<version);
-const older={version:priorHistory[0].version,history:priorHistory};
+const older={version:priorHistory[0].version,displayVersion:priorHistory[0].displayVersion,history:priorHistory};
 const incomplete={version:version+2,history:manifest.history};
 const fetch=async (url,options)=>{
  calls.push({url:String(url),options});
@@ -68,7 +69,7 @@ const status=nodes["release-check-status"],reload=nodes["release-reload"],list=n
  assert.equal(calls[0].options.cache,"no-store");
  assert.equal(calls[0].options.credentials,"omit");
  mode="newer";await window.StewardRelease.check();
- assert.ok(status.textContent.includes("Update available: v1.0.1"));
+ assert.ok(status.textContent.includes("Update available: v"+nextDisplay));
  assert.equal(reload.hidden,false);
  assert.equal(nodes["app-version"].dataset.releaseVersion,String(version),"Published version cannot relabel the loaded app");
  assert.equal(reloads,0,"Update never reloads automatically");
