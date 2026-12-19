@@ -1,6 +1,20 @@
 {
-  "version": 55,
+  "version": 56,
   "history": [
+    {
+      "version": 56,
+      "date": "2026-12-19",
+      "title": "Keep private Drive backups together",
+      "priority": "normal",
+      "changes": [
+        "New encrypted books, imported Bibles and narration archives are saved in one private Steward folder in Google Drive.",
+        "Use Organize existing Drive backups once to move recognized private Steward archives into that folder. Files retain their IDs and encrypted contents; unrelated Drive files and local copies are untouched. Existing backup and receiving preferences are kept.",
+        "No additional Drive permissions or billing changes. Catalog discovery remains independent of folder location; permanent Google authorization is a separate pilot."
+      ],
+      "prs": [
+        60
+      ]
+    },
     {
       "version": 55,
       "date": "2026-12-19",

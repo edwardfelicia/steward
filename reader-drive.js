@@ -4,6 +4,7 @@
 (function(root){
 'use strict';
 const API='https://www.googleapis.com/drive/v3',UPLOAD='https://www.googleapis.com/upload/drive/v3/files',TYPE='steward-narration-v1',PROBE='steward-drive-probe-v1',BOOK='steward-book-v1',BIBLE='steward-bible-v1',MAX=66*1024*1024;
+const FOLDER_MIME='application/vnd.google-apps.folder',FOLDER_NAME='Steward',FOLDER_MARKER='stewardArchiveFolder',FOLDER_VERSION='v1';
 const VOICES=new Set('af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis'.split(' '));
 const hex=/^[a-f0-9]{64}$/,idOK=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{8,150}$/.test(s);
 const store=()=>root.StewardSavedAudio;
@@ -11,6 +12,7 @@ const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('S
 const archiveKey=(source,voice)=>{if(!hex.test(source)||!VOICES.has(voice))throw Error('Invalid archive identity.');return digest(JSON.stringify([TYPE,source,voice]));};
 const field=type=>[BOOK,BIBLE].includes(type)?'fileKind':'voice';
 const markerOK=(type,v)=>type===BIBLE?['epub','pdf','json'].includes(v):type===BOOK?['epub','pdf'].includes(v):VOICES.has(v);
+function validFolder(f){return idOK(f?.id)&&f.ownedByMe===true&&f.shared===false&&f.trashed===false&&f.mimeType===FOLDER_MIME&&f.appProperties?.[FOLDER_MARKER]===FOLDER_VERSION;}
 function validFile(f,type=TYPE){return idOK(f?.id)&&f.ownedByMe===true&&f.shared===false&&f.trashed===false&&f.appProperties?.stewardArchive===type&&hex.test(f.appProperties?.stewardKey||'')&&markerOK(type,f.appProperties?.[field(type)])&&Number.isSafeInteger(Number(f.size))&&Number(f.size)>36&&Number(f.size)<=MAX;}
 // Domain-separated authenticated encryption; the key is never serialized or sent to Drive.
 function envelope(key,uid,valid){
@@ -55,6 +57,9 @@ function tabAuthorization(key,uid,valid,storage,now=()=>Date.now()){
 }
 function createClient(session,fetcher=root.fetch.bind(root)){
  const signal=session.signal,fields='id,size,sha256Checksum,ownedByMe,shared,trashed,appProperties';
+ const folderFields='id,name,mimeType,ownedByMe,shared,trashed,appProperties,createdTime',moveFields=fields+',parents,mimeType,capabilities(canMoveItemWithinDrive)';
+ let folderTask=null;
+
  function check(){if(!session.valid()||signal?.aborted)throw Error('Drive connection or account changed.');}
  async function request(url,opts={},allow308=false){
   check();const u=new URL(url);
@@ -68,13 +73,54 @@ function createClient(session,fetcher=root.fetch.bind(root)){
   if(!res.ok&&!(allow308&&res.status===308))throw Object.assign(Error(res.status===403?'Drive permission, API access or storage quota needs attention. Local files were kept.':res.status===429?'Drive request limit reached. Transfers will retry; local audio is kept.':'Drive transfer failed. Local audio is kept.'),{retryable:res.status===429||res.status>=500});
   return res;
  }
+ // Discover only folders marked by Steward. Never adopt a folder by name,
+ // use a shared folder, broaden the Drive scope, or silently upload to root.
+ async function findFolder(){
+  const found=[];let pageToken='';const seen=new Set();
+  for(let n=0;n<30;n++){
+   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and mimeType = '"+FOLDER_MIME+"' and appProperties has { key='"+FOLDER_MARKER+"' and value='"+FOLDER_VERSION+"' }",fields:'nextPageToken,incompleteSearch,files('+folderFields+')',pageSize:'100',spaces:'drive'});
+   if(pageToken)p.set('pageToken',pageToken);
+   const r=await (await request(API+'/files?'+p)).json();
+   if(r.incompleteSearch||!Array.isArray(r.files))throw Error('Could not verify the private Steward folder.');
+   found.push(...r.files);
+   if(!r.nextPageToken){
+    const candidates=found.filter(validFolder).sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||''))||a.id.localeCompare(b.id));
+    if(found.length&&!candidates.length)throw Error('The Steward folder is not private or accessible. Check Google Drive before backing up.');
+    return candidates[0]||null;
+   }
+   if(typeof r.nextPageToken!=='string'||seen.has(r.nextPageToken))throw Error('Could not finish the Steward folder search.');
+   seen.add(r.nextPageToken);pageToken=r.nextPageToken;
+  }
+  throw Error('Steward folder search exceeds its supported limit.');
+ }
+ async function checkFolder(id){
+  if(!idOK(id))throw Error('Invalid Steward folder.');
+  const f=await (await request(API+'/files/'+encodeURIComponent(id)+'?fields='+encodeURIComponent(folderFields))).json();
+  if(f.id!==id||!validFolder(f))throw Error('The Steward folder is no longer private or accessible.');
+  return f;
+ }
+ async function ensureFolder(){
+  check();if(folderTask)return folderTask;
+  const task=(async()=>{
+   let f=await findFolder();
+   if(!f){
+    f=await (await request(API+'/files?fields='+encodeURIComponent(folderFields),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:FOLDER_NAME,mimeType:FOLDER_MIME,appProperties:{[FOLDER_MARKER]:FOLDER_VERSION}})})).json();
+    if(!validFolder(f))throw Error('Private Steward folder creation could not be confirmed.');
+    // Another device may have created a folder concurrently. Prefer the
+    // oldest visible marked private folder. Never delete duplicate folders.
+    f=await findFolder()||f;
+   }
+   return checkFolder(f.id);
+  })();
+  folderTask=task;try{return await task;}finally{if(folderTask===task)folderTask=null;}
+ }
  async function catalog(type=TYPE){
   if(![TYPE,BOOK,BIBLE].includes(type))throw Error('Invalid archive catalog.');
   const rows=[];let pageToken='';const seen=new Set();
   for(let n=0;n<30;n++){
-   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='stewardArchive' and value='"+type+"' }",fields:'nextPageToken,files('+fields+')',pageSize:'100',spaces:'drive'});
+   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='stewardArchive' and value='"+type+"' }",fields:'nextPageToken,incompleteSearch,files('+fields+')',pageSize:'100',spaces:'drive'});
    if(pageToken)p.set('pageToken',pageToken);
-   const r=await (await request(API+'/files?'+p)).json();if(!Array.isArray(r.files))throw Error('Invalid Drive catalog.');
+   const r=await (await request(API+'/files?'+p)).json();if(r.incompleteSearch||!Array.isArray(r.files))throw Error('Drive archive catalog could not be fully verified.');
    for(const f of r.files)if(validFile(f,type))rows.push(f);
    if(!r.nextPageToken)return rows;
    if(typeof r.nextPageToken!=='string'||seen.has(r.nextPageToken))throw Error('Drive catalog could not finish.');seen.add(r.nextPageToken);pageToken=r.nextPageToken;
@@ -109,18 +155,49 @@ function createClient(session,fetcher=root.fetch.bind(root)){
   check();return file;
  }
  async function quota(){try{const r=await (await request(API+'/about?fields=storageQuota(limit,usage)')).json();const q=r.storageQuota;return q&&q.limit!=null&&q.usage!=null&&Number.isFinite(Number(q.limit))&&Number.isFinite(Number(q.usage))?Math.max(0,Number(q.limit)-Number(q.usage)):null;}catch(e){if(e.authExpired)throw e;return null;}}
+ async function organize(approve){
+  check();if(typeof approve!=='function')throw Error('Archive organization requires confirmation.');
+  const entries=[];
+  for(const type of [BOOK,BIBLE,TYPE])for(const file of await catalog(type))entries.push({file,type});
+  check();const unique=new Map(entries.map(r=>[r.file.id,r]));
+  const rows=[...unique.values()];
+  if(!rows.length)return {moved:0,already:0,skipped:0,failed:0,cancelled:false};
+  if(!await approve(rows.length))return {moved:0,already:0,skipped:0,failed:0,cancelled:true};
+  check();const folder=await ensureFolder();const result={moved:0,already:0,skipped:0,failed:0,cancelled:false};
+  for(const {file,type} of rows){
+   check();
+   try{
+    const latest=await (await request(API+'/files/'+encodeURIComponent(file.id)+'?fields='+encodeURIComponent(moveFields))).json();
+    if(latest.id!==file.id||!validFile(latest,type)||latest.mimeType!=='application/octet-stream'||latest.appProperties.stewardKey!==file.appProperties.stewardKey||latest.appProperties[field(type)]!==file.appProperties[field(type)]||Number(latest.size)!==Number(file.size)||(file.sha256Checksum&&latest.sha256Checksum!==file.sha256Checksum)){result.skipped++;continue;}
+    const parents=latest.parents??[];
+    if(!Array.isArray(parents)||parents.length>1||parents.some(p=>!idOK(p))){result.skipped++;continue;}
+    if(parents[0]===folder.id){result.already++;continue;}
+    if(latest.capabilities?.canMoveItemWithinDrive!==true){result.skipped++;continue;}
+    await checkFolder(folder.id);check();
+    const params=new URLSearchParams({addParents:folder.id,fields:moveFields});
+    if(parents.length)params.set('removeParents',parents[0]);
+    const moved=await (await request(API+'/files/'+encodeURIComponent(file.id)+'?'+params,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+    if(moved.id!==file.id||!validFile(moved,type)||moved.appProperties.stewardKey!==file.appProperties.stewardKey||!Array.isArray(moved.parents)||moved.parents.length!==1||moved.parents[0]!==folder.id)throw Error('Archive move could not be confirmed.');
+    result.moved++;
+   }catch(e){check();if(e.authExpired)throw e;result.failed++;}
+  }
+  return result;
+ }
  async function put(blob,key,voice,type=TYPE){
   if(![TYPE,PROBE,BOOK,BIBLE].includes(type))throw Error('Invalid archive kind.');
   if(!(blob instanceof Blob)||blob.size<36||blob.size>MAX||!hex.test(key)||!markerOK(type,voice))throw Error('Invalid encrypted archive.');
   const free=await quota();if(free!==null&&blob.size>free)throw Error('Not enough Google Drive storage. Existing local narration is unchanged.');
   const props={stewardArchive:type,stewardKey:key,[field(type)]:voice};
-  const r=await request(UPLOAD+'?uploadType=resumable&fields='+encodeURIComponent(fields),{method:'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(blob.size)},body:JSON.stringify({name:(type===PROBE?'steward-connection-test-':type===BIBLE?'steward-bible-':type===BOOK?'steward-book-':'steward-audio-')+key+'.steward-private',mimeType:'application/octet-stream',appProperties:props})});
+  // The synthetic connection probe stays independent of personal backups.
+  // All new personal archives go directly into the private Steward folder.
+  const folder=type===PROBE?null:await ensureFolder();
+  const r=await request(UPLOAD+'?uploadType=resumable&fields='+encodeURIComponent(fields+(folder?',parents':'')),{method:'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(blob.size)},body:JSON.stringify({name:(type===PROBE?'steward-connection-test-':type===BIBLE?'steward-bible-':type===BOOK?'steward-book-':'steward-audio-')+key+'.steward-private',mimeType:'application/octet-stream',appProperties:props,...(folder?{parents:[folder.id]}:{})})});
   const location=r.headers.get('Location');if(!location)throw Error('Drive did not return an upload session.');
   const target=new URL(location);if(target.origin!=='https://www.googleapis.com'||target.pathname!=='/upload/drive/v3/files'||!target.searchParams.has('upload_id'))throw Error('Unapproved upload session.');
   // Per-portion upload is bounded; incomplete transfers preserve local audio.
   // A fresh retry re-lists completed files rather than overwriting an archive.
   const result=await (await request(target.href,{method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:blob})).json();
-  if(!validFile(result,type)||result.appProperties.stewardKey!==key||result.appProperties[field(type)]!==voice||Number(result.size)!==blob.size)throw Error('Drive upload could not be confirmed.');
+  if(!validFile(result,type)||result.appProperties.stewardKey!==key||result.appProperties[field(type)]!==voice||Number(result.size)!==blob.size||(folder&&(!Array.isArray(result.parents)||result.parents.length!==1||result.parents[0]!==folder.id)))throw Error('Drive upload could not be confirmed.');
   const expected=await digest(await blob.arrayBuffer());
   if(result.sha256Checksum?String(result.sha256Checksum).toLowerCase()!==expected:await digest(await (await get(result,type)).arrayBuffer())!==expected)throw Error('Drive upload integrity could not be verified.');
   return result;
@@ -152,7 +229,7 @@ function createClient(session,fetcher=root.fetch.bind(root)){
   if(!verified)throw Error('Drive connection test failed. No narration was uploaded.');
   return true;
  }
- return {catalog,get,put,trash,quota,probe,selectedBook};
+ return {catalog,get,put,trash,quota,probe,selectedBook,organize};
 }
 let connection=null,remote=[],bookRemote=[],bibleRemote=[],auto=false,bookAuto=false,bibleAuto=false,active=false,bookBusy=false,bookPaused=false,bookDirty=false,bookNotice='',paused=false,notice='',generation=0,refreshAt=0,controller=null,refreshTask=null,dirty=false,connecting=false,picking=false,freeBytes=null,catalogVersion=0;
 let resumeAttempted=false,expiryTimer=null,updateHold=false,automaticBookBusy=false,interruptedForUpdate=false;
@@ -411,6 +488,17 @@ async function backupBibleCore(code,slot,ctx,allowLegacy=false,automatic=false,r
 }
 // One explicit review of the precise current library. Older unscoped files
 // are not silently adopted, and other accounts' stamped files are excluded.
+async function organizeExisting(approve){
+ const ctx=bookContext();if(bookBusy||active||picking||receiving||manualOperations.size>1)throw Error('A Drive operation is active. Try again after it finishes.');
+ bookBusy=true;bookNotice='Checking Steward archive locations…';emit();
+ try{
+  const result=await ctx.c.client.organize(approve);ctx.check();
+  if(result.cancelled){bookNotice='Folder organization cancelled. No files moved.';return result;}
+  bookNotice=result.moved+' archive(s) moved to Steward, '+result.already+' already there.'+(result.skipped||result.failed?' '+(result.skipped+result.failed)+' could not be safely moved; retry when connected.':' No archive contents or local copies changed.');
+  await refresh(true);ctx.check();return result;
+ }catch(e){if(ctx.valid())bookNotice=e.message;throw e;}
+ finally{if(ctx.valid()){bookBusy=false;emit();if(bookDirty&&!bookPaused&&(bookAuto||bibleAuto))void pumpBooks();else if(dirty&&!paused&&auto)void pump();}}
+}
 async function backupLibrary(approve,enableAuto=true,meteredApproved=false){
  const ctx=bookContext();if(bookBusy||active||picking)throw Error('A Drive operation is active. Try again after it finishes.');
  bookBusy=true;bookPaused=false;bookNotice='Checking your attached library…';emit();
@@ -643,6 +731,6 @@ root.addEventListener?.('steward:book-file-saved',()=>void pumpBooks());
 
 root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden){void pumpBooks();void pump();scheduleReceive(100);if(recovering())kickRecovery();else resumeTrustedTab();}else{clearTimeout(receiveTimer);receiveTimer=null;clearRetryTimer();}});
 root.addEventListener?.('steward:data-updated',()=>scheduleReceive(500));root.addEventListener?.('steward:books-updated',()=>scheduleReceive(500));
-const api=Object.freeze({createClient,envelope,tabAuthorization,tabAuthorizationLifetime:TAB_AUTH_MS,archiveKey,validFile,connect:options=>manual('Connecting Google Drive',()=>connect(options)),disconnect:disconnectUser,status,setRememberSession,setAuto,setBookAuto,setLibraryAuto,setBookSync,setReceive,changeIncomingExclusion,isExcluded,holdForUpdate,releaseUpdateHold,backupLibrary:(...a)=>manual('Reviewing or backing up library files',()=>backupLibrary(...a)),restoreBible:(...a)=>manual('Downloading a private Bible',()=>restoreBible(...a)),backupBook:(...a)=>manual('Backing up an original book',()=>backupBook(...a)),matchingBook,restoreBook:(...a)=>manual('Downloading an original book',()=>restoreBook(...a)),trashBook:(...a)=>manual('Moving a book archive to Drive Trash',()=>trashBook(...a)),pickBookFile:(...a)=>manual('Choosing or importing a Drive file',()=>pickBookFile(...a)),retryBooks:()=>{recoverBooks=false;bookPaused=false;void pumpBooks();},matching,restore:(doc,voice,guard,forceMiss=true)=>forceMiss?manual('Downloading saved narration',()=>restore(doc,voice,guard,forceMiss)):automaticDownload(()=>restore(doc,voice,guard,false)),trashReading:(...a)=>manual('Moving narration archives to Drive Trash',()=>trashReading(...a)),voices,refresh,retry:()=>{recoverAudio=false;paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
+const api=Object.freeze({createClient,envelope,tabAuthorization,tabAuthorizationLifetime:TAB_AUTH_MS,archiveKey,validFile,connect:options=>manual('Connecting Google Drive',()=>connect(options)),disconnect:disconnectUser,status,setRememberSession,setAuto,setBookAuto,setLibraryAuto,setBookSync,setReceive,changeIncomingExclusion,isExcluded,holdForUpdate,releaseUpdateHold,organizeExisting:approve=>manual('Organizing existing Steward Drive backups',()=>organizeExisting(approve)),backupLibrary:(...a)=>manual('Reviewing or backing up library files',()=>backupLibrary(...a)),restoreBible:(...a)=>manual('Downloading a private Bible',()=>restoreBible(...a)),backupBook:(...a)=>manual('Backing up an original book',()=>backupBook(...a)),matchingBook,restoreBook:(...a)=>manual('Downloading an original book',()=>restoreBook(...a)),trashBook:(...a)=>manual('Moving a book archive to Drive Trash',()=>trashBook(...a)),pickBookFile:(...a)=>manual('Choosing or importing a Drive file',()=>pickBookFile(...a)),retryBooks:()=>{recoverBooks=false;bookPaused=false;void pumpBooks();},matching,restore:(doc,voice,guard,forceMiss=true)=>forceMiss?manual('Downloading saved narration',()=>restore(doc,voice,guard,forceMiss)):automaticDownload(()=>restore(doc,voice,guard,false)),trashReading:(...a)=>manual('Moving narration archives to Drive Trash',()=>trashReading(...a)),voices,refresh,retry:()=>{recoverAudio=false;paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
 root.StewardDriveArchive=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);

@@ -19,14 +19,18 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(request.headers().authorization,'Bearer synthetic-account-token');
   if(deny&&method==='POST')return json(route,{error:{message:'denied'}},403);
   if(u.pathname.endsWith('/about'))return json(route,{storageQuota:{limit:'100000000',usage:'1000'}});
-  if(u.pathname==='/drive/v3/files'&&method==='GET')return json(route,{files:[...files.values()].filter(f=>!f.trashed&&u.searchParams.get('q')?.includes("value='"+f.appProperties.stewardArchive+"'")).map(meta)});
+  if(u.pathname==='/drive/v3/files'&&method==='GET'){const q=u.searchParams.get('q')||'';return json(route,{files:[...files.values()].filter(f=>!f.trashed&&(q.includes('stewardArchiveFolder')?f.appProperties.stewardArchiveFolder==='v1':q.includes("value='"+f.appProperties.stewardArchive+"'"))).map(meta)});}
+  if(u.pathname==='/drive/v3/files'&&method==='POST'){
+   const m=request.postDataJSON();assert.equal(m.name,'Steward');assert.equal(m.mimeType,'application/vnd.google-apps.folder');assert.equal(m.appProperties.stewardArchiveFolder,'v1');
+   const f={...m,id:'synthetic-folder-'+(++serial),ownedByMe:true,shared:false,trashed:false,createdTime:'2026-01-01T00:00:00Z'};files.set(f.id,f);return json(route,meta(f));
+  }
   if(u.pathname==='/upload/drive/v3/files'&&method==='POST'){
    const m=request.postDataJSON(),id='synthetic-file-'+(++serial);pending.set(id,m);
    return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'Location',Location:'https://www.googleapis.com/upload/drive/v3/files?upload_id='+id},body:''});
   }
   if(u.pathname==='/upload/drive/v3/files'&&method==='PUT'){
    const id=u.searchParams.get('upload_id'),m=pending.get(id),body=request.postDataBuffer();assert.ok(m&&body);
-   const f={id,ownedByMe:true,shared:false,trashed:false,appProperties:m.appProperties,size:String(body.length),sha256Checksum:createHash('sha256').update(body).digest('hex'),body};files.set(id,f);pending.delete(id);
+   const f={id,ownedByMe:true,shared:false,trashed:false,appProperties:m.appProperties,parents:m.parents||['synthetic-root-id'],mimeType:'application/octet-stream',capabilities:{canMoveItemWithinDrive:true},size:String(body.length),sha256Checksum:createHash('sha256').update(body).digest('hex'),body};files.set(id,f);pending.delete(id);
    if(m.appProperties.stewardArchive==='steward-drive-probe-v1')probes++;else if(m.appProperties.stewardArchive==='steward-book-v1')bookUploads++;else if(m.appProperties.stewardArchive==='steward-bible-v1')bibleUploads++;else realUploads++;
    assert.equal(body.subarray(0,8).toString(),m.appProperties.stewardArchive==='steward-bible-v1'?'STWBI01\n':m.appProperties.stewardArchive==='steward-book-v1'?'STWBK01\n':'STWDRV1\n');return json(route,meta(f));
   }
@@ -72,6 +76,7 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(bookUploads,1);const linked=await p.evaluate(id=>StewardBridge.snapshot().books.find(b=>b.id===id),id);
   assert.match(linked.driveFileDigest,/^[a-f0-9]{64}$/);assert.equal(linked.note,'Preserve this original private note');
   const row=[...files.values()].find(f=>f.appProperties.stewardArchive==='steward-book-v1');
+  const folder=[...files.values()].find(f=>f.appProperties.stewardArchiveFolder==='v1');assert.ok(folder);assert.deepEqual(row.parents,[folder.id]);
   assert.ok(row&&!row.trashed&&!row.body.includes(Buffer.from('original-test.epub'))&&!row.body.includes(Buffer.from('A quiet reading')));
   // New signed-in PDF attaches through production import. Automatic book
   // backup is independent of narration consent.

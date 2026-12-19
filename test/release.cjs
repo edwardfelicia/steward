@@ -18,6 +18,7 @@ assert.ok(html.includes("Loaded version: v"+version));
 assert.ok(html.includes('data-tab="updates"'));
 assert.ok(html.includes('src="./release-info.js"'));
 assert.equal(sw.match(/const CACHE_NAME = "steward-shell-v(\d+)"/)?.[1],String(version));
+assert.equal(sw.match(/const RELEASE=(\d+),/)?.[1],String(version),"Worker staging release must match manifest and shell");
 assert.equal(read("bible-reader.js").match(/const SHELL_CACHE = "steward-shell-v(\d+)"/)?.[1],String(version));
 for(const name of ["release.json","release-info.js","personal-study.js","cloud-vault.js"]){
  assert.ok(sw.includes('"./'+name+'"'),name+" must be available offline");
