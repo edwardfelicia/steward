@@ -135,10 +135,13 @@ self.addEventListener("fetch",event=>{
  if(url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
  if(url.pathname===new URL("./release.json",scope).pathname&&url.searchParams.has("latest"))return;
  event.respondWith((async()=>{
-  if(/^assets\/voice-previews-v1\/(?:af|am|bf|bm)_[a-z]+\.wav$/.test(url.pathname.slice(scope.pathname.length))&&!url.search){
+  const clip=url.pathname.slice(scope.pathname.length).match(/^assets\/voice-previews-v1\/([a-z_]+)\.wav$/);
+  const previewIds=new Set("af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis".split(" "));
+  if(clip&&previewIds.has(clip[1])&&!url.search){
    const samples=await caches.open("steward-voice-previews-v1"),cached=await samples.match(request);
    if(cached)return cached;
-   const res=await fetch(request);if(res.ok&&Number(res.headers.get("content-length")||0)<=524288)await samples.put(request,res.clone());
+   const res=await fetch(request);
+   if(res.ok){const raw=await res.clone().arrayBuffer();if(raw.byteLength>=46&&raw.byteLength<=524288&&new DataView(raw).getUint32(0)===0x52494646){try{await samples.put(request,res.clone());}catch{/* Storage pressure must not prevent online preview. */}}}
    return res;
   }
   if(url.pathname.startsWith(new URL("./vendor/kokoro/",scope).pathname)){
