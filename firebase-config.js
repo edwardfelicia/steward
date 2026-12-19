@@ -18,7 +18,9 @@ window.STEWARD_DRIVE_ARCHIVE_ENABLED = true;
    Blank uses the existing public Firebase browser key; it may need a Picker-specific key. */
 window.STEWARD_DRIVE_PICKER = {apiKey:"",appId:window.STEWARD_FIREBASE_CONFIG.messagingSenderId};
 
-/* Owner-only renewable Drive pilot: keep both disabled until the Worker and app are verified.
+/* Controlled owner acceptance. The normal app hides first-time renewable setup;
+ * the explicit ?drive-pilot=1 entry only reveals the controls. Server-side UID
+ * authorization is mandatory. Worker renewal stays off until deployment review.
  * During rollback, leave cleanup enabled until the pilot grant is removed. */
-window.STEWARD_DRIVE_OAUTH_ENABLED = false;
-window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED = false;
+window.STEWARD_DRIVE_OAUTH_ENABLED = true;
+window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED = true;
