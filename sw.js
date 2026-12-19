@@ -18,6 +18,8 @@ const PRELOAD = [
   "./device-pair-crypto.js",
   "./device-pairing.js",
   "./vendor/qrcode.min.js",
+  "./drive-oauth-transport.js",
+  "./drive-oauth-session.js",
   "./cloud-sync.js",
   "./privacy.js",
   "./shift-utils.js",
