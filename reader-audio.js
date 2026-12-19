@@ -387,6 +387,6 @@
     restart:()=>seekWords(0),setPreferences,setBookContext,
     stopOwner:owner=>{if(doc?.owner===owner)reset();},
     preview:(owner,key)=>play({id:"voice-preview",owner,preview:true,previewVoice:key,remember:false,
-      blocks:[{text:"Welcome to Steward. Choose a voice and pace that make reading clear and comfortable.",label:"Voice preview"}]}),
+      blocks:[{text:window.StewardNeuralSpeech?.previewText||"Welcome to Steward. This is my reading voice.",label:"Voice preview"}]}),
     subscribe:fn=>{listeners.add(fn);fn(snapshot());return()=>listeners.delete(fn);}});
 })();
