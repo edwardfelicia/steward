@@ -445,7 +445,7 @@
       const driveVerified=()=>{try{return driveReady()&&localStorage.getItem(verifiedDriveKey(user.uid))==='1';}catch{return false;}};
       const rememberDriveKey=uid=>'steward.drive.tab-consent.v1.'+uid;
       const canRememberSession=()=>driveReady()&&vaultRemembered;
-      const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthTransport&&window.StewardDriveOAuthSession?.pilotRequested?.(pilotMode(user?.uid),window.location?.search||'')===true;
+      const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthTransport&&(window.STEWARD_DRIVE_OAUTH_GENERAL_ENABLED===true||window.StewardDriveOAuthSession?.pilotRequested?.(pilotMode(user?.uid),window.location?.search||'')===true);
       const pilotMode=uid=>uid?window.StewardDriveOAuthSession?.mode(localStorage,uid)||null:null;
       const rememberSessionEnabled=()=>{try{const mode=pilotMode(user?.uid);return canRememberSession()&&(!mode||mode==='off'||mode==='active'&&pilotEnabled())&&localStorage.getItem(rememberDriveKey(user.uid))==='1';}catch{return false;}};
       const setRememberSession=v=>{if(v&&!canRememberSession())throw Error('Remember private sync on this trusted device first.');if(!user)return;try{localStorage.setItem(rememberDriveKey(user.uid),v?'1':'0');}catch{throw Error('This browser could not save the preference.');}if(!v)clearDriveTabSession();};
@@ -502,7 +502,7 @@
         async connect({renewable=false,finishOAuth=false,adoptOAuth=false}={}){
           const ctx=driveContext(),mode=pilotMode(ctx.uid);
           if(renewable||mode&&mode!=='off'){
-            if(!pilotEnabled()||!vaultRemembered)throw Error('Automatic Drive authorization requires the enabled pilot and remembered private sync. Disconnect the pilot before switching modes.');
+            if(!pilotEnabled()||!vaultRemembered)throw Error('Automatic Drive authorization requires the enabled rollout and remembered private sync. Disconnect automatic authorization before switching modes.');
             if(finishOAuth&&new URL(window.location.href).searchParams.get('drive-auth')!=='return')throw Error('Return from Google in the same tab first.');
             const result=await ctx.renewable({finish:finishOAuth,adopt:adoptOAuth});
             if(finishOAuth&&ctx.valid()){
@@ -545,13 +545,16 @@
           assertCurrent(uid);
           await account.getIdToken(true);
           assertCurrent(uid);
-          // A grant is account-scoped, even if this device never used the pilot.
-          // Keep cleanup enabled during rollback until all pilot grants are removed.
+          // A grant is account-scoped, even if this device never used renewal.
+          // Keep cleanup reachable during rollback. Pause sync before an
+          // ambiguous deletion-fence response; never continue to plan deletion.
           if(window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true||window.StewardDriveOAuthSession?.mode(localStorage,uid)){
             const transport=window.StewardDriveOAuthTransport;
             if(!transport)throw Error('Drive authorization cleanup is unavailable. Update Steward before removing the account.');
             const t=transport.create({uid,getIdToken:()=>account.getIdToken(),valid:()=>deleting&&user?.uid===uid&&firebaseAuth.currentUser?.uid===uid,enabled:true,storage:sessionStorage});
-            await t.disconnect();assertCurrent(uid);
+            frozen=true;initialized=false;clearTimeout(pendingTimer);
+            if(unsubscribe){unsubscribe();unsubscribe=null;}
+            await t.prepareDelete();assertCurrent(uid);
             window.StewardDriveOAuthSession?.removed(localStorage,sessionStorage,uid);
           }
           frozen=true;initialized=false;clearTimeout(pendingTimer);
@@ -601,7 +604,7 @@
             // A failed or ambiguous operation must not resume writes automatically.
             initialized=false;clearTimeout(pendingTimer);
             if(unsubscribe){unsubscribe();unsubscribe=null;}
-            status("Deletion not confirmed","Reopen Steward online to check the account state before resuming sync.","Sync paused");
+            status("Deletion not confirmed","The plan or Drive deletion safeguard may be incomplete. Reopen Steward online and retry account removal in Privacy & data.","Sync paused");
           }
           return "unconfirmed";
         }finally{

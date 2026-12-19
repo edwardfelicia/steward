@@ -1,6 +1,20 @@
 {
-  "version": 61,
+  "version": 62,
   "history": [
+    {
+      "version": 62,
+      "displayVersion": "1.0.5",
+      "date": "2026-12-20",
+      "title": "Prepare isolated automatic Drive authorization",
+      "priority": "normal",
+      "changes": [
+        "Prepare isolated authorization records for each eligible Google account, retaining the current owner's grant and existing private archives.",
+        "Strengthen account removal with a server-confirmed safeguard before cloud plan deletion. Keep ordinary Drive access and the current limited rollout; general automatic authorization is not activated by this foundation release."
+      ],
+      "prs": [
+        67
+      ]
+    },
     {
       "version": 61,
       "displayVersion": "1.0.4",
@@ -675,5 +689,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.4"
+  "displayVersion": "1.0.5"
 }

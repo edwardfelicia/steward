@@ -61,7 +61,7 @@ async function accessTokenFor(session){
  const check=()=>{if(!session.valid()||session.signal?.aborted)throw Error('Drive connection or account changed.');};
  check();let token;
  try{token=typeof session.getAccessToken==='function'?await session.getAccessToken():session.accessToken;}
- catch(e){check();if(['reconnect_required','unauthenticated','account_deleted','account_changed','not_enabled'].includes(e?.code))throw Object.assign(Error('Drive authorization needs attention. Reconnect when ready.'),{authExpired:true});throw e;}
+ catch(e){check();if(['reconnect_required','unauthenticated','account_deleted','deletion_pending','account_changed','not_enabled'].includes(e?.code))throw Object.assign(Error('Drive authorization needs attention. Reconnect when ready.'),{authExpired:true});throw e;}
  check();
  if(typeof token!=='string'||!token||token.length>16384||/[\r\n]/.test(token))throw Object.assign(Error('Drive authorization is unavailable.'),{authExpired:true});
  return token;
@@ -304,7 +304,7 @@ async function connect({resume=false,renewable=false,finishOAuth=false,adoptOAut
   // First use of a renewable client is controlled owner acceptance.
   // Do not restore automatic transfer preferences until archive visibility is reviewed.
   if(typeof auth.getAccessToken==='function'&&!auth.verified){
-   if(!root.confirm?.('Automatic Drive pilot found '+bookRemote.length+' book, '+bibleRemote.length+' Bible, and '+remote.length+' audio archives. Check these against your existing Drive connection. Continue only if the expected archives are visible. Cancel if anything is missing; no personal files will be transferred automatically.'))throw Object.assign(Error('Pilot archive review not confirmed. Reconnect automatic Drive when ready; saved files are unchanged.'),{code:'pilot_review_cancelled'});
+   if(!root.confirm?.('Automatic Drive authorization found '+bookRemote.length+' book, '+bibleRemote.length+' Bible, and '+remote.length+' audio archives. Check these against your existing Drive connection. Continue only if the expected archives are visible. Cancel if anything is missing; no personal files will be transferred automatically.'))throw Object.assign(Error('Archive review not confirmed. Reconnect automatic Drive when ready; saved files are unchanged.'),{code:'pilot_review_cancelled'});
    if(n!==generation||!auth.valid())throw Error('Drive connection changed.');
   }
   auth.markVerified?.();const remembered=await auth.rememberToken?.();if(n!==generation||!auth.valid())throw Error('Drive connection changed.');

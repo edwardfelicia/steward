@@ -1,4 +1,4 @@
-name: Verify Drive OAuth pilot
+name: Verify Drive OAuth authorization
 on:
   workflow_call:
   workflow_dispatch:
@@ -40,5 +40,5 @@ jobs:
             if curl -fsS http://127.0.0.1:8787/health > worker-health.json; then break; fi
             sleep 1
           done
-          node -e "const a=require('./worker-health.json');if(a.enabled!==false)throw Error('Disabled health gate failed')"
+          node -e "const a=require('./worker-health.json');if(a.enabled!==false||a.multiuserMode!=='off'||a.protocol!==2)throw Error('Disabled health gate failed')"
           curl --fail-with-body --max-time 30 http://127.0.0.1:8787/runtime-probe

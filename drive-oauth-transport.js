@@ -1,4 +1,4 @@
-/* Browser-side OAuth transport. Disabled unless the reviewed pilot is enabled.
+/* Browser-side OAuth transport. Disabled unless the reviewed rollout is enabled.
  * Inject the current Firebase account and private-sync guard from cloud-sync.js.
  * Only the fixed Steward Worker receives Firebase ID tokens. Google access
  * tokens are cached in memory, never persisted. No Google refresh token is
@@ -19,6 +19,7 @@
   not_enabled:'Permanent Drive authorization is not enabled for this account.',
   unauthenticated:'Sign in again to continue private Drive sync.',
   account_deleted:'This Steward account has been deleted.',
+  deletion_pending:'Account removal was started. Finish removing the account in Privacy & data before using automatic Drive.',
   account_changed:'Steward account or private sync changed.',
   authorization_pending:'Finish the Google authorization in this tab.',
   reconnect_required:'Google Drive authorization needs to be renewed.',
@@ -51,7 +52,7 @@
    if(typeof idToken!=='string'||!idToken||idToken.length>16000)throw error('unauthenticated');
    let response;
    try{
-    response=await fetcher(BASE+'/v1/drive/'+route,{method:'POST',headers:{Authorization:'Bearer '+idToken,'X-Steward-Request':'drive-oauth-v1',...(flowId?{'X-Steward-Flow':flowId}:{})},credentials:'omit',cache:'no-store',redirect:'error',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(45000):undefined});
+    response=await fetcher(BASE+'/v1/drive/'+route,{method:'POST',headers:{Authorization:'Bearer '+idToken,'X-Steward-Request':'drive-oauth-v2',...(flowId?{'X-Steward-Flow':flowId}:{})},credentials:'omit',cache:'no-store',redirect:'error',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(45000):undefined});
    }catch{check(epoch);throw error('temporarily_unavailable');}
    check(epoch);
    let body;try{body=await response.json();}catch{throw error('temporarily_unavailable');}
@@ -110,7 +111,14 @@
    // not be confirmed and allow an explicit retry without silently reconnecting.
    const r=await call('disconnect',epoch);if(r?.connected!==false)throw error('temporarily_unavailable');return true;
   }
-  return Object.freeze({begin,finalize,token,invalidate,disconnect,close,hasFlow:()=>active()&&!!readFlow()});
+  async function prepareDelete(){
+   check();const epoch=++generation;credential=null;pendingToken=null;disconnected=true;clearFlow();
+   // Require an explicit, idempotent server acknowledgment before plan deletion.
+   const r=await call('prepare-delete',epoch);
+   if(r?.connected!==false||r?.deletionFenced!==true)throw error('temporarily_unavailable');
+   return true;
+  }
+  return Object.freeze({begin,finalize,token,invalidate,disconnect,prepareDelete,close,hasFlow:()=>active()&&!!readFlow()});
  }
  return {create};
 });
