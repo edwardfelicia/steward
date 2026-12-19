@@ -960,7 +960,7 @@
       if(existingJob){const current=publicJob(existingJob);
         if(current.state==='ready')return {state:'ready',voice,key:job.key};
         if(['preparing','queued'].includes(current.state))return {state:current.state,voice,key:job.key};
-        if(current.state==='paused'){await resumeJob(job.key);check();return {state:publicJob(jobs.find(j=>j.key===job.key))?.state||'paused',voice,key:job.key};}
+        if(current.state==='paused'){await window.StewardDriveArchive?.changeIncomingExclusion?.(String(bookId),'audio',false);check();await resumeJob(job.key);check();return {state:publicJob(jobs.find(j=>j.key===job.key))?.state||'paused',voice,key:job.key};}
       }
       const ctx=await context(job,check);let words=0,already=0;
       for await(const doc of documents(job,ctx,check)){chunksFor(doc);job.total++;const existing=await store().lookup(doc,voice);check();if(existing){already++;job.verifiedIds.push(existing.id);}else words+=doc.words.length;}
@@ -970,6 +970,7 @@
       const warning=estimate>space.available?'\n\nEstimated size exceeds the current allowance. Increase it or free space if needed; preparation stops safely at the limit.':'';
       const approved=review?await review(info):window.confirm('Prepare the whole EPUB in '+chosen.name+'?\n\n'+job.total+' readable portions, '+already+' already saved. Estimated additional audio (uncompressed upper estimate): '+mib(estimate)+'. Available: '+mib(space.available)+'.'+warning+'\n\nSaved checkpoints resume when Steward reopens. Narration stays on this device unless encrypted Drive archives are enabled. Preparation does not mark reading complete.');
       if(!approved)return {state:'cancelled',voice};check();
+      await window.StewardDriveArchive?.changeIncomingExclusion?.(String(bookId),'audio',false);check();
       job.done=already;job.message='Queued. Checking saved portions.';
       await command(async guard=>{check();const latest=jobs.find(j=>j.key===job.key);if(latest&&['preparing','queued','ready'].includes(publicJob(latest).state))return;await store().queueWrite(job,()=>guard()&&sameEpoch(e)&&id===serial&&valid());updateLocal(job);changed();});
       try{navigator.storage?.persist?.().catch(()=>{});}catch{}

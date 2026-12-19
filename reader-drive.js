@@ -156,7 +156,7 @@ function createClient(session,fetcher=root.fetch.bind(root)){
 }
 let connection=null,remote=[],bookRemote=[],bibleRemote=[],auto=false,bookAuto=false,bibleAuto=false,active=false,bookBusy=false,bookPaused=false,bookDirty=false,bookNotice='',paused=false,notice='',generation=0,refreshAt=0,controller=null,refreshTask=null,dirty=false,connecting=false,picking=false,freeBytes=null,catalogVersion=0;
 let resumeAttempted=false,expiryTimer=null,updateHold=false,automaticBookBusy=false,interruptedForUpdate=false;
-let receive=false,receiving=false,receiveNotice='',receiveTimer=null;const receiveScans=new Map();
+let receive=false,receiving=false,receiveNotice='',receiveTimer=null,receiveEpoch=0;const receiveScans=new Map();
 const manualOperations=new Map();let automaticDownloads=0;
 async function automaticDownload(fn){if(updateHold)return null;++automaticDownloads;try{return await fn();}finally{--automaticDownloads;}}
 // User-initiated transfers and removals must finish; only automatic work may be interrupted.
@@ -455,12 +455,16 @@ async function restoreBook(id,guard=()=>true,{automatic=false}={}){
  if(await bookStore().get(id))return null;check();const activity=root.StewardActivity;let task=null;
  try{
   await refresh(!automatic);check();const key=await pkg().key(id,book.driveFileDigest,book.type);check();
-  const row=bookRemote.find(f=>f.appProperties.stewardKey===key&&f.appProperties.fileKind===book.type);
-  if(!row)return null;
+  const candidates=bookRemote.filter(f=>f.appProperties.stewardKey===key&&f.appProperties.fileKind===book.type).sort((a,b)=>a.id.localeCompare(b.id));
+  if(!candidates.length)return null;
   if(!current())throw Error('Book or account changed.');
   if(!automatic)task=activity?.start('Downloading original book','books');
-  const plain=await c.session.open(await c.client.get(row,BOOK,p=>activity?.progress(task,p)),key,BOOK);check();
-  const parsed=await pkg().parse(plain,book,book.driveFileDigest);check();
+  let parsed=null,lastError=null;
+  for(const row of candidates){
+   try{const plain=await c.session.open(await c.client.get(row,BOOK,p=>activity?.progress(task,p)),key,BOOK);check();parsed=await pkg().parse(plain,book,book.driveFileDigest);check();break;}
+   catch(err){if(err.authExpired||!current())throw err;lastError=err;}
+  }
+  if(!parsed)throw lastError||Error('No verified book copy is available.');
   if(!current())throw Error('Book or account changed.');
   const restored=await bookStore().restoreArchive(id,parsed,c.session.ownerKey,current,{quiet:automatic});check();
   bookNotice='Book downloaded and verified for offline reading.';activity?.finish(task);emit();return restored;
@@ -549,7 +553,7 @@ async function changeIncomingExclusion(id,kind,exclude=true){
 }
 function setReceive(v){
  if(!connected())throw Error('Connect Drive first.');
- localStorage.setItem(receivePref(connection.session.ownerKey),v?'1':'0');receive=!!v;receiveNotice='';receiveScans.clear();clearTimeout(receiveTimer);receiveTimer=null;emit();if(receive)scheduleReceive(100);
+ localStorage.setItem(receivePref(connection.session.ownerKey),v?'1':'0');receive=!!v;receiveEpoch++;receiveNotice='';receiveScans.clear();clearTimeout(receiveTimer);receiveTimer=null;emit();if(receive)scheduleReceive(100);
 }
 function setBookSync(v){
  if(!connected())throw Error('Connect Drive first.');
@@ -564,8 +568,8 @@ function scheduleReceive(delay=60000){
 }
 async function receivePass(){
  if(!mayReceive()||receiving||active||bookBusy||connecting||picking||manualOperations.size||root.StewardLocalReader?.queueStatus?.().updateSettling||!bookStore())return;
- receiving=true;receiveNotice='Checking for library files and saved audio from your other devices…';const n=generation,epoch=store().status().epoch,key=connection.session.ownerKey;
- const valid=()=>n===generation&&mayReceive()&&store().status().epoch===epoch;
+ receiving=true;receiveNotice='Checking for library files and saved audio from your other devices…';const n=generation,epoch=store().status().epoch,key=connection.session.ownerKey,round=receiveEpoch;
+ const valid=()=>n===generation&&round===receiveEpoch&&mayReceive()&&store().status().epoch===epoch;
  const check=()=>{if(!valid())throw Error('Automatic receiving paused. Existing copies are kept.');};
  emit();let books=0,audio=0,issue='';
  try{

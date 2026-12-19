@@ -213,7 +213,7 @@
     });
     if(!saved)notice("File saved locally, but synced metadata did not save. Export a backup.");
     window.StewardBooks?.render?.();refreshControls();
-    if(saved)window.dispatchEvent(new Event('steward:book-file-saved'));
+    if(saved){await window.StewardDriveArchive?.changeIncomingExclusion?.(String(bookId),'book',false);window.dispatchEvent(new Event('steward:book-file-saved'));}
     if(outline){
       if(!original.plan?.sessions?.length){
         try{
