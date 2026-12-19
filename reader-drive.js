@@ -549,7 +549,7 @@ async function changeIncomingExclusion(id,kind,exclude=true){
  const x=exclusions(key),set=new Set(x[kind]);if(exclude)set.add(id);else set.delete(id);
  x[kind]=[...set];if(x[kind].length>2000)throw Error('Too many device sync exclusions.');
  localStorage.setItem(excludedPref(key),JSON.stringify(x));receiveScans.delete(id);emit();
- if(!exclude)scheduleReceive(500);
+ if(exclude){receiveEpoch++;}else scheduleReceive(500);
 }
 function setReceive(v){
  if(!connected())throw Error('Connect Drive first.');
@@ -606,7 +606,7 @@ async function receivePass(){
     else if(guard())receiveScans.set(book.id,stamp());
    }catch(e){if(!valid()||e.authExpired)throw e;issue=String(e.message||'A library file needs attention.').slice(0,180);}
   }
-  receiveNotice=issue||((books||audio)?books+' book(s), '+audio+' audio portion(s) received and verified.':'Incoming library checked. Available matching audio is up to date.');
+  check();receiveNotice=issue||((books||audio)?books+' book(s), '+audio+' audio portion(s) received and verified.':'Incoming library checked. Available matching audio is up to date.');
  }catch(e){if(valid())receiveNotice=String(e.message||'Automatic receiving will retry.').slice(0,180);if(n===generation&&e.authExpired)failure(e);}
  finally{if(n===generation){receiving=false;emit();if(bookDirty&&!bookPaused&&(bookAuto||bibleAuto))void pumpBooks();else if(dirty&&!paused&&auto)void pump();}}
 }

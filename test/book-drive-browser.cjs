@@ -216,12 +216,16 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const uploadsBefore=realUploads;
   // One device consent, no book/reader interaction after enabling.
   await rp.evaluate(()=>StewardDriveArchive.setBookSync(true));
-  await rp.waitForFunction(async id=>!!(await StewardBookFiles.get(id))&&StewardSavedAudio.bookSummary(id).count===2&&StewardLocalReader.queueStatus().jobs.some(j=>j.bookId===id&&j.state==='ready'),sharedId,{timeout:60000});
+  await rp.waitForFunction(async id=>!!(await StewardBookFiles.get(id))&&StewardSavedAudio.bookSummary(id).count===2&&StewardLocalReader.queueStatus().jobs.some(j=>j.bookId===id&&j.state==='ready')&&!StewardDriveArchive.status().receiving&&!StewardDriveArchive.status().active&&!StewardDriveArchive.status().bookBusy,sharedId,{timeout:60000});
   assert.equal(await rp.evaluate(()=>document.querySelector('#local-reader-dialog')?.open||false),false);
   assert.equal(realUploads,uploadsBefore,'Verified inbound audio does not generate or re-upload duplicates');
   assert.equal(duplicate.trashed,false,'Unverified duplicates are not automatically destroyed');
   assert.equal(await rp.evaluate(id=>Object.keys(StewardBridge.snapshot().books.find(b=>b.id===id).completed).length,sharedId),0);
-  await rp.evaluate(async id=>{const row=StewardSavedAudio.list().find(r=>r.context?.bookId===id);await StewardSavedAudio.remove(row.id);await StewardBookFiles.remove(id);},sharedId);
+  // Refresh the actual IndexedDB inventory and remove the exact verified ID
+  // from the book summary. This also checks that the ready state is durable.
+  const receivedIds=await rp.evaluate(async id=>{await StewardSavedAudio.refresh();return StewardSavedAudio.bookSummary(id).ids;},sharedId);
+  assert.equal(receivedIds.length,2,'Both received portions must exist in durable device storage before deletion');
+  await rp.evaluate(async ({id,recordId})=>{await StewardSavedAudio.remove(recordId);await StewardBookFiles.remove(id);},{id:sharedId,recordId:receivedIds[0]});
   assert.equal(await rp.evaluate(id=>StewardDriveArchive.isExcluded(id,'book')&&StewardDriveArchive.isExcluded(id,'audio'),sharedId),true);
   await rp.evaluate(()=>{StewardDriveArchive.setReceive(false);StewardDriveArchive.setReceive(true);});
   await rp.waitForFunction(()=>!StewardDriveArchive.status().receiving&&StewardDriveArchive.status().receiveNotice.includes('Incoming library checked'),null,{timeout:30000});

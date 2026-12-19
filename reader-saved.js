@@ -6,7 +6,7 @@ const DB='steward.saved-audio.v1',REV='kokoro-468588286ebb2dd77c25b9771e5d165896
 const MAX=64*1024*1024,MAX_HEADER=131072,MAX_RECORDS=2000,LIMIT_KEY='steward.saved-audio.limit.v1';
 const VOICES=new Set('af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis'.split(' '));
 const supported=Boolean(window.indexedDB&&window.crypto?.subtle&&window.Blob);
-let owner=null,epoch=0,cache=[],dbPromise=null,ownerTask=0;
+let owner=null,epoch=0,cache=[],dbPromise=null,ownerTask=0,refreshSerial=0;
 const transactions=new Set(),listeners=new Set(),encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async b=>hex(await crypto.subtle.digest('SHA-256',typeof b==='string'?encoder.encode(b):b));
@@ -35,7 +35,7 @@ async function readMeta(t){const d=await database();check(t);return new Promise(
  tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve(q.result||[]);}catch(e){reject(e);}};
  tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Saved narration could not be read.'));};
 });}
-async function refresh(){if(!owner||!supported){cache=[];emit();return;}const t=token();try{const rows=await readMeta(t);check(t);cache=rows;emit();}catch{if(valid(t)){cache=[];emit();}}}
+async function refresh(){const serial=++refreshSerial;if(!owner||!supported){cache=[];emit();return;}const t=token();try{const rows=await readMeta(t);check(t);if(serial===refreshSerial){cache=rows;emit();}}catch{if(valid(t)&&serial===refreshSerial){cache=[];emit();}}}
 async function setOwner(uid){
  const task=++ownerTask;owner=null;epoch++;cache=[];
  for(const tx of transactions)try{tx.abort();}catch{}
