@@ -1,6 +1,20 @@
 {
-  "version": 56,
+  "version": 57,
   "history": [
+    {
+      "version": 57,
+      "date": "2026-12-19",
+      "title": "Preview narration voices before preparing audio",
+      "priority": "normal",
+      "changes": [
+        "Choose and preview narration voices on the selected EPUB book card, then review preparation and storage. The Voice shortcut also puts preview and preparation together in the book and Bible readers.",
+        "All 28 Kokoro voices have short public samples generated using the pinned local model. Previewing these static clips does not require the full model download or prepare the book. Previously loaded clips can be reused offline; if a clip is unavailable and the voice pack is installed, local synthesis remains a fallback.",
+        "Preparation stays local and requires explicit confirmation. Existing saved narration, reading progress and Drive backup settings are preserved. No paid voice service."
+      ],
+      "prs": [
+        61
+      ]
+    },
     {
       "version": 56,
       "date": "2026-12-19",
