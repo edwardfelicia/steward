@@ -1,19 +1,18 @@
 name: Verify natural voice engine
 on:
-  pull_request:
-    paths:
-      - 'reader-*.js'
-      - 'vendor/kokoro/**'
-      - 'test/reader-neural-browser.cjs'
-      - '.github/workflows/verify-reader-neural.yml'
+  # Invoked unconditionally by the pull-request release gate.
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   neural-browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -21,5 +20,16 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.51.1
           npx playwright install --with-deps chromium
+      - name: Restore generated public voice previews
+        id: voice-previews
+        uses: actions/cache@v4
+        with:
+          path: assets/voice-previews-v1
+          key: voice-previews-v1-${{ hashFiles('scripts/build_voice_previews.cjs', 'reader-neural.js', 'reader-neural-worker.js', 'vendor/kokoro/manifest.json') }}
+      - name: Generate real public voice clips
+        if: steps.voice-previews.outputs.cache-hit != 'true'
+        run: node scripts/build_voice_previews.cjs
+      - name: Validate all 28 clips
+        run: node scripts/build_voice_previews.cjs --check
       - name: Verify real local natural voices online and offline
         run: node test/reader-neural-browser.cjs

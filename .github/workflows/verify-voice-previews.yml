@@ -1,0 +1,33 @@
+name: Verify public voice previews
+on:
+  # Standalone diagnostics only; the PR gate validates the same 28 clips in the natural-voice job.
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  samples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore generated public voice previews
+        id: voice-previews
+        uses: actions/cache@v4
+        with:
+          path: assets/voice-previews-v1
+          key: voice-previews-v1-${{ hashFiles('scripts/build_voice_previews.cjs', 'reader-neural.js', 'reader-neural-worker.js', 'vendor/kokoro/manifest.json') }}
+      - name: Install pinned preview builder
+        if: steps.voice-previews.outputs.cache-hit != 'true'
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Generate public voice clips locally
+        if: steps.voice-previews.outputs.cache-hit != 'true'
+        run: node scripts/build_voice_previews.cjs
+      - name: Verify all voice clips
+        run: node scripts/build_voice_previews.cjs --check

@@ -19,14 +19,18 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(request.headers().authorization,'Bearer synthetic-account-token');
   if(deny&&method==='POST')return json(route,{error:{message:'denied'}},403);
   if(u.pathname.endsWith('/about'))return json(route,{storageQuota:{limit:'100000000',usage:'1000'}});
-  if(u.pathname==='/drive/v3/files'&&method==='GET')return json(route,{files:[...files.values()].filter(f=>!f.trashed&&u.searchParams.get('q')?.includes("value='"+f.appProperties.stewardArchive+"'")).map(meta)});
+  if(u.pathname==='/drive/v3/files'&&method==='GET'){const q=u.searchParams.get('q')||'';return json(route,{files:[...files.values()].filter(f=>!f.trashed&&(q.includes('stewardArchiveFolder')?f.appProperties.stewardArchiveFolder==='v1':q.includes("value='"+f.appProperties.stewardArchive+"'"))).map(meta)});}
+  if(u.pathname==='/drive/v3/files'&&method==='POST'){
+   const m=request.postDataJSON();assert.equal(m.name,'Steward');assert.equal(m.mimeType,'application/vnd.google-apps.folder');assert.equal(m.appProperties.stewardArchiveFolder,'v1');
+   const f={...m,id:'synthetic-folder-'+(++serial),ownedByMe:true,shared:false,trashed:false,createdTime:'2026-01-01T00:00:00Z'};files.set(f.id,f);return json(route,meta(f));
+  }
   if(u.pathname==='/upload/drive/v3/files'&&method==='POST'){
    const m=request.postDataJSON(),id='synthetic-file-'+(++serial);pending.set(id,m);
    return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'Location',Location:'https://www.googleapis.com/upload/drive/v3/files?upload_id='+id},body:''});
   }
   if(u.pathname==='/upload/drive/v3/files'&&method==='PUT'){
    const id=u.searchParams.get('upload_id'),m=pending.get(id),body=request.postDataBuffer();assert.ok(m&&body);
-   const f={id,ownedByMe:true,shared:false,trashed:false,appProperties:m.appProperties,size:String(body.length),sha256Checksum:createHash('sha256').update(body).digest('hex'),body};files.set(id,f);pending.delete(id);
+   const f={id,ownedByMe:true,shared:false,trashed:false,appProperties:m.appProperties,parents:m.parents||['synthetic-root-id'],mimeType:'application/octet-stream',capabilities:{canMoveItemWithinDrive:true},size:String(body.length),sha256Checksum:createHash('sha256').update(body).digest('hex'),body};files.set(id,f);pending.delete(id);
    if(m.appProperties.stewardArchive==='steward-drive-probe-v1')probes++;else if(m.appProperties.stewardArchive==='steward-book-v1')bookUploads++;else if(m.appProperties.stewardArchive==='steward-bible-v1')bibleUploads++;else realUploads++;
    assert.equal(body.subarray(0,8).toString(),m.appProperties.stewardArchive==='steward-bible-v1'?'STWBI01\n':m.appProperties.stewardArchive==='steward-book-v1'?'STWBK01\n':'STWDRV1\n');return json(route,meta(f));
   }
@@ -37,15 +41,20 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
    return json(route,{id,name:'Selected original.pdf',mimeType:'application/pdf',size:String(body.length),trashed:false,capabilities:{canDownload:true},sha256Checksum:createHash('sha256').update(body).digest('hex')});
   }
   const f=files.get(id);if(!f)return json(route,{},404);
+  if(method==='PATCH'&&u.searchParams.has('addParents')){assert.deepEqual(request.postDataJSON(),{});assert.equal(u.searchParams.get('removeParents'),f.parents[0]);f.parents=[u.searchParams.get('addParents')];return json(route,meta(f));}
   if(method==='PATCH'){assert.deepEqual(request.postDataJSON(),{trashed:true});f.trashed=true;return json(route,{id,trashed:true});}
   if(u.searchParams.get('alt')==='media')return route.fulfill({status:200,contentType:'application/octet-stream',headers:{'Access-Control-Allow-Origin':'*'},body:f.body});
   return json(route,meta(f));
  }
 
  const contexts=[];
+ // Public audio fixture only; the dedicated sample build verifies the actual Kokoro recordings.
+ const previewRequests=[];
+ const sampleWav=Buffer.alloc(44+24000*2);sampleWav.write('RIFF',0);sampleWav.writeUInt32LE(sampleWav.length-8,4);sampleWav.write('WAVEfmt ',8);sampleWav.writeUInt32LE(16,16);sampleWav.writeUInt16LE(1,20);sampleWav.writeUInt16LE(1,22);sampleWav.writeUInt32LE(24000,24);sampleWav.writeUInt32LE(48000,28);sampleWav.writeUInt16LE(2,32);sampleWav.writeUInt16LE(16,34);sampleWav.write('data',36);sampleWav.writeUInt32LE(48000,40);
+ for(let i=0;i<24000;i++)sampleWav.writeInt16LE(Math.round(Math.sin(i/24000*440*2*Math.PI)*1500),44+i*2);
  async function pageFor(seed=7){
   const context=await browser.newContext({viewport:{width:360,height:900},serviceWorkers:'block'});contexts.push(context);
-  await context.route('**/*',route=>{const u=route.request().url();if(u.startsWith('https://www.googleapis.com/'))return routeAPI(route);return u.startsWith(origin)?route.continue():route.abort();});
+  await context.route('**/*',route=>{const u=route.request().url();if(u.startsWith('https://www.googleapis.com/'))return routeAPI(route);if(u.startsWith(origin+'/assets/voice-previews-v1/')){previewRequests.push(new URL(u).pathname);return route.fulfill({status:200,contentType:'audio/wav',body:sampleWav});}return u.startsWith(origin)?route.continue():route.abort();});
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(origin);await page.waitForFunction(()=>window.StewardBookFiles&&window.StewardBookPackage&&window.StewardSavedAudio?.status().available);
   await page.evaluate(async seed=>{
@@ -65,6 +74,30 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
    StewardBridge.updateBooks(all=>{const b=all.find(x=>x.id===id);b.mediaSize=file.size;b.plan={title:'Two sections',outlineId:'',sessions:[{id:'section-one',label:'First section',epubStart:1,epubEnd:1},{id:'section-two',label:'Second section',epubStart:2,epubEnd:2}]};b.note='Preserve this original private note';});
    return id;
   },epub);
+  // Frontloaded narrator choices are available without a model download.
+  await p.evaluate(()=>{document.querySelector('[data-tab="books"]')?.click();StewardBooks.render();});
+  const voiceCard=p.locator('[data-book-voice-card]');
+  await voiceCard.waitFor({state:'visible'});
+  const voicePicker=voiceCard.locator('[data-book-voice-picker]');
+  await p.waitForFunction(()=>document.querySelector('[data-book-voice-picker]')?.options.length===28);
+  assert.equal(await p.evaluate(()=>StewardNeuralSpeech.status().installed),false);
+  const beforePreview=await p.evaluate(()=>JSON.stringify(StewardBridge.snapshot().books));
+  const beforeJobs=await p.evaluate(()=>StewardLocalReader.queueStatus().jobs.length);
+  await voicePicker.selectOption('bf_emma');
+  assert.equal(await voiceCard.locator('[data-book-audiobook]').isDisabled(),true,'full preparation still requires the installed model');
+  await voiceCard.locator('[data-book-voice-preview]').click();
+  await p.waitForFunction(()=>{const a=StewardReaderAudio.snapshot();return a.owner==='book-voice-preview'&&a.preview&&['playing','ended'].includes(a.state);});
+  assert.match(await p.evaluate(()=>StewardReaderAudio.snapshot().voice.key),/bf_emma/);
+  assert.equal(previewRequests.at(-1),'/assets/voice-previews-v1/bf_emma.wav');
+  await voicePicker.selectOption('am_michael');
+  await voiceCard.locator('[data-book-voice-preview]').click();
+  await p.waitForFunction(()=>{const a=StewardReaderAudio.snapshot();return a.owner==='book-voice-preview'&&a.preview&&['playing','ended'].includes(a.state);});
+  assert.equal(previewRequests.at(-1),'/assets/voice-previews-v1/am_michael.wav');
+  assert.equal(await p.evaluate(()=>JSON.stringify(StewardBridge.snapshot().books)),beforePreview,'preview and unconfirmed selection cannot change book data');
+  assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs.length),beforeJobs);
+  await p.evaluate(()=>document.querySelector('[data-tab="today"]')?.click());
+  assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().owner),'','navigating away stops preview');
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   await p.evaluate(()=>StewardDriveArchive.connect());assert.equal(probes,1);assert.equal(bookUploads,0);
   await p.evaluate(()=>StewardDriveArchive.setBookAuto(true));await p.waitForFunction(()=>!StewardDriveArchive.status().bookBusy);
   assert.equal(bookUploads,0,'legacy unscoped attachment needs explicit backup consent');
@@ -72,7 +105,24 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   assert.equal(bookUploads,1);const linked=await p.evaluate(id=>StewardBridge.snapshot().books.find(b=>b.id===id),id);
   assert.match(linked.driveFileDigest,/^[a-f0-9]{64}$/);assert.equal(linked.note,'Preserve this original private note');
   const row=[...files.values()].find(f=>f.appProperties.stewardArchive==='steward-book-v1');
+  const folder=[...files.values()].find(f=>f.appProperties.stewardArchiveFolder==='v1');assert.ok(folder);assert.deepEqual(row.parents,[folder.id]);
   assert.ok(row&&!row.trashed&&!row.body.includes(Buffer.from('original-test.epub'))&&!row.body.includes(Buffer.from('A quiet reading')));
+  // Exercise the actual phone controls, not just the archive API.
+  row.parents=['synthetic-root-id'];const originalHash=row.sha256Checksum;
+  await p.evaluate(()=>{document.querySelector('[data-tab="settings"]')?.click();document.querySelector('[data-settings-category="sync"]')?.click();document.getElementById('storage-backup-settings').open=true;StewardActivity.render();});
+  const folderStatus=p.locator('#storage-organize-status'),folderLink=p.locator('#storage-folder-link'),organize=p.locator('#storage-organize');
+  await p.locator('#storage-find-folder').click();
+  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('Private Steward folder verified'));
+  assert.equal(await folderLink.getAttribute('href'),'https://drive.google.com/drive/folders/'+folder.id);assert.deepEqual(row.parents,['synthetic-root-id'],'folder lookup must be read-only');
+  await organize.click();await p.locator('[data-folder-cancel]').click();
+  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('Organization cancelled'));
+  assert.deepEqual(row.parents,['synthetic-root-id'],'cancel never moves the archive');
+  await organize.click();await p.locator('[data-folder-confirm]').click();
+  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('1 archive(s) moved'));
+  assert.deepEqual(row.parents,[folder.id]);assert.equal(row.sha256Checksum,originalHash);assert.equal(bookUploads,1);assert.equal(await folderLink.getAttribute('href'),'https://drive.google.com/drive/folders/'+folder.id);
+  await p.evaluate(()=>StewardActivity.render());assert.match(await folderStatus.textContent(),/1 archive\(s\) moved/);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  await p.evaluate(()=>document.querySelector('[data-tab="books"]')?.click());
   // New signed-in PDF attaches through production import. Automatic book
   // backup is independent of narration consent.
   const pdfId=await p.evaluate(async()=>{

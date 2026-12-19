@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -54,10 +55,30 @@ jobs:
           node test/onboarding-today.cjs
           node test/presence-rotation.cjs
           node test/release.cjs
+          node test/verified-release.cjs
           node test/faith-guides.cjs
           node test/privacy.cjs
           node test/privacy-deletion.cjs
           node test/cloud-guard.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore generated public voice previews
+        id: voice-previews
+        uses: actions/cache@v4
+        with:
+          path: assets/voice-previews-v1
+          key: voice-previews-v1-${{ hashFiles('scripts/build_voice_previews.cjs', 'reader-neural.js', 'reader-neural-worker.js', 'vendor/kokoro/manifest.json') }}
+      - name: Install pinned preview builder
+        if: steps.voice-previews.outputs.cache-hit != 'true'
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Generate public voice clips locally
+        if: steps.voice-previews.outputs.cache-hit != 'true'
+        run: node scripts/build_voice_previews.cjs
+      - name: Verify all voice clips
+        run: node scripts/build_voice_previews.cjs --check
       - name: Stage site
         run: |
           mkdir -p _site/assets/bibles _site/vendor
@@ -66,6 +87,8 @@ jobs:
           cp -r vendor/kokoro _site/vendor/
           cp assets/icon-192.png assets/icon-512.png assets/baptist-catechism-1695.json assets/lbcf-1689.json _site/assets/
           cp assets/bibles/*.json _site/assets/bibles/
+          cp -r assets/voice-previews-v1 _site/assets/
+          node scripts/verified_release.cjs stage _site "$GITHUB_SHA"
           touch _site/.nojekyll
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -76,8 +99,32 @@ jobs:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Let artifact indexing settle
         run: sleep 15
+      - name: Confirm this is the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$GITHUB_SHA"
       - name: Deploy site
         id: deployment
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
+  announce-release:
+    if: github.ref == 'refs/heads/main'
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify actual live deployment and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verified_release.cjs publish . "$GITHUB_SHA"

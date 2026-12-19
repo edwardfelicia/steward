@@ -15,18 +15,23 @@ const {chromium}=require('playwright'),http=require('node:http'),fs=require('nod
   assert.equal(request.headers().authorization,'Bearer synthetic-account-token');
   if(deny&&method==='POST')return json(route,{error:{message:'denied'}},403);
   if(u.pathname.endsWith('/about'))return json(route,{storageQuota:{limit:'100000000',usage:'1000'}});
-  if(u.pathname==='/drive/v3/files'&&method==='GET')return json(route,{files:[...files.values()].filter(f=>!f.trashed&&f.appProperties.stewardArchive==='steward-narration-v1').map(meta)});
+  if(u.pathname==='/drive/v3/files'&&method==='GET'){const q=u.searchParams.get('q')||'';return json(route,{files:[...files.values()].filter(f=>!f.trashed&&(q.includes('stewardArchiveFolder')?f.appProperties.stewardArchiveFolder==='v1':q.includes(f.appProperties.stewardArchive||'no-archive-marker'))).map(meta)});}
+  if(u.pathname==='/drive/v3/files'&&method==='POST'){
+   const m=request.postDataJSON();assert.equal(m.name,'Steward');assert.equal(m.mimeType,'application/vnd.google-apps.folder');assert.equal(m.appProperties.stewardArchiveFolder,'v1');
+   const f={...m,id:'synthetic-folder-'+(++serial),ownedByMe:true,shared:false,trashed:false,createdTime:'2026-01-01T00:00:00Z'};files.set(f.id,f);return json(route,meta(f));
+  }
   if(u.pathname==='/upload/drive/v3/files'&&method==='POST'){
    const m=request.postDataJSON(),id='synthetic-file-'+(++serial);pending.set(id,m);
    return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'Location',Location:'https://www.googleapis.com/upload/drive/v3/files?upload_id='+id},body:''});
   }
   if(u.pathname==='/upload/drive/v3/files'&&method==='PUT'){
    const id=u.searchParams.get('upload_id'),m=pending.get(id),body=request.postDataBuffer();assert.ok(m&&body);
-   const f={id,ownedByMe:true,shared:false,trashed:false,appProperties:m.appProperties,size:String(body.length),sha256Checksum:createHash('sha256').update(body).digest('hex'),body};files.set(id,f);pending.delete(id);
+   const f={id,ownedByMe:true,shared:false,trashed:false,appProperties:m.appProperties,parents:m.parents||['synthetic-root-id'],mimeType:'application/octet-stream',capabilities:{canMoveItemWithinDrive:true},size:String(body.length),sha256Checksum:createHash('sha256').update(body).digest('hex'),body};files.set(id,f);pending.delete(id);
    if(m.appProperties.stewardArchive==='steward-drive-probe-v1')probes++;else realUploads++;
    assert.equal(body.subarray(0,8).toString(),'STWDRV1\n');return json(route,meta(f));
   }
   const id=decodeURIComponent(u.pathname.split('/').pop()),f=files.get(id);if(!f)return json(route,{},404);
+  if(method==='PATCH'&&u.searchParams.has('addParents')){assert.deepEqual(request.postDataJSON(),{});assert.equal(u.searchParams.get('removeParents'),f.parents[0]);f.parents=[u.searchParams.get('addParents')];return json(route,meta(f));}
   if(method==='PATCH'){assert.deepEqual(request.postDataJSON(),{trashed:true});f.trashed=true;return json(route,{id,trashed:true});}
   if(u.searchParams.get('alt')==='media')return route.fulfill({status:200,contentType:'application/octet-stream',headers:{'Access-Control-Allow-Origin':'*'},body:f.body});
   return json(route,meta(f));
@@ -80,7 +85,11 @@ const {chromium}=require('playwright'),http=require('node:http'),fs=require('nod
   assert.equal(await p.evaluate(()=>StewardDriveArchive.status().auto),false);
   await p.evaluate(()=>StewardDriveArchive.setAuto(true));await p.waitForFunction(()=>StewardDriveArchive.status().count===1&&!StewardDriveArchive.status().active);
   assert.equal(realUploads,1);
-  const row=[...files.values()].find(f=>f.appProperties.stewardArchive==='steward-narration-v1');assert.ok(row&&!row.trashed);assert.ok(!row.body.includes(Buffer.from('RIFF'))&&!row.body.includes(Buffer.from('Original synthetic test text.')));
+  const row=[...files.values()].find(f=>f.appProperties.stewardArchive==='steward-narration-v1');assert.ok(row&&!row.trashed);
+  const folder=[...files.values()].find(f=>f.appProperties.stewardArchiveFolder==='v1');assert.ok(folder);assert.deepEqual(row.parents,[folder.id]);
+  // Simulate an older root-level archive and organize it without rewriting bytes.
+  row.parents=['synthetic-root-id'];const originalHash=row.sha256Checksum;
+  const organized=await p.evaluate(()=>StewardDriveArchive.organizeExisting(()=>true));assert.equal(organized.moved,1);assert.deepEqual(row.parents,[folder.id]);assert.equal(row.sha256Checksum,originalHash);assert.equal(realUploads,1);assert.ok(!row.body.includes(Buffer.from('RIFF'))&&!row.body.includes(Buffer.from('Original synthetic test text.')));
   const b=await pageFor(),q=b.page;await q.evaluate(()=>StewardDriveArchive.connect());assert.equal(await q.evaluate(()=>StewardSavedAudio.list().length),0);
   assert.equal(await q.evaluate(async()=>!!(await StewardDriveArchive.matching(doc,'am_michael'))),true);
   assert.equal(await q.evaluate(async()=>await StewardDriveArchive.restore({...doc,id:'different-edition'},'am_michael')),null);
