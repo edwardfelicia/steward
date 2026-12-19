@@ -1257,6 +1257,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         currentPage:Math.max(0,Math.min(100000,Number(raw.currentPage)||0)),
         epubOutlineId:/^outline-v1-[0-9a-f]{8}$/.test(raw.epubOutlineId||"")?raw.epubOutlineId:"",
         driveFileDigest:/^[a-f0-9]{64}$/.test(raw.driveFileDigest||"")?raw.driveFileDigest:"",
+        ...(/^(?:af_(?:heart|alloy|aoede|bella|jessica|kore|nicole|nova|river|sarah|sky)|am_(?:adam|echo|eric|fenrir|liam|michael|onyx|puck|santa)|bf_(?:alice|emma|isabella|lily)|bm_(?:daniel|fable|george|lewis))$/.test(raw.narrationVoice||"")?{narrationVoice:raw.narrationVoice}:{}),
         lastPosition:text(raw.lastPosition,500),note:text(raw.note,2000),updatedAt:text(raw.updatedAt,40),
         mediaSize:Math.max(0,Math.min(100000000,Number(raw.mediaSize)||0))
       };

@@ -226,7 +226,7 @@
       }else notice("EPUB saved locally. Your existing reading plan was left unchanged.");
     }else notice("PDF file saved locally. Your existing reading plan is available.");
   }
-  async function readBook(id,sessionId=null){
+  async function readBook(id,sessionId=null,{listen=false}={}){
     const t=accountToken(),read=++readSerial;
     const valid=()=>sameAccount(t)&&read===readSerial&&!!bookById(id);
     let book=bookById(id);if(!book)return;
@@ -235,9 +235,8 @@
       (schedule.dueSession(book,bridge.dayKey?.()||"",true)||
         schedule.nextSession(book,bridge.dayKey?.()||"")):null;
     let session=book.plan.sessions.find(s=>s.id===(sessionId||entry?.session?.id));
-    if(!session){
-      notice("Set up a reading plan first. Steward opens only the session you planned.");return;
-    }
+    const free=!session&&!sessionId&&book.type==='epub'&&!book.plan.sessions.length;
+    if(!session&&!free){notice('Choose a reading session first.');return;}
     let record=await get(id);if(!valid())return;
     if(!record&&book.driveFileDigest){
       const drive=window.StewardDriveArchive;
@@ -247,7 +246,7 @@
       if(drive?.status().connected&&(!window.StewardActivity?.metered()||window.confirm("Download this book ("+(book.mediaSize/1048576).toFixed(1)+" MiB) using the current connection?"))){
         notice("Downloading the matching encrypted book from Google Drive…");
         record=await drive.restoreBook(id,valid);if(!valid())return;
-        book=bookById(id);session=book.plan.sessions.find(s=>s.id===session.id);if(!session)return;
+        book=bookById(id);if(!book)return;if(!free){session=book.plan.sessions.find(s=>s.id===session.id);if(!session)return;}
       }
     }
     if(!record){
@@ -263,8 +262,8 @@
       if(digest!==book.driveFileDigest){notice("Local file differs from the synced archived edition. Export your device copy if needed, then remove it and download the matching book. Nothing was replaced.");return;}
     }
     if(!window.StewardLocalReader?.openFile)throw Error("Local book reader is not available.");
-    const original=book.sessionProgress?.[session.id]||{};
-    if(session.unitStart&&session.unitEnd){
+    const original=session?(book.sessionProgress?.[session.id]||{}):{};
+    if(session?.unitStart&&session.unitEnd){
       const outline=record.outline||await getOutline(id);
       if(!outline||outline.id!==book.plan.outlineId||
         (session.outlineId&&session.outlineId!==outline.id)){
@@ -275,12 +274,13 @@
     const outline=record.kind==="epub"?(record.outline||await getOutline(id)):null;
     if(!valid())return;
     await window.StewardLocalReader.openFile(record.blob,{
-      title:book.title,bookId:id,fileName:record.name,kind:record.kind,outline,
-      session,progress:original,
-      onProgress:details=>window.StewardBooks?.saveSessionProgress?.(id,session.id,details),
-      onComplete:()=>window.StewardBooks?.completeSession?.(id,session.id),
-      onMap:(first,last)=>window.StewardBooks?.saveSessionMapping?.(id,session.id,first,last),
-      onMapPages:(first,last)=>window.StewardBooks?.savePageMapping?.(id,session.id,first,last)
+      title:book.title,bookId:id,fileName:record.name,kind:record.kind,outline,narrationVoice:book.narrationVoice,listen,
+      session,progress:original,position:free&&/^epub-section:\d+$/.test(book.lastPosition||'')?Number(book.lastPosition.split(':')[1]):0,
+      onPosition:free?index=>window.StewardBooks?.rememberFreePosition?.(id,index):undefined,
+      onProgress:session?details=>window.StewardBooks?.saveSessionProgress?.(id,session.id,details):undefined,
+      onComplete:session?()=>window.StewardBooks?.completeSession?.(id,session.id):undefined,
+      onMap:session?(first,last)=>window.StewardBooks?.saveSessionMapping?.(id,session.id,first,last):undefined,
+      onMapPages:session?(first,last)=>window.StewardBooks?.savePageMapping?.(id,session.id,first,last):undefined
     });
   }
   async function exportFile(id){
