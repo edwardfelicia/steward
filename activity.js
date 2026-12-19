@@ -84,9 +84,12 @@ function positionPopover(){
 }
 function closePopover(restoreFocus=false){
  if(!popover||popover.hidden)return;
+ // Capture focus before moving the single inbox out of the open card. Closing
+ // due to a viewport change or a refresh must not strand keyboard focus.
+ const focusWasInside=popover.contains(document.activeElement);
  notificationHome.append(notificationCard);popover.hidden=true;
  if(desktopBell.matches)bell.setAttribute('aria-expanded','false');
- if(restoreFocus)bell.focus();
+ if(restoreFocus||focusWasInside)bell.focus({preventScroll:true});
 }
 function bellMode(){
  if(desktopBell.matches){bell.setAttribute('aria-controls','activity-popover');bell.setAttribute('aria-expanded',String(!popover.hidden));}
