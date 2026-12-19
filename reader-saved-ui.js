@@ -238,13 +238,14 @@ function voiceOptions(select,voices,rows){
  select.dataset.voiceSignature=signature;select.replaceChildren(...nodes);
 }
 const frontOwner='book-voice-preview';
-let frontDraft=null,frontNotice='',frontAudioSignature='';
-function stopFrontPreview(){const a=window.StewardReaderAudio;if(a?.snapshot().owner===frontOwner)a.stopOwner(frontOwner);}
+let frontDraft=null,frontNotice='',frontAudioSignature='',stoppingFront=false;
+function stopFrontPreview(){const a=window.StewardReaderAudio;if(stoppingFront||a?.snapshot().owner!==frontOwner)return;stoppingFront=true;try{a.stopOwner(frontOwner);}finally{stoppingFront=false;}}
 function frontVoiceCard(){
  const card=document.querySelector('[data-book-voice-card]'),book=window.StewardBridge?.snapshot?.().books?.find(b=>b.id===card?.dataset.bookVoiceCard),epoch=store.status().epoch;
  const a=window.StewardReaderAudio,engine=window.StewardNeuralSpeech;
  if(!card||!book||!a){frontDraft=null;frontNotice='';stopFrontPreview();return;}
- if(frontDraft?.id!==book.id||frontDraft.epoch!==epoch){frontDraft={id:book.id,epoch,voice:book.narrationVoice||bookAudioState(book.id)?.voice||''};frontNotice='';stopFrontPreview();}
+ if(frontDraft?.id!==book.id||frontDraft.epoch!==epoch){frontDraft={id:book.id,epoch,saved:book.narrationVoice,voice:book.narrationVoice||bookAudioState(book.id)?.voice||''};frontNotice='';stopFrontPreview();}
+ if(frontDraft.saved!==book.narrationVoice){frontDraft.saved=book.narrationVoice;if(book.narrationVoice)frontDraft.voice=book.narrationVoice;}
  const select=card.querySelector('[data-book-voice-picker]'),preview=card.querySelector('[data-book-voice-preview]'),prepare=card.querySelector('[data-book-audiobook]'),download=card.querySelector('[data-book-voice-download]'),status=card.querySelector('[data-book-voice-status]');
  const {rows,voices}=bookVoiceChoices(book);frontDraft.voice=defaultBookVoice(book,voices,frontDraft.voice);
  const wanted=frontDraft.voice,choice=voices.get(wanted),job=rows.find(j=>j.voice===wanted),ready=job?.state==='ready',running=['queued','preparing'].includes(job?.state),pct=jobPercent(job||{});
@@ -255,7 +256,7 @@ function frontVoiceCard(){
  prepare.hidden=false;prepare.disabled=!wanted||(!choice?.installed&&!ready&&!running)||(ready&&!a.voices().some(v=>v.voiceURI==='kokoro:'+wanted));
  text(prepare,ready?'Use this voice':running?'Review preparation':job?.state==='paused'?'Resume audiobook':'Prepare audiobook');
  const pack=engine?.status?.();download.hidden=!!choice?.installed||!!ready;download.disabled=!!pack?.installing||!engine?.supported;text(download,pack?.installing?'Downloading voices…':'Download natural voices');
- const summary=pack?.installing?(pack.notice||'Downloading natural voices…'):frontNotice||(otherActive?'Stop current playback before previewing another voice.':ready?'Audio ready for this voice.':running?'Preparation '+(pct===null?'in progress':pct+'% complete')+'.':job?.state==='paused'?'Saved preparation can resume.':choice?.installed?'Preview the voice, then prepare audio. Existing saved voices are kept.':'Download natural voices to preview and prepare audio.');
+ const summary=pack?.installing?(pack.notice||'Downloading natural voices…'):frontNotice||(previewing?(snap.state==='buffering'?'Loading voice preview… The first preview may take longer.':'Previewing the selected voice.'):otherActive?'Stop current playback before previewing another voice.':ready?'Audio ready for this voice.':running?'Preparation '+(pct===null?'in progress':pct+'% complete')+'.':job?.state==='paused'?'Saved preparation can resume.':choice?.installed?'Preview the voice, then prepare audio. Existing saved voices are kept.':'Download natural voices to preview and prepare audio.');
  text(status,summary);
  select.onchange=()=>{frontNotice='';frontDraft.voice=select.value;stopFrontPreview();frontVoiceCard();};
  preview.onclick=()=>{const current=a.snapshot();if(current.owner===frontOwner&&['playing','buffering','preparing','paused'].includes(current.state)){frontNotice='';stopFrontPreview();frontVoiceCard();return;}const v=window.StewardNeuralSpeech?.voices?.().find(v=>v.voiceURI==='kokoro:'+frontDraft?.voice);if(!v||!card.isConnected)return;frontNotice='';a.preview(frontOwner,a.voiceKey(v));frontVoiceCard();};
@@ -510,5 +511,5 @@ function mountQueue(){
  window.addEventListener('steward:whole-audio',render);render();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountQueue,{once:true});else mountQueue();
-window.StewardSavedAudioUI=Object.freeze({mount,manageBook,promptCompletedBook,coversBook,openAudiobook,bookAudioState});
+window.StewardSavedAudioUI=Object.freeze({mount,manageBook,promptCompletedBook,coversBook,openAudiobook,bookAudioState,stopFrontPreview});
 })();
