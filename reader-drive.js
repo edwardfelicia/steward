@@ -118,9 +118,9 @@ function createClient(session,fetcher=root.fetch.bind(root)){
   if(![TYPE,BOOK,BIBLE].includes(type))throw Error('Invalid archive catalog.');
   const rows=[];let pageToken='';const seen=new Set();
   for(let n=0;n<30;n++){
-   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='stewardArchive' and value='"+type+"' }",fields:'nextPageToken,files('+fields+')',pageSize:'100',spaces:'drive'});
+   const p=new URLSearchParams({q:"trashed = false and 'me' in owners and appProperties has { key='stewardArchive' and value='"+type+"' }",fields:'nextPageToken,incompleteSearch,files('+fields+')',pageSize:'100',spaces:'drive'});
    if(pageToken)p.set('pageToken',pageToken);
-   const r=await (await request(API+'/files?'+p)).json();if(!Array.isArray(r.files))throw Error('Invalid Drive catalog.');
+   const r=await (await request(API+'/files?'+p)).json();if(r.incompleteSearch||!Array.isArray(r.files))throw Error('Drive archive catalog could not be fully verified.');
    for(const f of r.files)if(validFile(f,type))rows.push(f);
    if(!r.nextPageToken)return rows;
    if(typeof r.nextPageToken!=='string'||seen.has(r.nextPageToken))throw Error('Drive catalog could not finish.');seen.add(r.nextPageToken);pageToken=r.nextPageToken;
