@@ -44,7 +44,7 @@ function createCipher(key){
 // store.change(uid,fn): transactionally load the server-only account record and
 // check deletion marker; invoke a synchronous pure fn(row|null), commit next,
 // then return value. Null means remove the record; external calls never run inside.
-function createService({store,google,key,clientId,redirectUri,lookupPrincipal,now=Date.now}){
+function createService({store,google,key,clientId,redirectUri,lookupPrincipal,now=Date.now,deferred=false,callbackAllowed=()=>false}){
  if(!clientId||!redirectUri||typeof lookupPrincipal!=='function')throw Error('OAuth config incomplete');
  const redirect=new URL(redirectUri);if(redirect.protocol!=='https:'||redirect.hash||redirect.search)throw Error('Exact HTTPS callback required');
  const crypto=createCipher(key);
@@ -60,18 +60,26 @@ function createService({store,google,key,clientId,redirectUri,lookupPrincipal,no
   const {uid,sub}=principal(p);await liveAccount(uid,sub);
   const id=opaque(),verifier=opaque(),nonce=opaque(),expires=now()+pendingMs;
   const state=crypto.seal('state',{uid,sub,id,verifier,nonce,expires});
-  await change(uid,row=>result({...row,pending:{id,expires,stateHash:digest(state)},operation:null},null));
+  await change(uid,row=>{
+   if(deferred&&row?.operation?.until>now())fail('retry_later');
+   return result({...row,pending:{id,expires,stateHash:digest(state)},provisional:null,operation:null},null);
+  });
   const url=new URL('https://accounts.google.com/o/oauth2/v2/auth');
   const params={client_id:clientId,redirect_uri:redirectUri,response_type:'code',access_type:'offline',prompt:'consent',scope:'openid '+DRIVE,include_granted_scopes:'false',state,nonce,code_challenge:digest(verifier),code_challenge_method:'S256',login_hint:sub};
   for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
-  return {url:url.href,expiresAt:expires};
+  return {url:url.href,expiresAt:expires,...(deferred?{flowId:id}:{})};
  }
  async function finish({state,code}){
   const s=crypto.open('state',state);const {uid,sub}=principal(s);
   if(!tokenString(code)||!Number.isSafeInteger(s.expires)||s.expires<=now()||!tokenString(s.id)||!tokenString(s.verifier)||!tokenString(s.nonce))fail('invalid_callback');
-  await liveAccount(uid,sub);
+  // The redirect has no authenticated Firebase session. In the Worker pilot,
+  // accept only a state for the configured pilot, then stage the grant. No
+  // token is activated until an authenticated same-account finalization.
+  if(deferred){if(!callbackAllowed(uid))fail('invalid_callback');}
+  else await liveAccount(uid,sub);
   const op=opaque();
   await change(uid,row=>{
+   if(row?.operation?.until>now())fail('retry_later');
    if(!row?.pending||row.pending.id!==s.id||row.pending.expires<=now()||row.pending.stateHash!==digest(state))fail('invalid_callback');
    return result({...row,pending:null,operation:{id:op,until:now()+leaseMs}},null);
   });
@@ -82,21 +90,34 @@ function createService({store,google,key,clientId,redirectUri,lookupPrincipal,no
    const identity=await google.verifyIdentity(t.id_token,{audience:clientId,nonce:s.nonce});
    if(identity?.sub!==sub||!hasScope(t.scope)||!tokenString(t.refresh_token))fail('consent_incomplete');
    const sealed=crypto.seal(grantPurpose(uid),{sub,refresh:t.refresh_token});
-   await liveAccount(uid,sub);
+   if(!deferred)await liveAccount(uid,sub);
    await change(uid,row=>{
     if(row?.operation?.id!==op||row.operation.until<=now())fail('account_changed');
-    return result({...row,operation:null,grant:{id:opaque(),sealed,sub}},null);
+    const grant={id:opaque(),sealed,sub};
+    return result(deferred?{...row,operation:null,provisional:{id:s.id,expires:now()+pendingMs,grant}}:{...row,operation:null,grant},null);
    });
-   return {connected:true};
+   return deferred?{pending:true}:{connected:true};
   }catch(e){
    await change(uid,row=>result(row?.operation?.id===op?{...row,operation:null}:row,null)).catch(()=>{});
    if(e instanceof AuthError)throw e;fail('authorization_failed');
   }
  }
+ async function finalize(p,flowId){
+  if(!deferred||typeof flowId!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(flowId))fail('invalid_callback');
+  const {uid,sub}=principal(p);await liveAccount(uid,sub);
+  await change(uid,row=>{
+   const v=row?.provisional;
+   if(!v||v.id!==flowId||v.expires<=now()||v.grant.sub!==sub)fail('invalid_callback');
+   if(row.operation?.until>now())fail('retry_later');
+   return result({...row,provisional:null,grant:v.grant},null);
+  });
+  return {connected:true};
+ }
  async function token(p){
   const {uid,sub}=principal(p);await liveAccount(uid,sub);
   const op=opaque();
   const grant=await change(uid,row=>{
+   if(deferred&&(row?.pending?.expires>now()||row?.provisional?.expires>now()))fail('authorization_pending');
    if(!row?.grant||row.grant.sub!==sub)fail('reconnect_required');
    if(row.operation?.until>now())fail('retry_later');
    return result({...row,operation:{id:op,until:now()+leaseMs}},row.grant);
@@ -133,6 +154,6 @@ function createService({store,google,key,clientId,redirectUri,lookupPrincipal,no
   // access tokens already issued expire; the UI must discard them immediately.
   await change(uid,()=>result(null,null));return {connected:false};
  }
- return Object.freeze({begin,finish,token,disconnect});
+ return Object.freeze({begin,finish,finalize,token,disconnect});
 }
 module.exports={createService,AuthError,DRIVE};
