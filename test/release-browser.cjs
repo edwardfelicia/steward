@@ -12,7 +12,7 @@ const server=http.createServer((req,res)=>{
  res.setHeader('Content-Type','text/html');res.end('<!doctype html><button id="app-version" data-release-version="'+version+'">v'+version+'</button><section id="screen-updates"><p id="release-selected" hidden></p><p id="release-check-status"></p><div id="release-history-list"></div><button id="release-check">Check</button><button id="release-reload" hidden>Update now</button><button id="release-later" hidden>Later</button></section><dialog id="release-install-dialog"><h2 id="release-install-title"></h2><p id="release-install-detail"></p><p id="release-install-status"></p><button id="release-install-cancel">Cancel</button><button id="release-install-confirm">Install update</button><button id="release-install-reload" hidden>Reload Steward</button></dialog><script src="./dummy.js'+bypass+'"></script><script src="./release-info.js'+bypass+'"></script><script>navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"})</script>');
 });
 (async()=>{
- await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true}),ctx=await browser.newContext(),url='http://127.0.0.1:'+server.address().port+'/';
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true}),ctx=await browser.newContext({isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/134.0.0.0 Mobile Safari/537.36'}),url='http://127.0.0.1:'+server.address().port+'/';
  async function assertVersion(p,v){await p.waitForFunction(v=>window.dummyVersion===v,v);assert.equal(await p.locator('[data-release-version]').getAttribute('data-release-version'),String(v));}
  async function request(p,v){return p.evaluate(async v=>{const r=await navigator.serviceWorker.getRegistration(),w=r.waiting||r.active;return new Promise((resolve,reject)=>{const ch=new MessageChannel(),t=setTimeout(()=>reject(Error('worker did not answer')),10000);ch.port1.onmessage=e=>{clearTimeout(t);ch.port1.close();resolve(e.data);};w.postMessage({type:'STEWARD_APPLY_RELEASE',version:v},[ch.port2]);});},v);}
  try{
@@ -60,6 +60,20 @@ const server=http.createServer((req,res)=>{
   await p.locator('#release-install-reload').click();await assertVersion(p,46);
   await p.reload();await assertVersion(p,46);
   await ctx.setOffline(true);await p.reload();await assertVersion(p,46);
+  // Desktop web follows the stable release without an Update now choice.
+  const web=await browser.newContext();
+  try{
+   const d=await web.newPage();await d.goto(url);await d.waitForFunction(()=>!!navigator.serviceWorker.controller);await assertVersion(d,46);
+   await d.evaluate(()=>{window.StewardReaderAudio={snapshot:()=>({state:'playing'}),stop(){throw Error('automatic updates must not stop playback');}};});
+   version=47;await d.evaluate(()=>window.StewardRelease.check());
+   assert.equal(await d.locator('#release-reload').isVisible(),false);
+   assert.equal(await d.locator('#release-later').isVisible(),false);
+   await assertVersion(d,46);
+   await d.evaluate(()=>{window.StewardReaderAudio={snapshot:()=>({state:'idle'})};});
+   await d.evaluate(()=>{void window.StewardRelease.check();});
+   await assertVersion(d,47);await d.reload();await assertVersion(d,47);
+   await web.setOffline(true);await d.reload();await assertVersion(d,47);
+  }finally{await web.close();}
   console.log('Release browser PASS: new worker stages, reload/reopen keeps chosen shell, latest check bypasses cache, multi-tab refusal, explicit consent and offline consistent assets.');
  }finally{await ctx.close();await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,6 +1,6 @@
 /* Experimental personal Drive archive. Explicit Drive consent + unlocked private sync only.
  * No Firebase Storage, no public sharing, no refresh tokens or plaintext token storage.
- * Trusted devices may explicitly opt into a short-lived encrypted tab session. */
+ * Explicit connection on a remembered private device keeps an encrypted short-lived session. */
 (function(root){
 'use strict';
 const API='https://www.googleapis.com/drive/v3',UPLOAD='https://www.googleapis.com/upload/drive/v3/files',TYPE='steward-narration-v1',PROBE='steward-drive-probe-v1',BOOK='steward-book-v1',BIBLE='steward-bible-v1',MAX=66*1024*1024;
@@ -30,7 +30,7 @@ function envelope(key,uid,valid){
   try{check();return new Blob([plain],{type:'application/octet-stream'});}finally{new Uint8Array(plain).fill(0);}
  }};
 }
-// This is an opt-in, same-tab refresh convenience, NOT a long-lived OAuth session.
+// This is a trusted-device short-lived access-token envelope, NOT an OAuth refresh token.
 const TAB_AUTH_KEY='steward.drive.tab-session.v1',TAB_AUTH_MS=45*60*1000;
 function tabAuthorization(key,uid,valid,storage,now=()=>Date.now()){
  const enc=new TextEncoder(),dec=new TextDecoder();
@@ -63,9 +63,9 @@ function createClient(session,fetcher=root.fetch.bind(root)){
   try{
    const timeout=typeof AbortSignal.timeout==='function'&&typeof AbortSignal.any==='function'?AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(opts.method==='PUT'?300000:90000)]):signal;
    res=await fetcher(u.href,{...opts,headers:{...opts.headers,Authorization:'Bearer '+session.accessToken},signal:timeout,credentials:'omit',redirect:'error',cache:'no-store'});
-  }catch{check();throw Error('Drive could not be reached. Retry online or disconnect Drive to continue locally. Your saved audio is unchanged.');}
+  }catch{check();throw Object.assign(Error('Drive could not be reached. Transfers will retry when online. Your saved audio is unchanged.'),{retryable:true});}
   check();if(res.status===401)throw Object.assign(Error('Drive authorization expired. Connect Drive again.'),{authExpired:true});
-  if(!res.ok&&!(allow308&&res.status===308))throw Error(res.status===403?'Drive permission, API access or storage quota needs attention. Local files were kept.':res.status===429?'Drive request limit reached. Retry later; local audio is kept.':'Drive transfer failed. Local audio is kept.');
+  if(!res.ok&&!(allow308&&res.status===308))throw Object.assign(Error(res.status===403?'Drive permission, API access or storage quota needs attention. Local files were kept.':res.status===429?'Drive request limit reached. Transfers will retry; local audio is kept.':'Drive transfer failed. Local audio is kept.'),{retryable:res.status===429||res.status>=500});
   return res;
  }
  async function catalog(type=TYPE){
@@ -156,6 +156,7 @@ function createClient(session,fetcher=root.fetch.bind(root)){
 }
 let connection=null,remote=[],bookRemote=[],bibleRemote=[],auto=false,bookAuto=false,bibleAuto=false,active=false,bookBusy=false,bookPaused=false,bookDirty=false,bookNotice='',paused=false,notice='',generation=0,refreshAt=0,controller=null,refreshTask=null,dirty=false,connecting=false,picking=false,freeBytes=null,catalogVersion=0;
 let resumeAttempted=false,expiryTimer=null,updateHold=false,automaticBookBusy=false,interruptedForUpdate=false;
+let retryTimer=null,retryDelay=2000,recoverConnection=false,recoverAudio=false,recoverBooks=false;
 let receive=false,receiving=false,receiveNotice='',receiveTimer=null,receiveEpoch=0;const receiveScans=new Map();
 const manualOperations=new Map();let automaticDownloads=0;
 async function automaticDownload(fn){if(updateHold)return null;++automaticDownloads;try{return await fn();}finally{--automaticDownloads;}}
@@ -164,9 +165,23 @@ async function manual(label,fn){if(updateHold)throw Error('Drive is paused for t
 const listeners=new Set();
 function emit(){for(const f of listeners)try{f();}catch{}root.dispatchEvent?.(new Event('steward:voices'));}
 function connected(){return !!connection&&connection.session.valid()&&!controller?.signal.aborted;}
-function status(){return {configured:root.STEWARD_DRIVE_ARCHIVE_ENABLED===true,available:!!root.StewardDriveAuth?.available(),connected:connected(),previouslyVerified:!!root.StewardDriveAuth?.previouslyVerified?.(),canRememberSession:!!root.StewardDriveAuth?.canRememberSession?.(),rememberSession:!!root.StewardDriveAuth?.rememberSessionEnabled?.(),connecting,picking,auto,active,paused,notice,receive,receiving,receiveNotice,updateHeld:updateHold,automaticBookBusy,manualOperations:[...manualOperations.values()],freeBytes,catalogVersion,count:remote.length,bytes:remote.reduce((n,f)=>n+Number(f.size),0),bookAuto,bibleAuto,bookBusy,bookPaused,bookNotice,bookCount:bookRemote.length,bookBytes:bookRemote.reduce((n,f)=>n+Number(f.size),0),bibleCount:bibleRemote.length,bibleBytes:bibleRemote.reduce((n,f)=>n+Number(f.size),0)};}
-function disconnect(message='Drive disconnected. Local audio and cloud archives are unchanged.',{keepTabSession=false}={}){clearTimeout(receiveTimer);receiveTimer=null;receive=receiving=false;receiveNotice='';receiveScans.clear();clearTimeout(expiryTimer);expiryTimer=null;if(!keepTabSession){resumeAttempted=true;root.StewardDriveAuth?.clearSession?.();}generation++;controller?.abort();controller=null;connection=null;remote=[];bookRemote=[];bibleRemote=[];bookAuto=bibleAuto=bookBusy=bookPaused=bookDirty=false;bookNotice='';freeBytes=null;catalogVersion++;auto=active=paused=dirty=connecting=picking=automaticBookBusy=false;refreshAt=0;refreshTask=null;notice=message;emit();}
-function failure(err){if(err.authExpired||!connected())disconnect(err.message);else{paused=true;notice=err.message;emit();}}
+function recovering(){return recoverConnection||recoverAudio||recoverBooks;}
+function clearRetryTimer(){clearTimeout(retryTimer);retryTimer=null;}
+function scheduleRecovery(delay=retryDelay){
+ if(retryTimer!==null||!recovering()||updateHold||root.document?.hidden||root.navigator?.onLine===false)return;
+ retryTimer=setTimeout(()=>{retryTimer=null;if(updateHold||root.document?.hidden||root.navigator?.onLine===false)return;
+  if(recoverConnection&&!connected()){recoverConnection=false;resumeAttempted=false;resumeTrustedTab();return;}
+  if(!connected())return;
+  const a=recoverAudio,b=recoverBooks;recoverAudio=recoverBooks=false;
+  if(b&&(bookAuto||bibleAuto)){bookPaused=false;void pumpBooks();}
+  if(a&&auto){paused=false;void pump();}emit();
+ },delay);retryDelay=Math.min(60000,Math.max(2000,retryDelay*2));
+}
+function kickRecovery(){clearRetryTimer();scheduleRecovery(100);}
+function status(){return {configured:root.STEWARD_DRIVE_ARCHIVE_ENABLED===true,available:!!root.StewardDriveAuth?.available(),connected:connected(),previouslyVerified:!!root.StewardDriveAuth?.previouslyVerified?.(),canRememberSession:!!root.StewardDriveAuth?.canRememberSession?.(),rememberSession:!!root.StewardDriveAuth?.rememberSessionEnabled?.(),connecting,picking,auto,active,paused,notice,recovering:recovering(),receive,receiving,receiveNotice,updateHeld:updateHold,automaticBookBusy,manualOperations:[...manualOperations.values()],freeBytes,catalogVersion,count:remote.length,bytes:remote.reduce((n,f)=>n+Number(f.size),0),bookAuto,bibleAuto,bookBusy,bookPaused,bookNotice,bookCount:bookRemote.length,bookBytes:bookRemote.reduce((n,f)=>n+Number(f.size),0),bibleCount:bibleRemote.length,bibleBytes:bibleRemote.reduce((n,f)=>n+Number(f.size),0)};}
+function disconnect(message='Drive disconnected. Local audio and cloud archives are unchanged.',{keepTabSession=false}={}){clearRetryTimer();recoverConnection=recoverAudio=recoverBooks=false;clearTimeout(receiveTimer);receiveTimer=null;receive=receiving=false;receiveNotice='';receiveScans.clear();clearTimeout(expiryTimer);expiryTimer=null;if(!keepTabSession){resumeAttempted=true;root.StewardDriveAuth?.clearSession?.();}generation++;controller?.abort();controller=null;connection=null;remote=[];bookRemote=[];bibleRemote=[];bookAuto=bibleAuto=bookBusy=bookPaused=bookDirty=false;bookNotice='';freeBytes=null;catalogVersion++;auto=active=paused=dirty=connecting=picking=automaticBookBusy=false;refreshAt=0;refreshTask=null;notice=message;emit();}
+function disconnectUser(){try{root.StewardDriveAuth?.setRememberSession?.(false);}catch{}disconnect();}
+function failure(err){if(err.authExpired||!connected())disconnect(err.message);else{paused=true;notice=err.message;recoverAudio=!!err.retryable&&auto;if(recoverAudio)scheduleRecovery();emit();}}
 async function refresh(force=false){
  if(!connected())throw Error('Connect your Google Drive first.');
  if(!force&&Date.now()-refreshAt<15000)return;
@@ -180,28 +195,34 @@ async function connect({resume=false}={}){
  if(connecting)throw Error('Drive connection is already being checked.');
  if(!root.STEWARD_DRIVE_ARCHIVE_ENABLED||!root.StewardDriveAuth?.available())throw Error('Drive setup requires the configured Google Drive API and unlocked private sync.');
  resumeAttempted=true;
- disconnect(resume?'Restoring your trusted tab’s Drive connection…':'Connecting Google Drive...', {keepTabSession:resume});const n=generation;controller=new AbortController();connecting=true;emit();
+ disconnect(resume?'Restoring your trusted device’s Drive connection…':'Connecting Google Drive...', {keepTabSession:true});const n=generation;controller=new AbortController();connecting=true;emit();
+ let retryableSession=resume;
  try{
   const auth=resume?await root.StewardDriveAuth.resume?.():await root.StewardDriveAuth.connect();
   if(n!==generation)return;
-  if(!auth&&resume){disconnect('Reconnect Drive when you need it. Your saved backup preferences remain.',{keepTabSession:true});return;}
+  if(!auth&&resume){disconnect('Google authorization needs renewal. Your saved backup preferences remain.',{keepTabSession:true});return;}
   if(!auth?.valid())throw Error('Account changed.');
   const session={...auth,signal:controller.signal},client=createClient(session);
   notice=auth.verified?'Restoring authorization and checking Drive access...':'Testing encrypted upload, download and cleanup using a tiny synthetic file...';emit();
   if(!auth.verified)await client.probe();if(n!==generation||!auth.valid())throw Error('Drive account changed.');
+  // User-initiated Connect is the one authorization action on a trusted device.
+  // Never remember a private-sync key automatically or persist a refresh token.
+  if(!resume&&root.StewardDriveAuth?.canRememberSession?.())try{root.StewardDriveAuth.setRememberSession(true);}catch{}
+  if(auth.verified&&root.StewardDriveAuth?.rememberSessionEnabled?.())retryableSession=!!(await auth.rememberToken?.())||retryableSession;
+  if(n!==generation||!auth.valid())throw Error('Drive connection changed.');
   connection={session,client};await refresh(true);if(n!==generation)throw Error('Drive connection changed.');
   auth.markVerified?.();const remembered=await auth.rememberToken?.();if(n!==generation||!auth.valid())throw Error('Drive connection changed.');
   if(Number.isSafeInteger(auth.expiresAt))expiryTimer=setTimeout(()=>{if(n===generation)disconnect('Drive authorization expired. Reconnect when you need to sync.');},Math.max(0,auth.expiresAt-Date.now()));
-  connecting=false;
+  connecting=false;recoverConnection=false;retryDelay=2000;
   try{auto=localStorage.getItem('steward.drive-auto.'+auth.ownerKey)==='1';bookAuto=localStorage.getItem('steward.drive-books-auto.'+auth.ownerKey)==='1';bibleAuto=localStorage.getItem('steward.drive-bibles-auto.'+auth.ownerKey)==='1';receive=localStorage.getItem('steward.drive-receive.'+auth.ownerKey)==='1';}catch{}
-  notice=auth.verified?'Drive reconnected. Matching library files and audio are fetched when needed.':'Drive connection test passed (encrypted upload, download and cleanup). Matching audio is fetched when needed.';if(root.StewardDriveAuth?.rememberSessionEnabled?.()&&!remembered){notice+=' This browser could not save the encrypted tab session; reconnect after refreshing.';root.StewardBridge?.notice?.(notice);}emit();void pumpBooks();void pump();scheduleReceive(500);
- }catch(e){if(n===generation)disconnect(e.message,{keepTabSession:resume&&!e.authExpired});throw e;}
+  notice=auth.verified?'Drive reconnected. Saved preferences restored.':'Drive connection test passed. Saved preferences restored.';if(root.StewardDriveAuth?.rememberSessionEnabled?.()&&!remembered){notice+=' This browser could not save the encrypted session; Google authorization may be needed after refresh.';root.StewardBridge?.notice?.(notice);}emit();void pumpBooks();void pump();scheduleReceive(500);
+ }catch(e){if(n===generation){const retry=!!e.retryable&&retryableSession&&!e.authExpired&&!!root.StewardDriveAuth?.rememberSessionEnabled?.();disconnect(retry?'Drive temporarily unavailable. Reconnecting automatically.':e.message,{keepTabSession:retry||resume&&!e.authExpired});if(retry){recoverConnection=true;scheduleRecovery();emit();}}throw e;}
 }
-function resumeTrustedTab(){const a=root.StewardDriveAuth;if(updateHold||resumeAttempted||connecting||connection||!a?.available?.()||!a?.rememberSessionEnabled?.()||typeof a.resume!=='function'||root.navigator?.onLine===false)return;resumeAttempted=true;void connect({resume:true}).catch(()=>{});}
+function resumeTrustedTab(){const a=root.StewardDriveAuth;if(updateHold||resumeAttempted||connecting||connection||!a?.available?.()||!a?.rememberSessionEnabled?.()||typeof a.resume!=='function'||root.navigator?.onLine===false||root.document?.hidden)return;resumeAttempted=true;void connect({resume:true}).catch(()=>{});}
 async function setRememberSession(v){const a=root.StewardDriveAuth;if(!a?.setRememberSession)throw Error('Trusted tab authorization is unavailable.');a.setRememberSession(!!v);if(v&&connected()&&!await connection.session.rememberToken?.()){emit();throw Error('The browser could not save this encrypted tab session. Drive still works until you refresh.');}emit();}
 function setAuto(v){
  if(!connected())throw Error('Connect Drive first.');
- localStorage.setItem('steward.drive-auto.'+connection.session.ownerKey,v?'1':'0');auto=!!v;paused=false;emit();if(auto)void pump();
+ localStorage.setItem('steward.drive-auto.'+connection.session.ownerKey,v?'1':'0');auto=!!v;paused=false;recoverAudio=false;emit();if(auto)void pump();
 }
 async function pump(){
  if(updateHold)return;
@@ -287,11 +308,11 @@ function bookContext(){
 function bookError(err,n){
  if(n!==generation)return;
  if(err.authExpired||!connected()){disconnect(err.message);return;}
- bookPaused=true;bookNotice=err.message;emit();
+ bookPaused=true;bookNotice=err.message;recoverBooks=!!err.retryable&&(bookAuto||bibleAuto);if(recoverBooks)scheduleRecovery();emit();
 }
 function setBookAuto(v){
  if(!connected())throw Error('Connect Drive first.');
- localStorage.setItem('steward.drive-books-auto.'+connection.session.ownerKey,v?'1':'0');bookAuto=!!v;bookPaused=false;emit();if(v)void pumpBooks();
+ localStorage.setItem('steward.drive-books-auto.'+connection.session.ownerKey,v?'1':'0');bookAuto=!!v;bookPaused=false;recoverBooks=false;emit();if(v)void pumpBooks();
 }
 async function backupBookCore(id,ctx,allowLegacy=false,automatic=false,reviewed=null){
  const {c,check,valid}=ctx,book=bookById(id);
@@ -358,7 +379,7 @@ function setLibraryAuto(v){
  const key=connection.session.ownerKey;
  localStorage.setItem('steward.drive-books-auto.'+key,v?'1':'0');
  localStorage.setItem('steward.drive-bibles-auto.'+key,v?'1':'0');
- bookAuto=bibleAuto=!!v;bookPaused=false;emit();if(v)void pumpBooks();
+ bookAuto=bibleAuto=!!v;bookPaused=false;recoverBooks=false;emit();if(v)void pumpBooks();
 }
 async function backupBibleCore(code,slot,ctx,allowLegacy=false,automatic=false,reviewed=null){
  const {c,check,valid}=ctx,expected=bible().archiveLink(code,slot);
@@ -526,13 +547,13 @@ async function pickBookFile(){
 // catalog check on reconnect skips any archive that finished before interruption.
 function holdForUpdate(){
  if(manualOperations.size||picking||bookBusy&&!automaticBookBusy)throw Error('Finish the active Drive file operation before installing.');
- updateHold=true;clearTimeout(receiveTimer);receiveTimer=null;
+ updateHold=true;clearRetryTimer();clearTimeout(receiveTimer);receiveTimer=null;
  if(active||automaticBookBusy||receiving||connecting||refreshTask||automaticDownloads>0){interruptedForUpdate=true;disconnect('Automatic Drive work paused for update. Local files and backup preferences are kept.',{keepTabSession:true});}
 }
 function releaseUpdateHold(){
  updateHold=false;const interrupted=interruptedForUpdate;interruptedForUpdate=false;
  if(interrupted&&!connected()){resumeAttempted=false;resumeTrustedTab();}
- else{void pumpBooks();void pump();scheduleReceive(500);}
+ else{void pumpBooks();void pump();scheduleReceive(500);scheduleRecovery(100);}
  emit();
 }
 // Device-local receiving consent, independent of upload consent. A manual
@@ -613,15 +634,15 @@ async function receivePass(){
 function voices(){return connected()?Array.from(new Set(remote.map(f=>f.appProperties.voice))).map(id=>({name:'Kokoro '+id.slice(3).replace(/^./,c=>c.toUpperCase())+' (Drive audio)',voiceURI:'kokoro:'+id,lang:id[0]==='a'?'en-US':'en-GB',localService:true,neural:true,savedOnly:true})):[];}
 root.addEventListener?.('pagehide',()=>disconnect('',{keepTabSession:true}));
 root.addEventListener?.('pageshow',e=>{if(e.persisted){resumeAttempted=false;resumeTrustedTab();}});
-root.addEventListener?.('online',()=>{if(!connection&&!connecting){resumeAttempted=false;resumeTrustedTab();}else scheduleReceive(100);});
+root.addEventListener?.('online',()=>{if(recovering())kickRecovery();if(!connection&&!connecting&&!recoverConnection){resumeAttempted=false;resumeTrustedTab();}else scheduleReceive(100);});
 root.addEventListener?.('steward:narration-owner',()=>{if(connection||connecting)disconnect();else{resumeAttempted=false;emit();}});
-root.addEventListener?.('storage',e=>{if(e.key==='steward.cloud.owner')disconnect();});
+root.addEventListener?.('storage',e=>{if(e.key==='steward.cloud.owner')disconnect();else if(e.key==='steward.drive.tab-consent.v1.'+root.__stewardNarrationOwner&&e.newValue==='0')disconnect('Drive disconnected on this device.',{keepTabSession:true});else if(e.key==='steward.drive.device-session.v1.'+root.__stewardNarrationOwner){if(!e.newValue&&e.oldValue&&connection)disconnect('Drive authorization was cleared on this device.',{keepTabSession:true});else if(e.newValue&&!connection&&!connecting){resumeAttempted=false;resumeTrustedTab();}}});
 root.addEventListener?.('steward:drive-auth',()=>{if(connection&&!connected())disconnect('Private sync is locked or Drive authorization expired. Reconnect when needed.');else{emit();resumeTrustedTab();}});
 root.addEventListener?.('steward:saved-audio',()=>{if(connected())void pump();else if(connection)disconnect();});
 root.addEventListener?.('steward:book-file-saved',()=>void pumpBooks());
 
-root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden){void pumpBooks();void pump();scheduleReceive(100);}else{clearTimeout(receiveTimer);receiveTimer=null;}});
+root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden){void pumpBooks();void pump();scheduleReceive(100);if(recovering())kickRecovery();else resumeTrustedTab();}else{clearTimeout(receiveTimer);receiveTimer=null;clearRetryTimer();}});
 root.addEventListener?.('steward:data-updated',()=>scheduleReceive(500));root.addEventListener?.('steward:books-updated',()=>scheduleReceive(500));
-const api=Object.freeze({createClient,envelope,tabAuthorization,tabAuthorizationLifetime:TAB_AUTH_MS,archiveKey,validFile,connect:options=>manual('Connecting Google Drive',()=>connect(options)),disconnect,status,setRememberSession,setAuto,setBookAuto,setLibraryAuto,setBookSync,setReceive,changeIncomingExclusion,isExcluded,holdForUpdate,releaseUpdateHold,backupLibrary:(...a)=>manual('Reviewing or backing up library files',()=>backupLibrary(...a)),restoreBible:(...a)=>manual('Downloading a private Bible',()=>restoreBible(...a)),backupBook:(...a)=>manual('Backing up an original book',()=>backupBook(...a)),matchingBook,restoreBook:(...a)=>manual('Downloading an original book',()=>restoreBook(...a)),trashBook:(...a)=>manual('Moving a book archive to Drive Trash',()=>trashBook(...a)),pickBookFile:(...a)=>manual('Choosing or importing a Drive file',()=>pickBookFile(...a)),retryBooks:()=>{bookPaused=false;void pumpBooks();},matching,restore:(doc,voice,guard,forceMiss=true)=>forceMiss?manual('Downloading saved narration',()=>restore(doc,voice,guard,forceMiss)):automaticDownload(()=>restore(doc,voice,guard,false)),trashReading:(...a)=>manual('Moving narration archives to Drive Trash',()=>trashReading(...a)),voices,refresh,retry:()=>{paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
+const api=Object.freeze({createClient,envelope,tabAuthorization,tabAuthorizationLifetime:TAB_AUTH_MS,archiveKey,validFile,connect:options=>manual('Connecting Google Drive',()=>connect(options)),disconnect:disconnectUser,status,setRememberSession,setAuto,setBookAuto,setLibraryAuto,setBookSync,setReceive,changeIncomingExclusion,isExcluded,holdForUpdate,releaseUpdateHold,backupLibrary:(...a)=>manual('Reviewing or backing up library files',()=>backupLibrary(...a)),restoreBible:(...a)=>manual('Downloading a private Bible',()=>restoreBible(...a)),backupBook:(...a)=>manual('Backing up an original book',()=>backupBook(...a)),matchingBook,restoreBook:(...a)=>manual('Downloading an original book',()=>restoreBook(...a)),trashBook:(...a)=>manual('Moving a book archive to Drive Trash',()=>trashBook(...a)),pickBookFile:(...a)=>manual('Choosing or importing a Drive file',()=>pickBookFile(...a)),retryBooks:()=>{recoverBooks=false;bookPaused=false;void pumpBooks();},matching,restore:(doc,voice,guard,forceMiss=true)=>forceMiss?manual('Downloading saved narration',()=>restore(doc,voice,guard,forceMiss)):automaticDownload(()=>restore(doc,voice,guard,false)),trashReading:(...a)=>manual('Moving narration archives to Drive Trash',()=>trashReading(...a)),voices,refresh,retry:()=>{recoverAudio=false;paused=false;void pump();},subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}});
 root.StewardDriveArchive=api;if(typeof module!=='undefined')module.exports=api;
 })(globalThis);
