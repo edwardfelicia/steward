@@ -9,7 +9,8 @@
       "changes": [
         "One Connect action on an already remembered private device enables automatic restoration of encrypted short-lived Google authorization, including reopening the app before expiry. The separate remember-connection checkbox is removed; Disconnect disables restoration and clears the cached credential.",
         "Automatically retry recoverable connection and background transfer failures without reopening Google consent. Preserve backup settings, storage and network policy, account scope and update holds. Keep authorization or actionable errors visible only when needed.",
-        "Google access tokens still expire or can be revoked. Steward cannot silently obtain new tokens with the existing browser authorization model. Reliable unattended renewal requires a secure authorization-code backend; no refresh tokens, additional permissions or billing changes are introduced."
+        "Google access tokens still expire or can be revoked. Steward cannot silently obtain new tokens with the existing browser authorization model. Reliable unattended renewal requires a secure authorization-code backend; no refresh tokens, additional permissions or billing changes are introduced.",
+        "Desktop web automatically follows the latest verified stable version when idle, without an update decision or forced interruption. Phones and tablets keep explicit Update now / Remind me later. Active work, other tabs, offline use and the one-time migration from an older pinned shell may temporarily defer an update."
       ],
       "prs": []
     },
