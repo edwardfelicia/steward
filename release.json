@@ -1,6 +1,20 @@
 {
-  "version": 58,
+  "version": 59,
   "history": [
+    {
+      "version": 59,
+      "displayVersion": "1.0.2",
+      "date": "2026-12-19",
+      "title": "Simplify private Drive folder controls",
+      "priority": "normal",
+      "changes": [
+        "Retire the one-time Organize existing Drive backups action. New encrypted backups automatically use the private Steward folder.",
+        "Keep the read-only folder finder and direct link, with existing backups still discoverable regardless of their original location. No existing archive is moved or deleted by this update."
+      ],
+      "prs": [
+        64
+      ]
+    },
     {
       "version": 58,
       "displayVersion": "1.0.1",
@@ -632,5 +646,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.1"
+  "displayVersion": "1.0.2"
 }
