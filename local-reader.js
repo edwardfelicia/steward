@@ -726,10 +726,9 @@
   const broadcast=typeof BroadcastChannel==='function'?new BroadcastChannel('steward-narration-queue-v42'):null;
   function changed(){wholeNotify();try{broadcast?.postMessage('changed');}catch{}}
   function updateLocal(j){const at=jobs.findIndex(x=>x.key===j.key);if(at<0)jobs.push({...j});else jobs[at]={...j};}
-  function publicJob(j){
+  function publicJob(j,ids=new Set(store().list().map(r=>r.id))){
     if(!j)return null;
     const live=run?.job.key===j.key&&!run.stopped;
-    const ids=new Set(store().list().map(r=>r.id));
     const verified=(j.verifiedIds||[]).filter(id=>ids.has(id));
     const ready=j.state==='ready'&&!j.needsCheck&&j.total>0&&verified.length===j.total;
     const done=j.state==='ready'?verified.length:j.done;
@@ -737,13 +736,13 @@
     return {...j,done,needsCheck,state:live?'preparing':j.state==='ready'?(ready?'ready':'paused'):j.auto?'queued':'paused',
       message:live?run.message:needsCheck?'Book or saved audio changed. Check this recording again.':j.state==='ready'&&!ready?'Some saved audio is missing. Resume to restore it.':j.auto&&!canRender(j)?'Waiting for the natural voice pack. Install it in Playback.':j.message||'',segment:live?run.segment:j.segment||0,segments:live?run.segments:j.segments||0};
   }
-  function queueStatus(){return {available:enabled(),jobs:jobs.map(publicJob),scanning:scanning?{bookId:scanning.bookId,title:scanning.title,voice:scanning.voice,message:scanning.message}:null,
+  function queueStatus(){const ids=new Set(store().list().map(r=>r.id));return {available:enabled(),jobs:loadedEpoch===scope()?.epoch?jobs.map(j=>publicJob(j,ids)):[],scanning:scanning?{bookId:scanning.bookId,title:scanning.title,voice:scanning.voice,message:scanning.message}:null,
     updateHeld:updateHold,updateSettling:!!run||holding||commandCount>0,
     prepMode:window.StewardPreparation?.mode()||'auto',prepLanes:run?.renderer?.count||1,keepAwake:keepAwake(),wakeSupported:!!navigator.wakeLock?.request,wakeActive:!!wake,otherTab:!holding&&!!timer&&jobs.some(j=>j.auto&&j.state!=='ready')};}
   function wholeJobs(){
     const local=active,bookId=local?.catalog?.bookId;
     if(!bookId||local.kind!=='epub'||!local.contents?.editionHash||loadedEpoch!==scope()?.epoch)return [];
-    return jobs.filter(j=>j.bookId===bookId&&j.edition===local.contents.editionHash&&j.useUnits===!!local.unitMode&&j.outlineId===(local.unitMode?local.catalog.outlineId:'')).map(publicJob);
+    return jobs.filter(j=>j.bookId===bookId&&j.edition===local.contents.editionHash&&j.useUnits===!!local.unitMode&&j.outlineId===(local.unitMode?local.catalog.outlineId:'')).map(j=>publicJob(j));
   }
   function wholeStatus(voice=audio()?.snapshot().voice?.key?.split('|')[0].replace(/^kokoro:/,'')){
     const available=!!(active?.kind==='epub'&&active.catalog?.bookId&&active.contents?.editionHash),bookId=active?.catalog?.bookId||'';
@@ -937,7 +936,8 @@
       const ctx=await context(job,check);check();
       const drive=window.StewardDriveArchive;if(drive?.status().connected){await drive.refresh(true);check();}
       let verified=[],done=0;
-      const known=new Set((job.verifiedIds||[]).filter(id=>store().list().some(r=>r.id===id)));
+      const existingIds=new Set(store().list().map(r=>r.id));
+      const known=new Set((job.verifiedIds||[]).filter(id=>existingIds.has(id)));
       // Previously saved portions and individual WAV segments are checked, not regenerated.
       for await(const doc of documents(job,ctx,check)){
         check();if(!bookOf(job.bookId))throw Error('This book was removed from your library. Cancel its task.');const chunks=chunksFor(doc);let meta=await store().lookup(doc,job.voice);check();
