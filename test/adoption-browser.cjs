@@ -182,9 +182,9 @@ async function bibleOnly(browser){
   await click(p,'[data-settings-menu]');await click(p,'[data-settings-category="help"]');
   await click(p,'#screen-settings [data-tab="updates"]');
   await visible(p,"#screen-updates");
-  const currentVersion=await p.locator("#app-version").getAttribute("data-release-version");
+  const currentVersion=await p.locator("#app-version").getAttribute("data-display-version")||await p.locator("#app-version").getAttribute("data-release-version");
   await p.waitForFunction(()=>document.getElementById("release-check-status").textContent.includes("up to date"));
-  assert.match(await p.locator("#release-loaded").textContent(),new RegExp("v"+currentVersion));
+  assert.ok((await p.locator("#release-loaded").textContent()).includes("v"+currentVersion));
   assert.match(await p.locator("#release-history-list").innerText(),/Dedicated Bible page/);
   assert.equal(await p.locator("#release-reload").isVisible(),false);
   assert.equal(await p.locator('.main-nav [data-tab="more"]').getAttribute("aria-current"),"page");
