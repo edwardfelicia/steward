@@ -12,13 +12,18 @@
   },
   "vars": {
     "DRIVE_OAUTH_ENABLED": "false",
-    "DRIVE_OAUTH_PILOT_UID": "runtime-test-owner"
+    "DRIVE_OAUTH_PILOT_UID": "runtime-test-owner",
+    "DRIVE_OAUTH_MULTIUSER_MODE": "off"
   },
   "durable_objects": {
     "bindings": [
       {
         "name": "RUNTIME_PROBE",
         "class_name": "RuntimeProbe"
+      },
+      {
+        "name": "DRIVE_GRANTS",
+        "class_name": "DriveGrant"
       }
     ]
   },
@@ -26,7 +31,8 @@
     {
       "tag": "v1",
       "new_sqlite_classes": [
-        "RuntimeProbe"
+        "RuntimeProbe",
+        "DriveGrant"
       ]
     }
   ]

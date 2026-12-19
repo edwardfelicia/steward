@@ -20,7 +20,8 @@
   "vars": {
     "DRIVE_OAUTH_ENABLED": "false",
     "FIREBASE_PROJECT_ID": "steward-4b721",
-    "FIREBASE_WEB_API_KEY": "AIzaSyDpfm8HBUtRjAI3VO-sqEqJQjt3M34ypbc"
+    "FIREBASE_WEB_API_KEY": "AIzaSyDpfm8HBUtRjAI3VO-sqEqJQjt3M34ypbc",
+    "DRIVE_OAUTH_MULTIUSER_MODE": "off"
   },
   "durable_objects": {
     "bindings": [

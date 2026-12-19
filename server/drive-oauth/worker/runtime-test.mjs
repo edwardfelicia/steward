@@ -3,6 +3,7 @@ import {Buffer} from 'node:buffer';
 import core from '../core.cjs';
 import worker,{DriveGrant} from './worker.mjs';
 const {createService,DRIVE}=core;
+export {DriveGrant};
 const assert=(ok,message)=>{if(!ok)throw Error(message);};
 const owner={uid:'runtime-test-owner',sub:'runtime-test-google'};
 const fakeGoogle={
@@ -12,9 +13,14 @@ const fakeGoogle={
 };
 async function rejects(fn,code){let actual;try{await fn();}catch(e){actual=e.code;}assert(actual===code,'Expected '+code+', got '+actual);}
 export class RuntimeProbe extends DriveGrant{
+ // Local synthetic probe has its own class/namespace; production uses the
+ // real object-ID check, exercised separately below and by the routing tests.
+ assertAccount(uid){assert(uid===owner.uid,'Unexpected synthetic account');}
  async fetch(){
   try{
    const svc=createService({store:{change:(uid,fn)=>this.change(uid,fn)},google:fakeGoogle,key:Buffer.alloc(32,17),clientId:'synthetic-client',redirectUri:'https://example.test/oauth2callback',deferred:true,callbackAllowed:uid=>uid===owner.uid,lookupPrincipal:async()=>owner});
+   await this.ctx.storage.delete('deleteFence');
+   await this.ctx.storage.delete('legacyUntil');
    await svc.disconnect(owner);
    const a=await svc.begin(owner),url=new URL(a.url);
    await svc.finish({state:url.searchParams.get('state'),code:'synthetic-code'});
@@ -35,6 +41,21 @@ export class RuntimeProbe extends DriveGrant{
    assert(await result==='account_changed','Disconnected request was not fenced');
    assert(!await this.ctx.storage.get('grant'),'Grant still stored');
    await rejects(()=>svc.token(owner),'reconnect_required');
+   const b=await svc.begin(owner),state=new URL(b.url).searchParams.get('state');
+   await this.clearAccount(owner.uid,{deletion:true});
+   await rejects(()=>svc.finish({state,code:'synthetic-code'}),'deletion_pending');
+   await rejects(()=>svc.begin(owner),'deletion_pending');
+   await this.clearAccount(owner.uid);await this.alarm();
+   assert(await this.ctx.storage.get('deleteFence')===true,'Deletion fence lost');
+   assert(!await this.ctx.storage.get('grant'),'Deleted grant resurrected');
+   assert(await this.ctx.storage.getAlarm()===null,'Alarm not cleared after deletion');
+   const ns=this.env.DRIVE_GRANTS,req=()=>new Request('https://steward-drive-auth.edwardjohnfelicia.workers.dev/_internal/drive-admission',{method:'POST',headers:{'X-Steward-Quota-Lane':'general'}});
+   const good=await ns.get(ns.idFromName('admission:v2')).fetch(req());
+   assert(good.status===204,'Real quota object failed');
+   const wrong=await ns.get(ns.idFromName('pilot:runtime-test-owner')).fetch(req());
+   assert(wrong.status===401,'Wrong object accepted quota route');
+   const publicQuota=await worker.fetch(req(),this.env);
+   assert(publicQuota.status===404,'Public quota route exposed');
    return Response.json({ok:true});
   }catch(e){return Response.json({ok:false,error:String(e.message).slice(0,250)},{status:500});}
  }
