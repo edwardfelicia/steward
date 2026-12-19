@@ -1,0 +1,44 @@
+name: Verify Drive OAuth pilot
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test synthetic authorization and refresh transactions
+        run: |
+          node --check server/drive-oauth/server.cjs
+          node server/drive-oauth/core.test.cjs
+
+          node --check server/drive-oauth/worker/worker.mjs
+          node server/drive-oauth/worker/worker.test.mjs
+          node server/drive-oauth/browser/transport.test.cjs
+          node test/drive-oauth-session.cjs
+      - name: Check production Worker bundle (no deployment)
+        run: npx --yes wrangler@4.173.1 deploy --config server/drive-oauth/worker/wrangler.jsonc --dry-run
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - name: Exercise real local Workers and SQLite runtime with synthetic credentials
+        timeout-minutes: 5
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --yes wrangler@4.173.1 dev --local --config server/drive-oauth/worker/runtime-test.jsonc --ip 127.0.0.1 --port 8787 > worker-runtime.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat worker-runtime.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/health > worker-health.json; then break; fi
+            sleep 1
+          done
+          node -e "const a=require('./worker-health.json');if(a.enabled!==false)throw Error('Disabled health gate failed')"
+          curl --fail-with-body --max-time 30 http://127.0.0.1:8787/runtime-probe

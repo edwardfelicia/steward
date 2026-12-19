@@ -54,6 +54,7 @@
   const deviceScope=uid=>"steward:"+(settings?.projectId||"test")+":"+uid;
   async function forgetDevice(uid){
     clearDriveTabSession(uid);
+    try{window.StewardDriveOAuthSession?.forget(localStorage,sessionStorage,uid);}catch{}
     try{await vault?.forgetDeviceKey?.(deviceScope(uid));return true;}catch{return false;}
   }
   async function rememberDevice(uid,session,key,choice,secret=null,pairConsent=false){
@@ -444,7 +445,9 @@
       const driveVerified=()=>{try{return driveReady()&&localStorage.getItem(verifiedDriveKey(user.uid))==='1';}catch{return false;}};
       const rememberDriveKey=uid=>'steward.drive.tab-consent.v1.'+uid;
       const canRememberSession=()=>driveReady()&&vaultRemembered;
-      const rememberSessionEnabled=()=>{try{return canRememberSession()&&localStorage.getItem(rememberDriveKey(user.uid))==='1';}catch{return false;}};
+      const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthSession&&!!window.StewardDriveOAuthTransport;
+      const pilotMode=uid=>uid?window.StewardDriveOAuthSession?.mode(localStorage,uid)||null:null;
+      const rememberSessionEnabled=()=>{try{const mode=pilotMode(user?.uid);return canRememberSession()&&(!mode||mode==='off'||mode==='active'&&pilotEnabled())&&localStorage.getItem(rememberDriveKey(user.uid))==='1';}catch{return false;}};
       const setRememberSession=v=>{if(v&&!canRememberSession())throw Error('Remember private sync on this trusted device first.');if(!user)return;try{localStorage.setItem(rememberDriveKey(user.uid),v?'1':'0');}catch{throw Error('This browser could not save the preference.');}if(!v)clearDriveTabSession();};
       function driveContext(){
         if(!driveReady())throw Error('Unlock private sync first.');
@@ -463,16 +466,51 @@
             rememberToken:async()=>{if(!live()||!rememberSessionEnabled())return false;const saved=await device()?.write(accessToken,expiresAt);if(saved){tab()?.clear();return true;}return (await tab()?.write(accessToken,expiresAt))===true;},
             ...window.StewardDriveArchive.envelope(key,uid,live)};
         }
-        return {uid,account,valid,tab,device,session};
+        function pilot(){
+          if(!window.StewardDriveOAuthSession||!window.StewardDriveOAuthTransport)throw Error('Automatic Drive authorization is unavailable in this version.');
+          return window.StewardDriveOAuthSession.create({uid,storage:localStorage,flowStorage:sessionStorage,valid,enabled:pilotEnabled(),remembered:()=>vaultRemembered,getIdToken:()=>account.getIdToken(),transportFactory:window.StewardDriveOAuthTransport.create});
+        }
+        async function renewable(options){
+          const part=await pilot().connect(options),ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);
+          if(!part.valid())throw Error('Private sync or account changed.');
+          return {...part,ownerKey,markVerified:()=>{part.markVerified();if(part.valid()){try{localStorage.setItem(verifiedDriveKey(uid),'1');}catch{}clearDriveTabSession(uid);}},...window.StewardDriveArchive.envelope(key,uid,part.valid)};
+        }
+        return {uid,account,valid,tab,device,session,pilot,renewable};
       }
       window.StewardDriveAuth=Object.freeze({available:driveReady,previouslyVerified:driveVerified,canRememberSession,rememberSessionEnabled,setRememberSession,clearSession:clearDriveTabSession,
+        pilotState:()=>({available:pilotEnabled()&&canRememberSession(),mode:pilotMode(user?.uid),returning:new URL(window.location.href).searchParams.get('drive-auth')==='return'}),
+        async beginRenewable(){
+          const ctx=driveContext();
+          if(!pilotEnabled()||!vaultRemembered)throw Error('Automatic Drive authorization is not enabled for this trusted device.');
+          if(bridge.saveBeforeUpdate?.()!==true)throw Error('Save your current changes before opening Google authorization.');
+          const url=await ctx.pilot().begin();if(!ctx.valid())throw Error('Private sync or account changed.');
+          // A same-tab redirect preserves the one-use reference; no token enters the URL.
+          window.location.assign(url);
+        },
+        async disconnectRenewable(){
+          const mode=pilotMode(user?.uid);
+          if(!mode||mode==='off')return false;
+          return driveContext().pilot().disconnect();
+        },
         async resume(){
           if(!rememberSessionEnabled()||!driveVerified())return null;
-          const ctx=driveContext(),cached=await ctx.device()?.read()||await ctx.tab()?.read();
+          const ctx=driveContext();
+          if(pilotMode(ctx.uid)==='active')return ctx.renewable();
+          const cached=await ctx.device()?.read()||await ctx.tab()?.read();
           return cached&&ctx.valid()?ctx.session(cached.accessToken,cached.expiresAt,true):null;
         },
-        async connect(){
-          const ctx=driveContext(),provider=new authApi.GoogleAuthProvider();provider.addScope('https://www.googleapis.com/auth/drive.file');
+        async connect({renewable=false,finishOAuth=false,adoptOAuth=false}={}){
+          const ctx=driveContext(),mode=pilotMode(ctx.uid);
+          if(renewable||mode&&mode!=='off'){
+            if(!pilotEnabled()||!vaultRemembered)throw Error('Automatic Drive authorization requires the enabled pilot and remembered private sync. Disconnect the pilot before switching modes.');
+            if(finishOAuth&&new URL(window.location.href).searchParams.get('drive-auth')!=='return')throw Error('Return from Google in the same tab first.');
+            const result=await ctx.renewable({finish:finishOAuth,adopt:adoptOAuth});
+            if(finishOAuth&&ctx.valid()){
+              const url=new URL(window.location.href);url.searchParams.delete('drive-auth');window.history.replaceState(window.history.state,'',url.href);
+            }
+            return result;
+          }
+          const provider=new authApi.GoogleAuthProvider();provider.addScope('https://www.googleapis.com/auth/drive.file');
           const verified=driveVerified();
           if(!verified)provider.setCustomParameters({prompt:'consent'});
           const result=await authApi.reauthenticateWithPopup(ctx.account,provider);
@@ -507,6 +545,15 @@
           assertCurrent(uid);
           await account.getIdToken(true);
           assertCurrent(uid);
+          // A grant is account-scoped, even if this device never used the pilot.
+          // Keep cleanup enabled during rollback until all pilot grants are removed.
+          if(window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true||window.StewardDriveOAuthSession?.mode(localStorage,uid)){
+            const transport=window.StewardDriveOAuthTransport;
+            if(!transport)throw Error('Drive authorization cleanup is unavailable. Update Steward before removing the account.');
+            const t=transport.create({uid,getIdToken:()=>account.getIdToken(),valid:()=>deleting&&user?.uid===uid&&firebaseAuth.currentUser?.uid===uid,enabled:true,storage:sessionStorage});
+            await t.disconnect();assertCurrent(uid);
+            window.StewardDriveOAuthSession?.removed(localStorage,sessionStorage,uid);
+          }
           frozen=true;initialized=false;clearTimeout(pendingTimer);
           if(unsubscribe){unsubscribe();unsubscribe=null;}
           const existing=await getDocFromServer(marker);

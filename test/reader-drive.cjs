@@ -72,6 +72,19 @@ const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,hea
  await assert.rejects(()=>c.trash({...row,ownedByMe:false}),/Only matching/);
  space=1;await assert.rejects(()=>c.put(encrypted,key,'am_michael'),/Not enough/);space=1000000;
  badLocation=true;await assert.rejects(()=>c.put(encrypted,key,'am_michael'),/Unapproved upload session/);
+ // The renewable path is optional; legacy behavior above remains unchanged.
+ let currentToken='synthetic-old-access',invalidated=[],readCalls=0,writeCalls=0;
+ const renewable={...session,accessToken:undefined,async getAccessToken(){return currentToken;},invalidateAccessToken(t){invalidated.push(t);if(currentToken===t)currentToken='synthetic-new-access';}};
+ const renewing=d.createClient(renewable,async(url,opts)=>{
+  const u=new URL(url);assert.equal(u.origin,'https://www.googleapis.com');
+  if(opts.method==='PATCH'){writeCalls++;return json({},401);}
+  if(u.searchParams.has('q')){readCalls++;return opts.headers.Authorization==='Bearer synthetic-old-access'?json({},401):json({files:[row]});}
+  return json(row);
+ });
+ assert.deepEqual(await renewing.catalog(),[row]);assert.equal(readCalls,2);assert.deepEqual(invalidated,['synthetic-old-access']);
+ await assert.rejects(()=>renewing.trash(row),e=>e.authExpired===true);assert.equal(writeCalls,1,'Write must never be automatically replayed');
+ let driveRequests=0;const blocked=d.createClient({...renewable,async getAccessToken(){valid=false;return 'synthetic-access';}},async()=>{driveRequests++;return json({files:[]});});
+ await assert.rejects(()=>blocked.catalog(),/connection or account changed/);assert.equal(driveRequests,0);valid=true;
  valid=false;await assert.rejects(()=>c.catalog(),/connection or account changed/);await assert.rejects(()=>session.open(encrypted,key),/Private sync or account changed/);
  console.log('Drive archive PASS: AES-GCM account/source binding, corruption rejection, narrow owned-file catalog, checksum, quota, destination guard, explicit trash, and account change (mock API only).');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -99,6 +99,7 @@ jobs:
           node test/saved-audio-browser.cjs
           node test/reader-compact-browser.cjs
           node test/reader-drive-browser.cjs
+          node test/drive-oauth-browser.cjs
           node test/book-drive-browser.cjs
           node test/release-browser.cjs
       - name: Retain reader screenshots for visual acceptance
@@ -136,11 +137,16 @@ jobs:
     permissions:
       contents: read
 
+  drive-oauth:
+    uses: ./.github/workflows/verify-drive-oauth.yml
+    permissions:
+      contents: read
+
   release-ready:
     name: release-ready
     # Required checks must never be reported as skipped merely because a dependency failed.
     if: ${{ always() }}
-    needs: [verify, adoption-browser, privacy-rules, natural-voice]
+    needs: [verify, adoption-browser, privacy-rules, natural-voice, drive-oauth]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions: {}
@@ -152,19 +158,20 @@ jobs:
           BROWSER_RESULT: ${{ needs.adoption-browser.result }}
           PRIVACY_RESULT: ${{ needs.privacy-rules.result }}
           VOICE_RESULT: ${{ needs.natural-voice.result }}
+          OAUTH_RESULT: ${{ needs.drive-oauth.result }}
         run: |
           set -euo pipefail
           all_green() {
-            [ "$#" -eq 4 ] || return 1
+            [ "$#" -eq 5 ] || return 1
             for result in "$@"; do
               [ "$result" = success ] || return 1
             done
           }
           # Exercise positive and negative cases before checking the actual results.
-          all_green success success success success
+          all_green success success success success success
           for bad in failure cancelled skipped neutral '' unexpected; do
-            for position in 0 1 2 3; do
-              sample=(success success success success)
+            for position in 0 1 2 3 4; do
+              sample=(success success success success success)
               sample[$position]="$bad"
               if all_green "${sample[@]}"; then
                 echo 'Release gate self-test failed: accepted a non-success result.' >&2
@@ -172,13 +179,13 @@ jobs:
               fi
             done
           done
-          if all_green success success success; then
+          if all_green success success success success; then
             echo 'Release gate self-test failed: accepted a missing result.' >&2
             exit 1
           fi
-          printf 'Application: %s\nBrowser: %s\nPrivacy: %s\nVoice and samples: %s\n' \
-            "$VERIFY_RESULT" "$BROWSER_RESULT" "$PRIVACY_RESULT" "$VOICE_RESULT"
-          if ! all_green "$VERIFY_RESULT" "$BROWSER_RESULT" "$PRIVACY_RESULT" "$VOICE_RESULT"; then
+          printf 'Application: %s\nBrowser: %s\nPrivacy: %s\nVoice and samples: %s\nDrive OAuth: %s\n' \
+            "$VERIFY_RESULT" "$BROWSER_RESULT" "$PRIVACY_RESULT" "$VOICE_RESULT" "$OAUTH_RESULT"
+          if ! all_green "$VERIFY_RESULT" "$BROWSER_RESULT" "$PRIVACY_RESULT" "$VOICE_RESULT" "$OAUTH_RESULT"; then
             echo 'Release blocked: every required verification must finish successfully.' >&2
             exit 1
           fi

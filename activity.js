@@ -126,7 +126,15 @@ function renderStorage(){
  $('storage-drive-details').textContent=(d.receiveNotice?d.receiveNotice+' ':'')+(d.bookNotice||d.notice||'')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
  $('storage-connect').hidden=d.connected||d.connecting||d.recovering;$('storage-connect').disabled=!d.available||d.connecting;
  $('storage-connect').textContent=d.previouslyVerified?'Authorize Drive':'Connect & test Drive';
- $('storage-disconnect').hidden=!d.connected&&!d.connecting&&!d.recovering&&!d.rememberSession;
+ const pilot=$('storage-renewable'),mode=d.pilot?.mode;
+ if(pilot){
+  pilot.hidden=!d.pilot?.available||mode==='disconnect-pending'||d.connected&&mode==='active';
+  pilot.disabled=d.connecting||d.active||d.bookBusy||d.picking||d.receiving||d.updateHeld||!!d.manualOperations?.length;
+  pilot.textContent=mode==='pending'&&d.pilot.returning?'Finish Google authorization':mode==='pending'?'Restart automatic authorization':mode==='active'||mode==='granted'?'Reconnect automatic Drive':'Enable automatic Drive authorization (pilot)';
+ }
+ if(mode==='pending'||mode==='disconnect-pending')$('storage-connect').hidden=true;
+ $('storage-disconnect').hidden=!d.connected&&!d.connecting&&!d.recovering&&!d.rememberSession&&(!mode||mode==='off');
+ $('storage-disconnect').textContent=mode==='disconnect-pending'?'Retry Disconnect Drive':'Disconnect Drive';
  $('storage-retry').hidden=!d.connected||d.recovering||!(d.paused||d.bookPaused);
  $('storage-books').checked=d.bookAuto&&d.bibleAuto;$('storage-books').indeterminate=!!d.bookAuto!==!!d.bibleAuto;$('storage-audio').checked=d.auto;
  $('storage-books').disabled=!d.connected||d.bookBusy;$('storage-audio').disabled=!d.connected;$('storage-library').disabled=!d.connected||d.bookBusy||d.active||d.picking;
@@ -135,7 +143,7 @@ function renderStorage(){
  if(locate)locate.disabled=folderBusy||!!reason;
  if(folderStatus)folderStatus.textContent=folderBusy?folderMessage:[folderMessage,reason].filter(Boolean).join(' ');
  if(folderLink){const valid=d.connected&&typeof folderId==='string'&&/^[A-Za-z0-9_-]{8,150}$/.test(folderId);folderLink.hidden=!valid;if(valid)folderLink.href='https://drive.google.com/drive/folders/'+encodeURIComponent(folderId);else folderLink.removeAttribute('href');}
- $('storage-remember-hint').textContent=d.canRememberSession?'Steward restores your connection automatically on this trusted device while Google authorization remains valid. Google may require renewal when it expires. Disconnect stops automatic restoration.':'Remember private sync on this trusted device to restore Drive after reopening. Google may still require authorization.';
+ $('storage-remember-hint').textContent=d.pilot?.mode==='active'?'Automatic Drive renewal is enabled on this trusted device. Disconnect removes the account grant; other issued access tokens expire. Google may still revoke consent.':d.canRememberSession?'Steward restores your connection automatically on this trusted device while Google authorization remains valid. Google may require renewal when it expires. Disconnect stops automatic restoration.':'Remember private sync on this trusted device to restore Drive after reopening. Google may still require authorization.';
  $('storage-unmetered').checked=read(METER,true)!==false;
  if(s)$('storage-local-status').textContent=s.count+' saved audio portions · '+mib(s.bytes)+' / '+mib(s.limit);
  const compact=window.StewardCompactAudio;
@@ -180,7 +188,24 @@ $('storage-connect').onclick=async()=>{
  if(!window.StewardDriveArchive.status().previouslyVerified&&!window.confirm('Connect personal Google Drive with limited file access? Steward verifies the connection with a tiny encrypted synthetic test file, not a personal file. On an already remembered private device, a short-lived encrypted authorization lets Steward reconnect automatically until Google requires renewal. Disconnect stops this.'))return;
  try{await window.StewardDriveArchive.connect();}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
 };
-$('storage-disconnect').onclick=()=>window.StewardDriveArchive.disconnect();
+if($('storage-renewable'))$('storage-renewable').onclick=async()=>{
+ const a=window.StewardDriveArchive,d=a.status();
+ if(!d.pilot?.available)return;
+ try{
+  if(d.pilot.mode==='pending'&&d.pilot.returning){await a.connect({renewable:true,finishOAuth:true});return;}
+  if(!window.confirm('Enable automatic Google Drive authorization on this remembered private device? This is an owner-only pilot. Steward uses your existing account grant if available, otherwise opens Google consent. Review archive visibility before automatic transfers resume. Disconnect removes the account grant.'))return;
+  if(d.pilot.mode!=='pending'){
+   const adopt=!d.pilot.mode||d.pilot.mode==='off';
+   try{await a.connect({renewable:true,adoptOAuth:adopt});return;}catch(e){if(e.code!=='reconnect_required')throw e;}
+  }
+  await a.beginRenewable();
+ }catch(e){window.StewardBridge?.notice?.(e.message);}finally{renderStorage();}
+};
+$('storage-disconnect').onclick=async()=>{
+ const d=window.StewardDriveArchive.status();
+ if(d.pilot?.mode&&d.pilot.mode!=='off'&&!window.confirm('Disconnect automatic Drive authorization for your account? Other devices will need to authorize again when their access tokens expire. Your local files and backups stay unchanged.'))return;
+ try{await window.StewardDriveArchive.disconnect();}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
+};
 $('storage-retry').onclick=()=>{window.StewardDriveArchive.retryBooks();window.StewardDriveArchive.retry();};
 function approveLibrary(entries,enableAuto){
  return new Promise(resolve=>{

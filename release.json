@@ -1,6 +1,21 @@
 {
-  "version": 59,
+  "version": 60,
   "history": [
+    {
+      "version": 60,
+      "displayVersion": "1.0.3",
+      "date": "2026-12-19",
+      "title": "Prepare reliable private Drive authorization",
+      "priority": "normal",
+      "changes": [
+        "Add the renewable authorization foundation behind disabled pilot controls. Existing Google Drive connection and backups continue unchanged.",
+        "Prepare automatic access-token renewal, same-account consent, archive visibility review and explicit disconnect cleanup. The owner-only pilot is not activated by this release.",
+        "Require OAuth, browser, privacy and narration checks before release. No new billing or Drive permissions."
+      ],
+      "prs": [
+        58
+      ]
+    },
     {
       "version": 59,
       "displayVersion": "1.0.2",
@@ -646,5 +661,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.2"
+  "displayVersion": "1.0.3"
 }
