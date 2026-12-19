@@ -156,7 +156,7 @@ function mount({controls,kind,getSource}){
  });
  host.addEventListener('click',async e=>{
   const del=e.target.closest('[data-saved-delete]');
-  if(del){const r=store.list().find(x=>x.id===del.dataset.savedDelete);if(r&&window.confirm('Delete saved narration for '+r.label+'? Your original book, notes and reading progress stay.')){
+  if(del){const r=store.list().find(x=>x.id===del.dataset.savedDelete);if(r&&window.confirm('Delete saved narration for '+r.label+'? Your original book, notes and reading progress stay. Automatic receiving of audio for this book pauses on this device.')){
    try{if(r.context?.bookId)await window.StewardLocalReader?.pauseBookQueue?.(r.context.bookId);await store.remove(r.id);message('Saved audio removed. Original files and progress are unchanged.');}catch(err){message(err.message);}}return;}
   const action=e.target.closest('[data-saved]')?.dataset.saved;
   if(action==='more'){visibleCount+=30;library();return;}
@@ -350,7 +350,7 @@ function manageBook(id,{completion=false,signature=null,epoch=store.status().epo
  if(!book||!summary.count||!store.status().available||epoch!==store.status().epoch)return;
  const dialog=document.createElement('dialog');cleanupDialog=dialog;dialog.className='reader-cleanup-dialog';dialog.setAttribute('aria-label',completion?'Book complete':'Manage saved book audio');
  const heading=document.createElement('h2');heading.textContent=completion?'Book complete':'Saved narration';
- const p=document.createElement('p');p.textContent=(completion?'Delete saved narration for ':'Manage saved narration for ')+book.title+'? '+size(summary.bytes)+' in '+summary.count+' saved portions ('+summary.voices.map(voiceName).join(', ')+'). Your book, notes and reading progress stay. Any existing copies in Google Drive, exports or other devices are not removed. This does not confirm that every recording has been backed up; check your Drive archive before deleting your only local copy. Pending preparation and unfinished segment checkpoints for this book are also cancelled and removed.';
+ const p=document.createElement('p');p.textContent=(completion?'Delete saved narration for ':'Manage saved narration for ')+book.title+'? '+size(summary.bytes)+' in '+summary.count+' saved portions ('+summary.voices.map(voiceName).join(', ')+'). Your book, notes and reading progress stay. Any existing copies in Google Drive, exports or other devices are not removed. This does not confirm that every recording has been backed up; check your Drive archive before deleting your only local copy. Pending preparation and unfinished segment checkpoints for this book are also cancelled and removed. Automatic receiving of this book’s narration pauses on this device.';
  const actions=document.createElement('div');actions.className='reader-secondary-actions';
  for(const [key,label] of [['delete','Delete narration'],['keep','Keep narration'],['later','Not now']]){
   const btn=document.createElement('button');btn.type='button';btn.dataset.cleanup=key;btn.textContent=label;if(key==='later')btn.autofocus=true;actions.append(btn);

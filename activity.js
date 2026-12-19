@@ -115,8 +115,10 @@ function renderStorage(){
  const d=window.StewardDriveArchive?.status?.(),s=window.StewardSavedAudio?.status?.();
  if(!d)return;
  $('storage-drive-status').textContent=d.connecting?'Connecting to your private Drive…':d.connected?(d.paused||d.bookPaused?'Drive needs attention. '+(d.bookNotice||d.notice||'Retry transfers when ready.'):'Private Drive connected. Local copies stay on this device.'):d.previouslyVerified?'Previously verified. Reconnect when you need to sync or fetch a file.':(d.notice||'Sign in and unlock private sync to connect.');
- $('storage-backup-summary').textContent=d.connected?((d.bookAuto&&d.bibleAuto?'Automatic library backup is on.':d.bookAuto||d.bibleAuto?'Some library backups are enabled.':'Automatic library backup is off.')+(d.auto?' Narration backup is on.':' Narration backup is off.')):'Your saved backup preferences are restored when Drive reconnects.';
- $('storage-drive-details').textContent=(d.bookNotice||d.notice||'')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
+ $('storage-book-sync').checked=d.receive&&d.bookAuto&&d.auto;$('storage-book-sync').disabled=!d.connected||d.connecting;$('storage-book-sync').indeterminate=!!d.receive&&!(d.bookAuto&&d.auto);
+ $('storage-incoming-reset').hidden=!d.connected||!d.receive||!(window.StewardBridge?.snapshot?.().books||[]).some(b=>window.StewardDriveArchive.isExcluded(b.id,'book')||window.StewardDriveArchive.isExcluded(b.id,'audio'));
+ $('storage-backup-summary').textContent=d.connected?((d.bookAuto&&d.bibleAuto?'Automatic library backup is on.':d.bookAuto||d.bibleAuto?'Some library backups are enabled.':'Automatic library backup is off.')+(d.auto?' Narration backup is on.':' Narration backup is off.')+(d.receive?' Automatic receiving is on.':' Automatic receiving is off.')):'Your saved backup preferences are restored when Drive reconnects.';
+ $('storage-drive-details').textContent=(d.receiveNotice?d.receiveNotice+' ':'')+(d.bookNotice||d.notice||'')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
  $('storage-connect').hidden=d.connected;$('storage-connect').disabled=!d.available||d.connecting;
  $('storage-connect').textContent=d.connecting?'Connecting Drive…':d.previouslyVerified?'Reconnect Drive':'Connect & test Drive';
  $('storage-disconnect').hidden=!d.connected&&!d.connecting;
@@ -148,7 +150,7 @@ function render(){
  if($('screen-activity').hidden)return;
  const live=$('activity-live');live.replaceChildren();const entries=[...tasks.values()],d=previousDrive,v=previousVoice;
  if(d?.active)entries.push({label:'Archiving saved narration to Drive'});
- if(d?.bookBusy)entries.push({label:'Checking or archiving book files'});
+ if(d?.bookBusy)entries.push({label:'Checking or archiving book files'});if(d?.receiving)entries.push({label:'Syncing books and saved audio'});
  if(d?.connecting)entries.push({label:'Checking Drive connection'});
  if(v?.installing)entries.push({label:'Downloading natural voices',progress:v.progress});
  if(d?.connected&&window.StewardActivity?.metered())entries.push({label:'Automatic uploads deferred on detected metered network'});
@@ -196,6 +198,8 @@ async function reviewLibrary(enableAuto){
  }catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
 }
 $('storage-library').onclick=()=>void reviewLibrary(false);
+$('storage-book-sync').onchange=e=>{if(e.target.checked&&!window.confirm('Automatically upload account-owned books and saved narration, and download verified matching files and audio on this device? This uses your Drive quota and device storage. Existing files are kept; older unreviewed attachments still require the library review. Transfers run while Steward is open and Drive is authorized.')){renderStorage();return;}try{window.StewardDriveArchive.setBookSync(e.target.checked);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();};
+$('storage-incoming-reset').onclick=async()=>{if(!window.confirm('Allow automatically receiving previously removed book and audio copies on this device again?'))return;try{const d=window.StewardDriveArchive;for(const b of window.StewardBridge.snapshot().books){for(const kind of ['book','audio'])if(d.isExcluded(b.id,kind))await d.changeIncomingExclusion(b.id,kind,false);}}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();};
 $('storage-books').onchange=async e=>{
  if(e.target.checked){await reviewLibrary(true);}
  else{try{window.StewardDriveArchive.setLibraryAuto(false);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();}

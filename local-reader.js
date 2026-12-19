@@ -860,7 +860,7 @@
     });schedule();
   }
   // Reopen the exact private EPUB from device storage, never from the active reader.
-  async function context(job,check){
+  async function context(job,check,{receiving=false}={}){
     const book=bookOf(job.bookId);if(!book)throw Error('This book is no longer in your library.');
     const record=await window.StewardBookFiles?.get(job.bookId);check();
     if(record?.kind!=='epub'||!record.blob)throw Error('Attach the original EPUB on this device, then resume.');
@@ -869,7 +869,7 @@
       if(digest!==book.driveFileDigest)throw Error('Local EPUB differs from the synced archived edition. Restore the matching book before preparing narration.');
     }
     const contents=await epubContents(record.blob,true);check();
-    if(contents.editionHash!==job.edition)throw Error('The attached EPUB changed. Cancel this task and prepare the matching edition.');
+    if(!receiving&&contents.editionHash!==job.edition)throw Error('The attached EPUB changed. Cancel this task and prepare the matching edition.');
     const outline=record.outline||await window.StewardBookFiles.getOutline(job.bookId);check();
     const sessions=book.plan?.sessions||[];
     if(job.useUnits&&(!outline||outline.id!==job.outlineId||book.plan.outlineId!==job.outlineId)||
@@ -903,6 +903,41 @@
     if(!doc.words.length||doc.words.length>3600||!c.length||c.length>500)throw Error('One EPUB section is too long to save safely. Use an automatic unit plan with smaller portions.');
     return c;
   }
+  // Read-only discovery of exact EPUB portions for an authorized receiver.
+  // This never synthesizes or creates shared preparation intent.
+  async function receiveBookAudio(bookId,voices,restore,guard){
+    if(!enabled()||updateHold||holding||run)return {downloaded:0,issue:'Waiting for local preparation to finish.'};
+    const e=scope().epoch,book=bookOf(bookId);if(!book||book.type!=='epub')return {downloaded:0};
+    const layout=book.plan?.outlineId||'',valid=()=>sameEpoch(e)&&!updateHold&&!leaving&&!run&&!holding&&guard();
+    const check=()=>{if(!valid())throw Error('Receiving paused. Existing copies are kept.');};
+    const job={bookId,useUnits:!!layout,outlineId:layout};
+    const ctx=await context(job,check,{receiving:true});
+    let downloaded=0,total=0,issue='';const verified=new Map(voices.map(v=>[v,[]]));
+    for await(const doc of documents(job,ctx,check)){
+      check();total++;
+      try{chunksFor(doc);}catch{continue;}
+      for(const voice of voices){
+        check();
+        try{
+          let meta=await store().lookup(doc,voice);check();
+          if(!meta){meta=await restore(doc,voice,valid);check();if(meta)downloaded++;}
+          if(meta){await store().load(doc,voice);check();verified.get(voice).push(meta.id);}
+        }catch(err){check();issue=String(err.message||'Incoming audio needs attention.').slice(0,180);if(/storage|quota/i.test(issue))return {downloaded,issue};}
+      }
+    }
+    // Only complete, source-validated local coverage may create a hidden ready
+    // record. Leave an existing task and its pause/cancel intent untouched.
+    for(const [voice,ids] of verified){
+      check();if(!total||ids.length!==total||new Set(ids).size!==total)continue;
+      const ready={...job,title:book.title,edition:ctx.contents.editionHash,voice,backend:'cpu',createdAt:Date.now(),state:'ready',auto:false,dismissed:true,done:total,total,verifiedIds:ids,segment:0,segments:0,message:'Whole book audio verified on this device.'};
+      ready.key=await store().hash(JSON.stringify([bookId,ready.edition,ready.useUnits,layout,voice]));check();
+      // command() obtains the same per-device lock as preparation, so a
+      // receiver can never replace an actively edited task.
+      if(jobs.some(j=>j.key===ready.key))continue;
+      await command(async safe=>{if(!safe()||!guard()||!sameEpoch(e)||updateHold)return;if(jobs.some(j=>j.key===ready.key))return;await store().queueWrite(ready,()=>safe()&&guard()&&!updateHold);updateLocal(ready);changed();});
+    }
+    return {downloaded,issue};
+  }
   // Both entry points use one durable queue; preparation needs no open reader.
   async function prepareBook(bookId,requestedVoice,{review,valid=()=>true}={}){
     if(updateHold)throw Error('Narration is paused for the Steward update.');
@@ -925,7 +960,7 @@
       if(existingJob){const current=publicJob(existingJob);
         if(current.state==='ready')return {state:'ready',voice,key:job.key};
         if(['preparing','queued'].includes(current.state))return {state:current.state,voice,key:job.key};
-        if(current.state==='paused'){await resumeJob(job.key);check();return {state:publicJob(jobs.find(j=>j.key===job.key))?.state||'paused',voice,key:job.key};}
+        if(current.state==='paused'){await window.StewardDriveArchive?.changeIncomingExclusion?.(String(bookId),'audio',false);check();await resumeJob(job.key);check();return {state:publicJob(jobs.find(j=>j.key===job.key))?.state||'paused',voice,key:job.key};}
       }
       const ctx=await context(job,check);let words=0,already=0;
       for await(const doc of documents(job,ctx,check)){chunksFor(doc);job.total++;const existing=await store().lookup(doc,voice);check();if(existing){already++;job.verifiedIds.push(existing.id);}else words+=doc.words.length;}
@@ -935,6 +970,7 @@
       const warning=estimate>space.available?'\n\nEstimated size exceeds the current allowance. Increase it or free space if needed; preparation stops safely at the limit.':'';
       const approved=review?await review(info):window.confirm('Prepare the whole EPUB in '+chosen.name+'?\n\n'+job.total+' readable portions, '+already+' already saved. Estimated additional audio (uncompressed upper estimate): '+mib(estimate)+'. Available: '+mib(space.available)+'.'+warning+'\n\nSaved checkpoints resume when Steward reopens. Narration stays on this device unless encrypted Drive archives are enabled. Preparation does not mark reading complete.');
       if(!approved)return {state:'cancelled',voice};check();
+      await window.StewardDriveArchive?.changeIncomingExclusion?.(String(bookId),'audio',false);check();
       job.done=already;job.message='Queued. Checking saved portions.';
       await command(async guard=>{check();const latest=jobs.find(j=>j.key===job.key);if(latest&&['preparing','queued','ready'].includes(publicJob(latest).state))return;await store().queueWrite(job,()=>guard()&&sameEpoch(e)&&id===serial&&valid());updateLocal(job);changed();});
       try{navigator.storage?.persist?.().catch(()=>{});}catch{}
@@ -1009,7 +1045,7 @@
     }finally{r.renderer?.dispose();if(run===r)run=null;void syncWake();wholeNotify();}
   }
   async function pump(){
-    if(updateHold||leaving||holding||!enabled()||document.hidden||audioBusy()||restoring){if(!updateHold&&!leaving&&enabled()&&jobs.some(j=>j.auto))schedule(1000);return;}
+    if(updateHold||leaving||holding||!enabled()||document.hidden||audioBusy()||restoring||window.StewardDriveArchive?.status().receiving){if(!updateHold&&!leaving&&enabled()&&jobs.some(j=>j.auto))schedule(1000);return;}
     if(loadedEpoch!==scope().epoch){await restoreQueue();return;}
     if(!jobs.some(j=>j.auto&&j.state!=='ready'&&canRender(j)))return;
     const e=scope().epoch;
@@ -1036,5 +1072,5 @@
   // Load only after the real account scope is restored; no stale marker inference.
   if(enabled())void restoreQueue();
   window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareBook,prepareWhole,pauseWhole,cancelWhole,wholeStatus,wholeJobs,cancelBookAudio,openAudioSettings,
-    queueStatus,pauseJob,resumeJob,cancelJob,dismissReady,setKeepAwake,setPrepMode,suspendQueue,holdForUpdate,releaseUpdateHold,pauseBookQueue,continuePreparedAudio});
+    receiveBookAudio,queueStatus,pauseJob,resumeJob,cancelJob,dismissReady,setKeepAwake,setPrepMode,suspendQueue,holdForUpdate,releaseUpdateHold,pauseBookQueue,continuePreparedAudio});
 })();

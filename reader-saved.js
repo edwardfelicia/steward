@@ -6,7 +6,7 @@ const DB='steward.saved-audio.v1',REV='kokoro-468588286ebb2dd77c25b9771e5d165896
 const MAX=64*1024*1024,MAX_HEADER=131072,MAX_RECORDS=2000,LIMIT_KEY='steward.saved-audio.limit.v1';
 const VOICES=new Set('af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis'.split(' '));
 const supported=Boolean(window.indexedDB&&window.crypto?.subtle&&window.Blob);
-let owner=null,epoch=0,cache=[],dbPromise=null,ownerTask=0;
+let owner=null,epoch=0,cache=[],dbPromise=null,ownerTask=0,refreshSerial=0;
 const transactions=new Set(),listeners=new Set(),encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async b=>hex(await crypto.subtle.digest('SHA-256',typeof b==='string'?encoder.encode(b):b));
@@ -35,7 +35,7 @@ async function readMeta(t){const d=await database();check(t);return new Promise(
  tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve(q.result||[]);}catch(e){reject(e);}};
  tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Saved narration could not be read.'));};
 });}
-async function refresh(){if(!owner||!supported){cache=[];emit();return;}const t=token();try{const rows=await readMeta(t);check(t);cache=rows;emit();}catch{if(valid(t)){cache=[];emit();}}}
+async function refresh(){const serial=++refreshSerial;if(!owner||!supported){cache=[];emit();return;}const t=token();try{const rows=await readMeta(t);check(t);if(serial===refreshSerial){cache=rows;emit();}}catch{if(valid(t)&&serial===refreshSerial){cache=[];emit();}}}
 async function setOwner(uid){
  const task=++ownerTask;owner=null;epoch++;cache=[];
  for(const tx of transactions)try{tx.abort();}catch{}
@@ -100,12 +100,13 @@ async function pack(prepared){
 async function commit(doc,manifest,blobs,t){
  const safe=await validate(doc,manifest,blobs);check(t);
  const d=await database();check(t);
- const id=key(t.owner,safe.source,safe.voice),record={...safe,id,owner:t.owner,createdAt:Date.now()};
+ const id=key(t.owner,safe.source,safe.voice),record={...safe,id,owner:t.owner,createdAt:Date.now()};let saved=record;
  try{await new Promise((resolve,reject)=>{
   const tx=d.transaction(['meta','audio','drafts'],'readwrite');transactions.add(tx);
   const m=tx.objectStore('meta'),drafts=tx.objectStore('drafts'),q=m.getAll(),r=drafts.getAll();let error=null;
   function write(){if(q.readyState!=='done'||r.readyState!=='done')return;try{
    check(t);const rows=q.result||[],others=rows.filter(r=>r.id!==id);
+   const prior=rows.find(r=>r.id===id);if(t.preserveExisting&&prior){saved=prior;return;}
    if(others.reduce((n,r)=>n+r.bytes,0)+(r.result||[]).filter(x=>x.id!==t.draftId).reduce((n,x)=>n+x.bytes,0)+record.bytes>limit())throw Error('Saved audio storage limit reached. Delete saved narration or increase its limit. No existing audio was removed.');
    if(others.filter(r=>r.owner===t.owner).length>=MAX_RECORDS)throw Error('Keep up to 2,000 saved portions per account. Delete an older recording first.');
    if(t.draftId){const draft=r.result.find(x=>x.id===t.draftId);if(!draft||draft.owner!==t.owner||draft.source!==safe.source||draft.voice!==safe.voice)throw Error('Preparation checkpoint changed. Retry.');drafts.delete(t.draftId);}
@@ -115,7 +116,7 @@ async function commit(doc,manifest,blobs,t){
   tx.oncomplete=()=>{transactions.delete(tx);try{check(t);resolve();}catch(e){reject(e);}};
   tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(error||Error(tx.error?.name==='QuotaExceededError'?'The browser has no room for this recording. Free storage, then retry; your existing audio is unchanged.':'Narration was not saved. Existing recordings were kept.'));};
  });}catch(e){throw e;}
- await refresh();return record;
+ await refresh();return saved;
 }
 async function save(prepared,guard,draftId=null){const t={...token(),guard,draftId},p=await pack(prepared);check(t);return commit(prepared.doc,p.manifest,p.blobs,t);}
 async function load(doc,voice){
@@ -126,7 +127,7 @@ async function load(doc,voice){
  check(t);if(!audio)throw Error('Saved narration is missing. Remove its entry and prepare it again.');
  const safe=await validate(doc,meta,audio.blobs);check(t);return {...safe,blobs:audio.blobs};
 }
-async function remove(id){const t=token();if(!cache.some(r=>r.id===id))throw Error('Recording not found for this account.');
+async function remove(id){const t=token(),row=cache.find(r=>r.id===id);if(!row)throw Error('Recording not found for this account.');if(row.kind==='book'&&row.context?.bookId)await window.StewardDriveArchive?.changeIncomingExclusion?.(row.context.bookId,'audio',true);check(t);
  const d=await database();check(t);await new Promise((resolve,reject)=>{const tx=d.transaction(['meta','audio'],'readwrite');transactions.add(tx);tx.objectStore('meta').delete(id);tx.objectStore('audio').delete(id);
  tx.oncomplete=()=>{transactions.delete(tx);resolve();};tx.onabort=tx.onerror=()=>{transactions.delete(tx);reject(Error('Recording could not be removed.'));};});await refresh();}
 function bookSummary(bookId){
@@ -144,7 +145,7 @@ async function space(){
  check(t);return {used,limit:limit(),available:Math.max(0,Math.min(limit()-used,browser??Infinity)),browser};
 }
 async function removeBook(bookId,expectedIds,guard){
- const t={...token(),guard};if(!bookId||!Array.isArray(expectedIds)||!expectedIds.length)throw Error('No confirmed book audio to delete.');
+ const t={...token(),guard};if(!bookId||!Array.isArray(expectedIds)||!expectedIds.length)throw Error('No confirmed book audio to delete.');await window.StewardDriveArchive?.changeIncomingExclusion?.(String(bookId),'audio',true);check(t);
  const d=await database();check(t);
  const result=await new Promise((resolve,reject)=>{
   const tx=d.transaction(['meta','audio'],'readwrite'),m=tx.objectStore('meta'),q=m.index('owner').getAll(t.owner);transactions.add(tx);
@@ -204,8 +205,8 @@ async function parseFile(file,doc){
  if(offset!==file.size)throw Error('Unexpected narration data.');
  const manifest=await validate(doc,m,blobs);return {manifest,blobs};
 }
-async function importFile(file,doc,confirm,guard){
- const t={...token(),guard},p=await parseFile(file,doc);check(t);
+async function importFile(file,doc,confirm,guard,{preserveExisting=false}={}){
+ const t={...token(),guard,preserveExisting},p=await parseFile(file,doc);check(t);
  if(!await confirm(p.manifest))return null;check(t);
  return commit(doc,p.manifest,p.blobs,t);
 }
