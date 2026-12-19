@@ -216,8 +216,7 @@
     const note = w.notes[p.id];
     const last = pos.leftToPrep;
     const showPrep = w.options.familyEnabled && mode==="overview" && last && (!opened || last.id !== opened.id);
-    return `<div class="worship-flow-track" aria-label="Private worship steps">1 · Read Scripture → 2 · Observe → 3 · Pray</div>
-    ${recentRead&&w.read[recentRead.id]&&recentRead.planId===activePlan(worship()).id?
+    return `${recentRead&&w.read[recentRead.id]&&recentRead.planId===activePlan(worship()).id?
       `<div class="worship-undo-banner" role="status">${escapeText(recentRead.ref)} marked read.
         <button class="btn secondary" type="button" data-worship-action="undo-recent-read">Undo ↶</button></div>`:""}
     <div class="worship-progress" aria-label="Passage progress">
@@ -229,7 +228,7 @@
         <span class="worship-eyebrow">${opened ? "OPEN PASSAGE" : "NEXT PRIVATE READING"} · ${escapeText(w.options.translation || "ESV")}</span>
         <h2 id="private-reading-heading">${escapeText(p.ref)}</h2>
       </div>${w.read[p.id] ? `<span class="worship-status">Read</span>` : `<span class="worship-status muted">Not yet read</span>`}</div>
-      <p class="worship-card-sub">Read, observe, and pray. Your place stays saved.</p>
+      ${mode==="overview"?'<p class="worship-card-sub">Your reading, reflection and prayer in one place.</p>':""}
       ${p.note ? `<div class="worship-lead-notice">${escapeText(p.note)}</div>` : ""}
       ${mode==="observe"?"<p>Take a moment to reflect on what you have read. Notes are optional.</p>":readControls(p,w)}
       ${opened ? `<button type="button" class="btn text" data-worship-action="close-passage">← Back to my next reading</button>` : ""}

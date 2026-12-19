@@ -161,3 +161,24 @@
 .narration-queue button{min-height:44px;max-width:100%;border:1px solid var(--line,#aaa);border-radius:8px;background:var(--paper,#fff);color:var(--ink,#222);font:inherit;padding:8px 12px;cursor:pointer}
 .narration-queue-wake{display:flex;gap:8px;align-items:center;min-height:44px}
 @media(max-width:780px){.narration-queue{bottom:calc(82px + env(safe-area-inset-bottom));right:8px;width:min(350px,calc(100vw - 16px));max-height:65dvh}}
+
+/* Small floating task control; full details remain in the same native disclosure. */
+.narration-queue>summary{list-style:none}
+.narration-queue>summary::-webkit-details-marker{display:none}
+.narration-queue>summary:before{content:none}
+.narration-queue>summary:focus-visible{outline:3px solid var(--accent);outline-offset:-4px;border-radius:inherit}
+.narration-queue-ring{display:grid;place-items:center;position:relative;flex:0 0 38px;width:38px;height:38px;color:var(--ink);font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
+.narration-queue-ring svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-width:3.4}
+.narration-queue-ring .queue-ring-track{stroke:var(--line-strong,var(--line,#ccc))}
+.narration-queue-ring .queue-ring-fill{stroke:var(--accent,#387451);stroke-linecap:round;transition:stroke-dasharray .18s ease}
+.narration-queue[data-queue-state=paused] .queue-ring-fill{stroke:var(--muted)}
+.narration-queue[data-queue-state=ready] [data-queue-percent]{font-size:20px;color:var(--accent)}
+.narration-queue[data-queue-state=scanning] .queue-ring-track{stroke-dasharray:4 4}
+body>#narration-queue:not([open]){width:58px;max-width:58px;height:58px;border-radius:50%;overflow:visible}
+body>#narration-queue:not([open])>summary{width:56px;height:56px;min-height:56px;padding:5px;justify-content:center;border-radius:50%;gap:0}
+body>#narration-queue:not([open]) .narration-queue-ring{width:46px;height:46px;flex-basis:46px;font-size:12px}
+body>#narration-queue:not([open]) [data-queue-title],body>#narration-queue:not([open]) [data-queue-overview]{display:none}
+body>#narration-queue:not([open]) .narration-queue-body{display:none}
+.narration-queue .queue-preferences{margin:8px 0 12px}
+.narration-queue .queue-preferences>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650}
+@media(prefers-reduced-motion:reduce){.narration-queue-ring .queue-ring-fill{transition:none}}

@@ -45,7 +45,7 @@ async function run(){
  delete nav.share;
  await context.shareSteward();
  assert.equal(nodes["share-steward-dialog"].open,true);
- assert.ok((html.match(/data-share-steward/g)||[]).length>=4);
+ assert.equal((html.match(/<button[^>]*\bdata-share-steward(?:\s|>)/g)||[]).length,1,"One canonical public-app share action");
  console.log("PASS: native app sharing, cancellation, canonical public URL, clipboard and manual fallback.");
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

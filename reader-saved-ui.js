@@ -9,7 +9,7 @@ function mount({controls,kind,getSource}){
  const audio=window.StewardReaderAudio,buffer=window.StewardBufferedAudio;
  const target=controls.querySelector('.reader-settings-scroll');if(!target)return null;
  const host=document.createElement('section');host.className='reader-saved-card';host.setAttribute('aria-label','Saved narration');
- host.innerHTML='<h3>Save narration for later</h3><label class="reader-help"><input type="checkbox" data-saved-compact> Compact saved narration (experimental Opus)</label><p class="reader-help" data-saved-compact-status></p><p class="reader-help">Prepare once, then listen without generating it again. Saved audio is local by default; private Drive archives are optional.</p>'+
+ host.innerHTML='<h3>Save narration for later</h3><p class="reader-help">Prepare once, then listen without generating it again. Saved audio is local by default; private Drive archives are optional.</p>'+
  (kind==='book'?'<div data-whole-card hidden class="reader-whole-card"><strong>Whole book</strong><p class="reader-help">Prepare every readable EPUB section, not only your planned reading. Steward checks storage first and saves each generated segment. Close the reader or continue using Steward while it prepares.</p><div class="reader-secondary-actions"><button type="button" data-saved="whole">Prepare whole book</button><button type="button" data-saved="whole-pause" hidden>Pause preparation</button><button type="button" data-saved="whole-cancel" hidden>Cancel preparation</button><button type="button" data-saved="whole-minimize" hidden>Close reader &amp; continue</button></div><progress data-whole-progress max="100" value="0" hidden aria-label="Whole book preparation progress"></progress><p data-whole-status class="reader-help" role="status" aria-live="polite"></p><button type="button" data-saved="delete-book" hidden>Delete this book’s saved audio</button></div>':'')+
  '<strong>Current reading</strong>'+
  '<div class="reader-secondary-actions"><button type="button" data-saved="save">Prepare &amp; save on this device</button><button type="button" data-saved="cancel" hidden>Cancel save</button></div><details class="reader-advanced" data-transfer-narration><summary>Transfer narration between devices</summary><div class="reader-secondary-actions"><button type="button" data-saved="export" disabled>Export saved narration</button><button type="button" data-saved="import">Import narration file</button></div></details>'+
@@ -20,31 +20,22 @@ function mount({controls,kind,getSource}){
  const badge=document.createElement('span');badge.className='reader-saved-badge';badge.hidden=true;badge.textContent='Audio ready';
  controls.querySelector('.reader-audio-bar').after(badge);
  const $=s=>host.querySelector(s),button=k=>$('[data-saved="'+k+'"]');
- const compact=$('[data-saved-compact]'),compactApi=window.StewardCompactAudio;
- compact.checked=!!compactApi?.enabled();compact.disabled=true;
- compactApi?.supported().then(ok=>{compact.disabled=!ok;$('[data-saved-compact-status]').textContent=ok?'New recordings can use 48 kbps Opus when supported. Existing WAV is untouched. Unsupported segments retain WAV.':'This browser cannot encode/play the compact format; saving uses WAV.';});
- compact.addEventListener('change',()=>{if(compact.checked&&!window.confirm('Save new narration in smaller, lossy Opus audio when supported? Existing WAV recordings remain unchanged. Use a modern browser on the receiving device.')){compact.checked=false;return;}try{compactApi.setEnabled(compact.checked);}catch{compact.checked=false;}});
- window.addEventListener('steward:compact-mode',()=>{compact.checked=!!compactApi?.enabled();});
  let revision=0,lookupRun=0,record=null,cloudMatch=null,doc=null,voice='',pending=null,busy=false,ownerEpoch=store.status().epoch;
  let oldVoice=audio.snapshot().voice?.key||'',writing=false,startingSave=false,visibleCount=30;
  const message=text=>{$('[data-saved-status]').textContent=text;};
  function cancel(){revision++;pending=null;busy=false;writing=false;button('cancel').hidden=true;}
  function currentDoc(){try{const source=getSource();return source?audio.prepare(source):null;}catch{return null;}}
  const drive=window.StewardDriveArchive,driveBox=document.createElement('details');driveBox.className='reader-advanced';
- driveBox.innerHTML='<summary>Private Drive audio</summary><p class="reader-help" data-drive-status role="status"></p><button type="button" data-drive-settings>Storage &amp; sync</button><div class="reader-secondary-actions"><button type="button" data-drive-fetch hidden>Download this reading</button><button type="button" data-drive-trash hidden>Trash this reading’s Drive archive</button></div><details class="reader-advanced"><summary>Connection and automatic backup preferences</summary><div class="reader-secondary-actions"><button type="button" data-drive-connect>Connect &amp; test Drive</button><button type="button" data-drive-disconnect hidden>Disconnect</button><button type="button" data-drive-retry hidden>Retry archive</button></div><label class="reader-help"><input type="checkbox" data-drive-auto disabled> Automatically archive saved narration to my Drive</label></details><p class="reader-help">Private sync must be unlocked. This is an opt-in pilot; ordinary reading and listening remain local by default. Drive uses your own storage, not Firebase Storage. Connection creates, reads, and trashes a tiny encrypted test file; no book text or audio is used for the test. Matching audio is fetched when you press Listen. Connect again when Google authorization expires. Local deletion never removes cloud copies.</p>';
+ driveBox.innerHTML='<summary>Private Drive audio</summary><p class="reader-help" data-drive-status role="status"></p><button type="button" data-drive-settings>Storage &amp; sync</button><div class="reader-secondary-actions"><button type="button" data-drive-fetch hidden>Download this reading</button><button type="button" data-drive-trash hidden>Trash this reading’s Drive archive</button></div><button type="button" data-drive-retry hidden>Retry archive</button><p class="reader-help">Connection and automatic backup settings are managed in Account &amp; sync. Local deletion never removes cloud copies.</p>';
  host.append(driveBox);
  const ds=s=>driveBox.querySelector(s);
  function driveView(){
   const s=drive?.status();if(!s)return;
-  ds('[data-drive-status]').textContent=!s.configured?'Drive API / OAuth setup is not enabled yet. Local audio still works.':(s.notice||'Connect with your Steward Google account and unlocked private sync.')+(s.connected?' '+s.count+' cloud portions, '+size(s.bytes)+'.'+(s.freeBytes!==null?' Drive available: '+size(s.freeBytes)+'.':''):'');
-  ds('[data-drive-connect]').hidden=s.connected;ds('[data-drive-connect]').disabled=!s.configured||!s.available||s.connecting;ds('[data-drive-connect]').textContent=s.connecting?'Connecting Drive…':s.previouslyVerified?'Reconnect Drive':'Connect & test Drive';
-  ds('[data-drive-disconnect]').hidden=!s.connected&&!s.connecting;ds('[data-drive-retry]').hidden=!s.connected||!s.paused;
-  ds('[data-drive-auto]').disabled=!s.connected;ds('[data-drive-auto]').checked=s.auto;
+  ds('[data-drive-status]').textContent=s.connected?'Private Drive connected.':s.previouslyVerified?'Reconnect in Account & sync when needed.':'Connect Drive in Account & sync.';
+  ds('[data-drive-retry]').hidden=!s.connected||!s.paused;
   ds('[data-drive-trash]').hidden=!s.connected||!doc||!voice;ds('[data-drive-trash]').disabled=busy;ds('[data-drive-fetch]').hidden=!s.connected||!doc||!voice||!!record;ds('[data-drive-fetch]').disabled=busy;
  }
- ds('[data-drive-connect]').onclick=async()=>{if(!drive.status().previouslyVerified&&!window.confirm('Connect your Google Drive for encrypted Steward narration archives? Steward will request limited access and create, download, verify and move a tiny synthetic connection-test file to Drive Trash. No personal book or audio is included in the test. Your Firebase plan remains unchanged.'))return;try{await drive.connect();}catch(e){message(e.message);}driveView();};
  ds('[data-drive-settings]').onclick=()=>{controls.closest('dialog')?.close();window.StewardLocalReader?.close?.();if(kind==='bible')window.StewardBible?.leavePage?.();document.querySelector('[data-tab="storage"]')?.click();};
- ds('[data-drive-disconnect]').onclick=()=>drive.disconnect();
  ds('[data-drive-fetch]').onclick=async()=>{
   if(busy||!doc||!voice)return;const selected=doc,selectedVoice=voice,n=++revision;busy=true;controlsState();message('Checking Drive for the exact reading...');
   try{const result=await drive.restore(selected,selectedVoice,()=>n===revision);
@@ -52,7 +43,6 @@ function mount({controls,kind,getSource}){
   }catch(err){if(n===revision)message(err.message);}finally{if(n===revision){busy=false;controlsState();void lookup();}}
  };
  ds('[data-drive-retry]').onclick=()=>drive.retry();
- ds('[data-drive-auto]').onchange=ev=>{if(ev.target.checked&&!window.confirm('Automatically encrypt and upload your current and newly saved narration to your private Google Drive while connected? This uses your Drive quota. Only use lawful private copies. Local files are kept.')){ev.target.checked=false;return;}try{drive.setAuto(ev.target.checked);}catch(e){message(e.message);}driveView();};
  ds('[data-drive-trash]').onclick=async()=>{try{await drive.trashReading(doc,voice,(count,bytes)=>window.confirm('Move '+count+' matching narration archive(s) ('+size(bytes)+') to Google Drive Trash? This will turn off automatic archiving. Local audio, book and progress stay.'));}catch(e){message(e.message);}driveView();};
  let lastCatalog=-1;drive?.subscribe(()=>{driveView();const v=drive.status().catalogVersion;if(v!==lastCatalog){lastCatalog=v;void lookup();}});window.addEventListener('steward:voices',driveView);
  function controlsState(){
@@ -254,18 +244,32 @@ async function promptCompletedBook(before,after){
 }
 // An app-wide compact task manager, outside reader dialogs. Native modal
 // readers still expose their own per-book status through the gear.
+function jobPercent(j){
+ if(j.state==='ready')return 100;
+ const total=Number(j.total)||0,done=Math.max(0,Number(j.done)||0),segments=Number(j.segments)||0,segment=Math.max(0,Number(j.segment)||0);
+ return total>0?Math.max(0,Math.min(99,Math.floor((done+(segments>0?Math.min(1,segment/segments):0))/total*100))):null;
+}
 function mountQueue(){
  if(document.getElementById('narration-queue'))return;
  const panel=document.createElement('details');panel.id='narration-queue';panel.className='narration-queue';panel.hidden=true;
- panel.innerHTML='<summary aria-label="Audio preparation tasks"><span data-queue-title>Audio preparation</span><span data-queue-overview></span></summary><section class="narration-queue-body"><p class="reader-help">Continue using Steward. If the browser suspends or closes the app, saved segments resume when you reopen it. Listening takes priority over preparation.</p><div data-queue-items></div><p class="reader-help" data-queue-scan hidden></p><label class="narration-queue-wake"><input type="checkbox" data-queue-wake> Keep screen awake while preparing (optional)</label><p class="reader-help" data-queue-wake-status></p><label>Preparation speed <select data-queue-prep><option value="auto">Automatic (desktop optimization)</option><option value="single">Reliable (one worker)</option><option value="dual">Faster CPU (two workers, experimental)</option></select></label><p class="reader-help" data-queue-prep-status></p><button type="button" data-queue-minimize>Minimize</button></section>';
+ panel.innerHTML='<summary aria-label="Audio preparation tasks" title="Audio preparation tasks"><span class="narration-queue-ring" aria-hidden="true"><svg viewBox="0 0 44 44" focusable="false"><circle class="queue-ring-track" cx="22" cy="22" r="19"/><circle class="queue-ring-fill" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 22 22)"/></svg><span data-queue-percent>…</span></span><span data-queue-title>Audio preparation</span><span data-queue-overview></span></summary><section class="narration-queue-body"><p class="reader-help">Continue using Steward. If the browser suspends or closes the app, saved segments resume when you reopen it. Listening takes priority over preparation.</p><div data-queue-items></div><p class="reader-help" data-queue-scan hidden></p><details class="queue-preferences reader-advanced"><summary>Preparation settings</summary><label class="narration-queue-wake"><input type="checkbox" data-queue-wake> Keep screen awake while preparing (optional)</label><p class="reader-help" data-queue-wake-status></p><label>Preparation speed <select data-queue-prep><option value="auto">Automatic (desktop optimization)</option><option value="single">Reliable (one worker)</option><option value="dual">Faster CPU (two workers, experimental)</option></select></label><p class="reader-help" data-queue-prep-status></p></details><button type="button" data-queue-minimize>Minimize</button></section>';
  document.body.append(panel);
- const items=panel.querySelector('[data-queue-items]'),rows=new Map();
+ const items=panel.querySelector('[data-queue-items]'),rows=new Map(),summary=panel.querySelector('summary'),ring=panel.querySelector('.queue-ring-fill'),percent=panel.querySelector('[data-queue-percent]');
  const api=()=>window.StewardLocalReader;
  function render(){
   const s=api()?.queueStatus?.();if(!s)return;
   panel.hidden=!s.available||(!s.jobs.length&&!s.scanning);if(panel.hidden){panel.open=false;items.replaceChildren();rows.clear();return;}
   const live=s.jobs.find(j=>j.state==='preparing'),queued=s.jobs.filter(j=>j.state==='queued').length;
-  panel.querySelector('[data-queue-overview]').textContent=live?live.done+'/'+live.total+' portions':queued?queued+' queued':s.scanning?'Checking storage':s.jobs.every(j=>j.state==='ready')?'Audio ready':s.jobs.length+' tasks';
+  const candidate=live||(!s.scanning&&(s.jobs.find(j=>j.state==='queued')||s.jobs.find(j=>j.state==='paused')||s.jobs[0]));
+  const state=candidate?.state||(s.scanning?'scanning':'queued'),value=candidate?jobPercent(candidate):null;
+  panel.dataset.queueState=state;
+  const label=state==='ready'?'Audio ready':state==='scanning'?'Checking storage':state==='paused'?'Paused':state==='queued'?'Queued':'Preparing audio';
+  percent.textContent=state==='ready'?'✓':value===null?'…':value+'%';
+  ring.setAttribute('stroke-dasharray',value===null?'0 100':value+' 100');
+  const overview=label+(value!==null&&state!=='ready'?' · '+value+'%':'')+(s.jobs.length>1?' · '+s.jobs.length+' tasks':'');
+  panel.querySelector('[data-queue-overview]').textContent=overview;
+  summary.setAttribute('aria-label','Audio preparation: '+overview+'. Expand or collapse tasks.');
+  summary.title='Audio preparation: '+overview;
   const seen=new Set();
   for(const j of s.jobs){
    seen.add(j.key);let row=rows.get(j.key);
@@ -275,7 +279,7 @@ function mountQueue(){
    }
    row.querySelector('[data-task-title]').textContent=j.title;
    row.querySelector('[data-task-label]').textContent=voiceName(j.voice)+' • '+j.done+'/'+j.total+' portions'+(j.segments?' • '+j.segment+'/'+j.segments+' segments':'');
-   row.querySelector('progress').value=j.total?Math.min(j.state==='ready'?100:99,Math.floor((j.done+(j.segments?j.segment/j.segments:0))/j.total*100)):0;
+   const progress=row.querySelector('progress'),value=jobPercent(j);if(value===null)progress.removeAttribute('value');else progress.value=value;
    row.querySelector('[data-task-message]').textContent=j.message;
    row.querySelector('[data-queue-action="pause"]').hidden=!['preparing','queued'].includes(j.state);
    row.querySelector('[data-queue-action="resume"]').hidden=j.state!=='paused';
@@ -289,7 +293,7 @@ function mountQueue(){
   panel.querySelector('[data-queue-wake-status]').textContent=!s.wakeSupported?'Screen wake lock is unavailable in this browser.':s.wakeActive?'Screen awake while this task runs.':'Wake lock is best effort while Steward is visible.';
  }
  panel.addEventListener('click',e=>{
-  if(e.target.closest('[data-queue-minimize]')){panel.open=false;return;}
+  if(e.target.closest('[data-queue-minimize]')){panel.open=false;summary.focus();return;}
   const action=e.target.closest('[data-queue-action]')?.dataset.queueAction,key=e.target.closest('[data-job]')?.dataset.job;
   if(!key)return;
   const j=api().queueStatus().jobs.find(j=>j.key===key);
@@ -302,6 +306,7 @@ function mountQueue(){
   try{api().setPrepMode(v);}catch(err){window.StewardBridge?.notice?.(err.message);}
  });
  panel.querySelector('[data-queue-wake]').addEventListener('change',e=>api()?.setKeepAwake(e.target.checked));
+ panel.addEventListener('toggle',()=>{if(!panel.open)panel.querySelector('.queue-preferences').open=false;});
  window.addEventListener('steward:whole-audio',render);render();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountQueue,{once:true});else mountQueue();

@@ -49,8 +49,10 @@
   const vault=window.StewardVault;
   let vaultKey=null,vaultMode="checking",vaultCap=false,vaultBusy=false,generated="",restartVault=null,loadVaultConfig=null,authSerial=0,deferredSnapshot=false;
   let vaultRemembered=false,vaultRememberWarning="",autoKeyAttempted=false,regularSelected=false,configKnown=false,inviteDismissedMode="";
+  function clearDriveTabSession(){try{sessionStorage.removeItem('steward.drive.tab-session.v1');}catch{}}
   const deviceScope=uid=>"steward:"+(settings?.projectId||"test")+":"+uid;
   async function forgetDevice(uid){
+    clearDriveTabSession();
     try{await vault?.forgetDeviceKey?.(deviceScope(uid));return true;}catch{return false;}
   }
   async function rememberDevice(uid,session,key,choice,secret=null,pairConsent=false){
@@ -117,6 +119,7 @@
   function vaultError(code){const e=Error("Encrypted sync needs attention.");e.code=code;return e;}
   function encryptedDoc(snap){return snap.exists()&&Boolean(vault?.isEncrypted?.(snap.data())||Object.prototype.hasOwnProperty.call(snap.data()||{},"cipherVersion"));}
   function pauseVault(message){
+    clearDriveTabSession();
     initialized=false;vaultKey=null;vaultRemembered=false;vaultMode="locked";clearGenerated();showConflict(null);clearTimeout(pendingTimer);
     status("Encrypted sync locked",message||"Open Privacy & data and enter your recovery key. Local edits remain on this device.","Sync paused");
     renderVault(message);
@@ -438,21 +441,42 @@
       const driveReady=()=>window.STEWARD_DRIVE_ARCHIVE_ENABLED===true&&!!user&&!!vaultKey&&vaultMode==='unlocked'&&!deleting&&!deletedAccount&&!vaultBusy;
       const verifiedDriveKey=uid=>'steward.drive.verified.v1.'+uid;
       const driveVerified=()=>{try{return driveReady()&&localStorage.getItem(verifiedDriveKey(user.uid))==='1';}catch{return false;}};
-      window.StewardDriveAuth=Object.freeze({available:driveReady,previouslyVerified:driveVerified,async connect(){
+      const rememberDriveKey=uid=>'steward.drive.tab-consent.v1.'+uid;
+      const canRememberSession=()=>driveReady()&&vaultRemembered;
+      const rememberSessionEnabled=()=>{try{return canRememberSession()&&localStorage.getItem(rememberDriveKey(user.uid))==='1';}catch{return false;}};
+      const setRememberSession=v=>{if(v&&!canRememberSession())throw Error('Remember private sync on this trusted device first.');if(!user)return;try{localStorage.setItem(rememberDriveKey(user.uid),v?'1':'0');}catch{throw Error('This browser could not save the preference.');}if(!v)clearDriveTabSession();};
+      function driveContext(){
         if(!driveReady())throw Error('Unlock private sync first.');
         const uid=user.uid,serial=authSerial,key=vaultKey,account=user;
         const valid=()=>driveReady()&&current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&vaultKey===key;
-        const provider=new authApi.GoogleAuthProvider();provider.addScope('https://www.googleapis.com/auth/drive.file');
-        const verified=driveVerified();
-        if(!verified)provider.setCustomParameters({prompt:'consent'});
-        const result=await authApi.reauthenticateWithPopup(account,provider);
-        if(!valid()||result.user.uid!==uid)throw Error('Google account changed.');
-        const accessToken=authApi.GoogleAuthProvider.credentialFromResult(result)?.accessToken;
-        if(!accessToken)throw Error('Drive consent did not provide authorization.');
-        const ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);
-        if(!valid())throw Error('Private sync or account changed.');
-        return {accessToken,ownerKey,valid,verified,markVerified:()=>{if(valid())try{localStorage.setItem(verifiedDriveKey(uid),'1');}catch{}},...window.StewardDriveArchive.envelope(key,uid,valid)};
-      }});
+        const tab=()=>{try{return window.StewardDriveArchive.tabAuthorization(key,uid,()=>valid()&&rememberSessionEnabled(),sessionStorage);}catch{return null;}};
+        async function session(accessToken,expiresAt,verified){
+          const ownerKey=await window.StewardSavedAudio.hash('steward-drive-consent:'+uid);
+          const live=()=>valid()&&Date.now()<expiresAt;
+          if(!live())throw Error('Private sync or account changed.');
+          return {accessToken,expiresAt,ownerKey,valid:live,verified,markVerified:()=>{if(live())try{localStorage.setItem(verifiedDriveKey(uid),'1');}catch{}},
+            rememberToken:async()=>{if(!live()||!rememberSessionEnabled())return false;return (await tab()?.write(accessToken,expiresAt))===true;},
+            ...window.StewardDriveArchive.envelope(key,uid,live)};
+        }
+        return {uid,account,valid,tab,session};
+      }
+      window.StewardDriveAuth=Object.freeze({available:driveReady,previouslyVerified:driveVerified,canRememberSession,rememberSessionEnabled,setRememberSession,clearSession:clearDriveTabSession,
+        async resume(){
+          if(!rememberSessionEnabled()||!driveVerified())return null;
+          const ctx=driveContext(),cached=await ctx.tab()?.read();
+          return cached&&ctx.valid()?ctx.session(cached.accessToken,cached.expiresAt,true):null;
+        },
+        async connect(){
+          const ctx=driveContext(),provider=new authApi.GoogleAuthProvider();provider.addScope('https://www.googleapis.com/auth/drive.file');
+          const verified=driveVerified();
+          if(!verified)provider.setCustomParameters({prompt:'consent'});
+          const result=await authApi.reauthenticateWithPopup(ctx.account,provider);
+          if(!ctx.valid()||result.user.uid!==ctx.uid)throw Error('Google account changed.');
+          const accessToken=authApi.GoogleAuthProvider.credentialFromResult(result)?.accessToken;
+          if(!accessToken)throw Error('Drive consent did not provide authorization.');
+          return ctx.session(accessToken,Date.now()+window.StewardDriveArchive.tabAuthorizationLifetime,verified);
+        }
+      });
       firestore = storeApi.getFirestore(app);
       runTransaction = storeApi.runTransaction;
       getDocFromServer=storeApi.getDocFromServer;
@@ -573,6 +597,7 @@
         pending = false;baseRevision=null;deletedAccount=false;showConflict(null);
         clearTimeout(pendingTimer);
         if (!nextUser) {
+          clearDriveTabSession();
           if(!previousUid){try{const cachedOwner=localStorage.getItem(OWNER_KEY);if(cachedOwner)void forgetDevice(cachedOwner);}catch{}}
           void window.StewardPrivacy?.connect?.(null);
           showButtons(false);

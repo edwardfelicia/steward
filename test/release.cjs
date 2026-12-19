@@ -35,7 +35,7 @@ const ids=["app-version","release-check-status","release-history-list","release-
 const nodes=Object.fromEntries(ids.map(id=>[id,element(id)]));
 nodes["app-version"].dataset.releaseVersion=String(version);
 nodes["screen-updates"].hidden=true;
-let mode="same",calls=[],reloads=0;
+let mode="same",calls=[],reloads=0,pin=null;
 const newer={version:version+1,history:[{version:version+1,date:"2026-12-17",title:"Test release",changes:["Synthetic change"],prs:[]},...manifest.history]};
 const priorHistory=manifest.history.filter(r=>r.version<version);
 const older={version:priorHistory[0].version,history:priorHistory};
@@ -47,9 +47,9 @@ const fetch=async (url,options)=>{
  return {ok:true,json:async()=>value};
 };
 const {MessageChannel}=require("node:worker_threads");let busy=false,applies=0;
-const worker={postMessage(m,ports){applies++;assert.equal(m.type,"STEWARD_APPLY_RELEASE");ports[0].postMessage({ok:true,version:m.version});ports[0].close();}};
+const worker={postMessage(m,ports){applies++;assert.equal(m.type,"STEWARD_APPLY_RELEASE");pin=m.version;ports[0].postMessage({ok:true,version:m.version});ports[0].close();}};
 const navigator={serviceWorker:{getRegistration:async()=>({active:worker,update:async()=>{}})}};
-const window={location:{href:"https://example.test/steward/?private=not-shared",reload(){reloads++}},confirm:()=>true,StewardReaderAudio:{snapshot:()=>({state:busy?"playing":"idle"})},StewardBridge:{saveBeforeUpdate:()=>true}};
+const window={caches:{has:async()=>pin!==null,open:async()=>({match:async()=>({text:async()=>String(pin)})})},location:{href:"https://example.test/steward/?private=not-shared",reload(){reloads++}},confirm:()=>true,StewardReaderAudio:{snapshot:()=>({state:busy?"playing":"idle"})},StewardBridge:{saveBeforeUpdate:()=>true}};
 const context=vm.createContext({window,navigator,MessageChannel,document:{getElementById:id=>nodes[id]||null,createElement:element},URL,Date,AbortController,setTimeout,clearTimeout,fetch});
 vm.runInContext(read("release-info.js"),context);
 const status=nodes["release-check-status"],reload=nodes["release-reload"],list=nodes["release-history-list"];
@@ -67,6 +67,9 @@ const status=nodes["release-check-status"],reload=nodes["release-reload"],list=n
  assert.equal(reload.hidden,false);
  assert.equal(nodes["app-version"].dataset.releaseVersion,String(version),"Published version cannot relabel the loaded app");
  assert.equal(reloads,0,"Update never reloads automatically");
+ mode="same";pin=version-1;await window.StewardRelease.check();
+ assert.match(status.textContent,/still installed for normal refresh/);assert.equal(reload.hidden,false);
+ pin=null;mode="newer";await window.StewardRelease.check();
  busy=true;await window.StewardRelease.apply();assert.equal(reloads,0);assert.equal(applies,0);assert.match(status.textContent,/Pause playback/);
  busy=false;await window.StewardRelease.apply();assert.equal(reloads,1);assert.equal(applies,1);
  mode="older";await window.StewardRelease.check();

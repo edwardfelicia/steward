@@ -154,7 +154,6 @@
           <input id="books-digital-upload" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" data-id="${esc(book.id)}">
         </label>
         <button class="btn secondary" type="button" data-file-action="drive-pick" data-id="${esc(book.id)}">Choose from Drive</button>
-        <button class="btn primary" type="button" data-file-action="open" data-id="${esc(book.id)}">Continue scheduled reading</button>
       </div>
       <details class="books-detail-toggle"><summary>Manage device copy</summary><div class="worship-actions"><button class="btn text" type="button" data-file-action="export" data-id="${esc(book.id)}">Export device copy</button><button class="btn text" type="button" data-file-action="remove" data-id="${esc(book.id)}">Remove device copy</button></div></details>
       <p class="books-hint">Last attached file size: ${book.mediaSize?(book.mediaSize/1048576).toFixed(1)+" MB":"none recorded"}.
@@ -163,13 +162,6 @@
         <summary>Private Google Drive book files</summary>
         <p class="books-hint" data-book-drive-status role="status">Connect your Drive to check private archives.</p>
         <button class="btn text" type="button" data-tab="storage">Storage &amp; sync settings</button>
-        <details class="books-detail-toggle"><summary>Connection and automatic backup preferences</summary>
-        <div class="worship-actions">
-          <button class="btn secondary" type="button" data-file-action="drive-connect" data-id="${esc(book.id)}">Connect &amp; test Drive</button>
-          <button class="btn text" type="button" data-file-action="drive-disconnect" data-id="${esc(book.id)}" hidden>Disconnect Drive</button>
-        </div>
-        <label><input type="checkbox" data-book-drive-auto disabled> Automatically back up my attached books</label>
-        <p class="books-hint">New signed-in and verified attachments are backed up after opt-in. Back up your entire library in Storage &amp; sync once for older attachments. Only lawful private copies. Other devices fetch the matching book when needed.</p></details>
         <div class="worship-actions">
           <button class="btn secondary" type="button" data-file-action="drive-backup" data-id="${esc(book.id)}" disabled>Backup &amp; verify this book</button>
           <button class="btn secondary" type="button" data-file-action="drive-download" data-id="${esc(book.id)}" disabled>Download from Drive</button>
@@ -321,11 +313,6 @@
     }
   }
   root.addEventListener("change",async event=>{
-    if(event.target.matches?.('[data-book-drive-auto]')){
-      const box=event.target,drive=window.StewardDriveArchive;
-      if(box.checked&&!window.confirm('Automatically encrypt and back up your lawful attached EPUB/PDF files to personal Drive? This includes new signed-in attachments and previously verified files. Older local files can be included together in the library backup review. Original files stay on your device. This uses your Drive quota, not Firebase Storage.')){box.checked=false;return;}
-      try{drive.setBookAuto(box.checked);}catch(e){notice(e.message);refreshControls();}return;
-    }
     if(!["books-digital-upload","books-quick-epub-upload"].includes(event.target.id))return;
     const input=event.target,file=input.files?.[0],id=input.dataset.id;input.value="";
     if(!file)return;
@@ -351,10 +338,6 @@
         const file=await drive.pickBookFile();check(t);
         if(file){if(id)await saveFile(file,id);else await importQuick(file);}
       }
-      else if(action==="drive-connect"){
-        if(!drive.status().previouslyVerified&&!window.confirm('Connect your Google Drive with limited file access? Steward will upload, read, verify and trash a tiny synthetic encrypted test file. No personal book or narration is used for the test.'))return;
-        await drive.connect();
-      }else if(action==="drive-disconnect")drive.disconnect();
       else if(action==="drive-retry")drive.retryBooks();
       else if(action==="drive-backup"){
         if(!window.confirm('Back up and verify this exact EPUB/PDF using your unlocked private-sync key and personal Drive? Only use a lawful private copy. The original stays local.'))return;
@@ -379,14 +362,12 @@
   let controlRun=0;
   async function refreshControls(){
     const n=++controlRun,panel=root.querySelector?.('#book-drive-details');if(!panel)return;
-    const getButton=action=>panel.querySelector('[data-file-action="'+action+'"]'),connect=getButton('drive-connect'),id=connect?.dataset.id;
+    const getButton=action=>panel.querySelector('[data-file-action="'+action+'"]'),id=getButton('drive-backup')?.dataset.id;
     const s=window.StewardDriveArchive?.status(),book=bookById(id);if(!s||!book)return;
-    const status=panel.querySelector('[data-book-drive-status]'),box=panel.querySelector('[data-book-drive-auto]'),fileStatus=panel.querySelector('[data-book-drive-file-status]');
+    const status=panel.querySelector('[data-book-drive-status]'),fileStatus=panel.querySelector('[data-book-drive-file-status]');
     const busy=s.bookBusy||s.active||s.connecting;
-    status.textContent=(s.bookNotice||s.notice||'Sign in, unlock private sync, and connect Drive.')+(s.connected?' '+s.bookCount+' archived book file(s), '+(s.bookBytes/1048576).toFixed(1)+' MiB.'+(s.freeBytes!==null?' Drive available: '+(s.freeBytes/1048576).toFixed(1)+' MiB.':''):'');
-    connect.hidden=s.connected;connect.disabled=!s.configured||!s.available||s.connecting;connect.textContent=s.connecting?'Connecting Drive…':s.previouslyVerified?'Reconnect Drive':'Connect & test Drive';
-    getButton('drive-disconnect').hidden=!s.connected&&!s.connecting;
-    getButton('drive-retry').hidden=!s.connected||!s.bookPaused;box.checked=!!s.bookAuto;box.disabled=!s.connected;
+    status.textContent=s.connected?'Private Drive connected.':s.previouslyVerified?'Reconnect in Account & sync to use this backup.':'Connect Drive in Account & sync.';
+    getButton('drive-retry').hidden=!s.connected||!s.bookPaused;
     getButton('drive-backup').disabled=true;getButton('drive-download').disabled=true;getButton('drive-trash').disabled=!s.connected||!book.driveFileDigest||busy;
     try{
       const r=await get(id),match=s.connected&&book.driveFileDigest?await window.StewardDriveArchive.matchingBook(id):null;if(n!==controlRun||!panel.isConnected)return;
