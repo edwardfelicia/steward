@@ -216,9 +216,55 @@ function bookAudioState(id){
  const rows=matchingBookJobs(book);
  return book.narrationVoice?rows.find(j=>j.voice===book.narrationVoice)||null:rows.find(j=>j.state==='ready')||rows.find(j=>['preparing','queued'].includes(j.state))||rows[0]||null;
 }
+// One voice inventory for the prominent book card and the existing review dialog.
+// Choosing or previewing a draft voice does not start preparation, change saved
+// audio, or persist a new per-book preference before explicit confirmation.
+function bookVoiceChoices(book){
+ const rows=matchingBookJobs(book),voices=new Map();
+ for(const v of window.StewardNeuralSpeech?.voices?.()||[])if(v.voiceURI.startsWith('kokoro:'))voices.set(v.voiceURI.slice(7),{...v,installed:true});
+ for(const j of rows)if(!voices.has(j.voice))voices.set(j.voice,{name:voiceName(j.voice),lang:j.voice[0]==='a'?'en-US':'en-GB',voiceURI:'kokoro:'+j.voice,installed:false});
+ return {rows,voices};
+}
+function defaultBookVoice(book,voices,wanted){
+ for(const v of [wanted,book.narrationVoice,bookAudioState(book.id)?.voice,'am_michael'])if(voices.has(v))return v;
+ return voices.keys().next().value||'';
+}
+function voiceOptions(select,voices,rows){
+ const signature=JSON.stringify([...voices].map(([k,v])=>[k,v.name,v.lang,v.installed,rows.find(j=>j.voice===k)?.state]));
+ if(select.dataset.voiceSignature===signature)return;
+ const nodes=[];
+ for(const [key,v] of voices){const opt=document.createElement('option'),job=rows.find(j=>j.voice===key);opt.value=key;opt.textContent=v.name+' ('+v.lang+')'+(job?.state==='ready'?' — ready':job?.state==='paused'?' — saved progress':'');nodes.push(opt);}
+ if(!nodes.length){const opt=document.createElement('option');opt.value='';opt.textContent='Download natural voices';nodes.push(opt);}
+ select.dataset.voiceSignature=signature;select.replaceChildren(...nodes);
+}
+const frontOwner='book-voice-preview';
+let frontDraft=null,frontNotice='',frontAudioSignature='';
+function stopFrontPreview(){const a=window.StewardReaderAudio;if(a?.snapshot().owner===frontOwner)a.stopOwner(frontOwner);}
+function frontVoiceCard(){
+ const card=document.querySelector('[data-book-voice-card]'),book=window.StewardBridge?.snapshot?.().books?.find(b=>b.id===card?.dataset.bookVoiceCard),epoch=store.status().epoch;
+ const a=window.StewardReaderAudio,engine=window.StewardNeuralSpeech;
+ if(!card||!book||!a){frontDraft=null;frontNotice='';stopFrontPreview();return;}
+ if(frontDraft?.id!==book.id||frontDraft.epoch!==epoch){frontDraft={id:book.id,epoch,voice:book.narrationVoice||bookAudioState(book.id)?.voice||''};frontNotice='';stopFrontPreview();}
+ const select=card.querySelector('[data-book-voice-picker]'),preview=card.querySelector('[data-book-voice-preview]'),prepare=card.querySelector('[data-book-audiobook]'),download=card.querySelector('[data-book-voice-download]'),status=card.querySelector('[data-book-voice-status]');
+ const {rows,voices}=bookVoiceChoices(book);frontDraft.voice=defaultBookVoice(book,voices,frontDraft.voice);
+ const wanted=frontDraft.voice,choice=voices.get(wanted),job=rows.find(j=>j.voice===wanted),ready=job?.state==='ready',running=['queued','preparing'].includes(job?.state),pct=jobPercent(job||{});
+ voiceOptions(select,voices,rows);select.value=wanted;select.disabled=!voices.size;
+ const snap=a.snapshot(),previewing=snap.owner===frontOwner&&['playing','buffering','preparing','paused'].includes(snap.state),otherActive=snap.owner!==frontOwner&&!!snap.owner&&!snap.preview&&['playing','buffering','preparing'].includes(snap.state);
+ const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
+ preview.disabled=!choice?.installed||otherActive;text(preview,previewing?'Stop preview':'Preview voice');
+ prepare.hidden=false;prepare.disabled=!wanted||(!choice?.installed&&!ready&&!running)||(ready&&!a.voices().some(v=>v.voiceURI==='kokoro:'+wanted));
+ text(prepare,ready?'Use this voice':running?'Review preparation':job?.state==='paused'?'Resume audiobook':'Prepare audiobook');
+ const pack=engine?.status?.();download.hidden=!!choice?.installed||!!ready;download.disabled=!!pack?.installing||!engine?.supported;text(download,pack?.installing?'Downloading voices…':'Download natural voices');
+ const summary=pack?.installing?(pack.notice||'Downloading natural voices…'):frontNotice||(otherActive?'Stop current playback before previewing another voice.':ready?'Audio ready for this voice.':running?'Preparation '+(pct===null?'in progress':pct+'% complete')+'.':job?.state==='paused'?'Saved preparation can resume.':choice?.installed?'Preview the voice, then prepare audio. Existing saved voices are kept.':'Download natural voices to preview and prepare audio.');
+ text(status,summary);
+ select.onchange=()=>{frontNotice='';frontDraft.voice=select.value;stopFrontPreview();frontVoiceCard();};
+ preview.onclick=()=>{const current=a.snapshot();if(current.owner===frontOwner&&['playing','buffering','preparing','paused'].includes(current.state)){frontNotice='';stopFrontPreview();frontVoiceCard();return;}const v=window.StewardNeuralSpeech?.voices?.().find(v=>v.voiceURI==='kokoro:'+frontDraft?.voice);if(!v||!card.isConnected)return;frontNotice='';a.preview(frontOwner,a.voiceKey(v));frontVoiceCard();};
+ download.onclick=()=>{frontNotice='';stopFrontPreview();void engine?.install?.();};
+}
 let audiobookDialog=null;
-function openAudiobook(id){
+function openAudiobook(id,requestedVoice){
  if(audiobookDialog?.open)return;
+ stopFrontPreview();
  const book=window.StewardBridge?.snapshot?.().books?.find(b=>b.id===id);if(!book||book.type!=='epub')return;
  const audio=window.StewardReaderAudio,engine=window.StewardNeuralSpeech,reader=window.StewardLocalReader,epoch=store.status().epoch;
  const dialog=document.createElement('dialog');audiobookDialog=dialog;dialog.className='modal audiobook-dialog';dialog.setAttribute('aria-labelledby','audiobook-title');
@@ -227,18 +273,14 @@ function openAudiobook(id){
  $('.audiobook-book').textContent=book.title;
  const current=()=>window.StewardBridge?.snapshot?.().books?.find(b=>b.id===id);
  const valid=()=>dialog.open&&store.status().epoch===epoch&&!!current();
- let phase='choose',approval=null,wanted=book.narrationVoice||bookAudioState(id)?.voice||'',signature='',previewing=false;
+ let phase='choose',approval=null,wanted=requestedVoice||book.narrationVoice||bookAudioState(id)?.voice||'',previewing=false;
  function stopPreview(){if(audio.snapshot().owner==='audiobook-preview')audio.stopOwner('audiobook-preview');previewing=false;}
  function setMessage(text){status.textContent=text;}
  function refresh(){
   if(!valid()){if(dialog.open)dialog.close();return;}
   if(phase!=='choose')return;
-  const b=current(),rows=matchingBookJobs(b),installed=engine?.voices?.()||[],voices=new Map();
-  for(const v of installed)if(v.voiceURI.startsWith('kokoro:'))voices.set(v.voiceURI.slice(7),{...v,installed:true});
-  for(const j of rows){if(!voices.has(j.voice))voices.set(j.voice,{name:voiceName(j.voice),lang:j.voice[0]==='a'?'en-US':'en-GB',voiceURI:'kokoro:'+j.voice,installed:false});}
-  if(!voices.has(wanted))wanted=voices.has(b.narrationVoice)?b.narrationVoice:voices.has('am_michael')?'am_michael':voices.keys().next().value||'';
-  const sig=JSON.stringify([...voices].map(([k,v])=>[k,v.name,v.installed,rows.find(j=>j.voice===k)?.state]));
-  if(sig!==signature){const nodes=[];for(const [key,v] of voices){const opt=document.createElement('option'),job=rows.find(j=>j.voice===key);opt.value=key;opt.textContent=v.name+' ('+v.lang+')'+(job?.state==='ready'?' — ready':job?.state==='paused'?' — saved progress':'');nodes.push(opt);}if(!nodes.length){const opt=document.createElement('option');opt.value='';opt.textContent='Download natural voices';nodes.push(opt);}select.replaceChildren(...nodes);signature=sig;}
+  const b=current(),{rows,voices}=bookVoiceChoices(b);
+  wanted=defaultBookVoice(b,voices,wanted);voiceOptions(select,voices,rows);
   select.value=wanted;select.disabled=!voices.size;
   const job=rows.find(j=>j.voice===wanted),choice=voices.get(wanted),pct=jobPercent(job||{}),ready=job?.state==='ready',running=['preparing','queued'].includes(job?.state);
   const canPlay=audio.voices().some(v=>v.voiceURI==='kokoro:'+wanted);
@@ -289,9 +331,11 @@ function openAudiobook(id){
 }
 // One live local readiness view for library choices and the selected book.
 function decorateReadiness(){
+ frontVoiceCard();
  const jobs=window.StewardLocalReader?.queueStatus?.(),records=store.list(),books=window.StewardBridge?.snapshot?.().books||[];
  for(const button of document.querySelectorAll('[data-book-audiobook]')){
   const job=bookAudioState(button.dataset.bookAudiobook),pct=jobPercent(job||{});
+  if(button.closest('[data-book-voice-card]'))continue;
   button.hidden=job?.state==='ready';
   const label=job?.state==='paused'?'Resume audiobook':['preparing','queued'].includes(job?.state)?'Preparing audiobook'+(pct===null?'':' · '+pct+'%'):'Prepare audiobook';
   if(button.textContent!==label)button.textContent=label;
@@ -329,6 +373,15 @@ function decorateReadiness(){
 const root=document.getElementById('books-root');if(root){new MutationObserver(()=>{decorateBooks();decorateReadiness();}).observe(root,{childList:true,subtree:true});}
 store.subscribe(()=>{decorateBooks();decorateReadiness();});
 window.addEventListener('steward:whole-audio',decorateReadiness);
+window.addEventListener('steward:voices',frontVoiceCard);
+window.addEventListener('steward:narration-owner',()=>{frontDraft=null;frontNotice='';stopFrontPreview();frontVoiceCard();});
+window.StewardReaderAudio?.subscribe(s=>{
+ const active=['playing','buffering','preparing','paused'].includes(s.state),signature=JSON.stringify([s.owner,active,s.state==='error',s.preview]);
+ if(signature===frontAudioSignature)return;frontAudioSignature=signature;
+ if(s.owner===frontOwner&&s.state==='error')frontNotice=s.message||'Voice preview unavailable.';
+ frontVoiceCard();
+});
+
 // Prompt only after an explicit, real completion transition, never after narration or a rounded percentage.
 const seen=new Set();let cleanupDialog=null;
 function completed(book){const sessions=book?.plan?.sessions||[];return sessions.length>0&&sessions.every(s=>book.completed?.[s.id]);}
