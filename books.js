@@ -311,11 +311,10 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button type="button" class="btn primary" data-book-action="read-session"
             data-session="${esc(current.id)}">${book.type==="physical"?"Track this reading":"Continue reading"} →</button>
           ${book.type==="epub"?`<button type="button" class="btn secondary" data-book-action="listen" data-session="${esc(current.id)}">Listen</button>`:""}
-          <button type="button" class="btn secondary" data-book-action="mark"
-            data-session="${esc(current.id)}">Mark finished ✓</button>
+          ${book.type==="physical"?`<button type="button" class="btn secondary" data-book-action="mark" data-session="${esc(current.id)}">Mark finished ✓</button>`:`<details class="books-inline-complete"><summary>More reading actions</summary><button type="button" class="btn text" data-book-action="mark" data-session="${esc(current.id)}">Mark finished ✓</button></details>`}
         </div>
         ${book.type==="epub"&&book.plan.outlineId?
-          '<p class="books-hint">Your EPUB position and reading progress save automatically as you read. No page numbers or section setup needed.</p>':
+          '<p class="books-hint">Your place is saved automatically.</p>':
           `<form id="books-session-progress-form" class="books-session-progress">
           <label for="books-progress-page">Page reached
             <input id="books-progress-page" name="page" type="number" min="0" max="100000"
@@ -325,7 +324,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
               value="${progress}" placeholder="0"></label>
           <button class="btn secondary" type="submit">Save my place</button>
         </form>`}
-        <p class="books-hint">Stop anytime. This stays your next reading until you explicitly finish it.</p>
+        
       </div>`:
       all.length?`<div class="books-current"><strong>Plan complete.</strong>
         <p>Your checkmarks are saved. Revisit your sessions anytime.</p></div>`:
@@ -568,7 +567,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(kind==="audiobook"||kind==="audio-settings"){
       window.StewardSavedAudioUI?.openAudiobook?.(book.id);return;
     }
-    if(kind==="listen"){await listenBook(book,book.narrationVoice,button.dataset.session);return;}
+    if(kind==="listen"){await listenBook(book,book.narrationVoice||window.StewardSavedAudioUI?.bookAudioState?.(book.id)?.voice,button.dataset.session);return;}
     if(kind==="read-free"){try{await window.StewardBookFiles?.readBook?.(book.id);}catch(error){notice(error.message);}return;}
     if(kind==="manage-audio"){
       if(!window.StewardSavedAudio?.bookSummary?.(book.id)?.count){notice("No saved narration for this book on this device.");return;}
