@@ -58,6 +58,25 @@ jobs:
           node test/privacy.cjs
           node test/privacy-deletion.cjs
           node test/cloud-guard.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore generated public voice previews
+        id: voice-previews
+        uses: actions/cache@v4
+        with:
+          path: assets/voice-previews-v1
+          key: voice-previews-v1-${{ hashFiles('scripts/build_voice_previews.cjs', 'reader-neural.js', 'reader-neural-worker.js', 'vendor/kokoro/manifest.json') }}
+      - name: Install pinned preview builder
+        if: steps.voice-previews.outputs.cache-hit != 'true'
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Generate public voice clips locally
+        if: steps.voice-previews.outputs.cache-hit != 'true'
+        run: node scripts/build_voice_previews.cjs
+      - name: Verify all voice clips
+        run: node scripts/build_voice_previews.cjs --check
       - name: Stage site
         run: |
           mkdir -p _site/assets/bibles _site/vendor
@@ -66,6 +85,7 @@ jobs:
           cp -r vendor/kokoro _site/vendor/
           cp assets/icon-192.png assets/icon-512.png assets/baptist-catechism-1695.json assets/lbcf-1689.json _site/assets/
           cp assets/bibles/*.json _site/assets/bibles/
+          cp -r assets/voice-previews-v1 _site/assets/
           touch _site/.nojekyll
       - name: Configure Pages
         uses: actions/configure-pages@v5
