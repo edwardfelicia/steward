@@ -347,7 +347,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
           <button class="btn secondary" type="submit">Save my note</button>
         </form>
       </details>
-      <details class="quiet-gear" id="books-admin-details" ${!adminDismissed&&(!all.length||preparedPrompt?.bookId===book.id||preview?.bookId===book.id)?"open":""}><summary>Book settings</summary>
+      <details class="quiet-gear" id="books-admin-details" ${!adminDismissed&&(!all.length&&book.type!=="epub"||preparedPrompt?.bookId===book.id||preview?.bookId===book.id)?"open":""}><summary>Book settings</summary>
       ${book.type==="epub"?`<div class="worship-actions books-reading-actions"><button type="button" class="btn secondary" data-book-action="audio-settings">Narration voice &amp; preparation</button><button type="button" class="btn secondary" data-book-action="manage-audio">Manage saved audio</button></div>`:""}
       <details class="books-detail-toggle" id="books-schedule-details">
         <summary>Reading days and schedule · ${esc((book.startDate||today))}

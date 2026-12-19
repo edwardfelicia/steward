@@ -192,3 +192,7 @@ body>#narration-queue:not([open]) .narration-queue-body{display:none}
 
 .whole-voice-choice{display:grid;gap:6px;font-size:12px;font-weight:650;margin:12px 0 8px;color:var(--rt-ink)}
 .whole-voice-choice select{max-width:100%;width:100%;min-height:44px;padding:8px 10px;background:var(--rt-bg);color:var(--rt-ink);border:1px solid var(--rt-line);border-radius:9px;font:inherit}
+
+/* Keep routine playback focused on the transport and synchronized position. */
+.reader-tools[data-has-text="true"][data-audio-alert="false"]>.reader-audio-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.reader-audiobook-shortcut{width:100%;min-height:44px;margin:8px 0}

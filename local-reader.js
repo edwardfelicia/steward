@@ -633,7 +633,7 @@
     if(kind!=="epub")throw Error("Only EPUB and PDF are supported.");
     const element=asDialog();
     const preferred=opts.narrationVoice&&window.StewardReaderAudio?.voices().find(v=>v.voiceURI==='kokoro:'+opts.narrationVoice);
-    window.StewardReaderAudio?.setBookContext?.(opts.bookId||null,preferred?window.StewardReaderAudio.voiceKey(preferred):null);
+    window.StewardReaderAudio?.setBookContext?.(opts.bookId||null,preferred?window.StewardReaderAudio.voiceKey(preferred):opts.narrationVoice?'kokoro:'+opts.narrationVoice+'|'+(opts.narrationVoice[0]==='a'?'en-US':'en-GB'):null);
     active={kind:"epub",playOnOpen:!!opts.listen,session:opts.session||null,
       onPosition:opts.onPosition,onProgress:opts.onProgress,
       onMap:opts.onMap,onComplete:opts.onComplete,

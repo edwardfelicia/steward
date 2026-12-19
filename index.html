@@ -656,7 +656,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v52</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v53</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Update now</button><button type="button" class="btn text" id="release-later" hidden>Remind me later</button></div>
           <p class="ds-hint">Install an update to change the version used on normal refreshes. Steward pauses resumable background work for you; saved checkpoints remain.</p>
         </section>
@@ -809,7 +809,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="52" title="View app version and release history">Steward · v52</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="53" title="View app version and release history">Steward · v53</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
 
   <dialog id="release-install-dialog" class="modal" aria-labelledby="release-install-title">
@@ -1683,11 +1683,11 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         '<h3>'+escapeHtml(focus.title)+'</h3>'+
         '<div class="today-focused-actions">'+
         '<button type="button" class="btn primary" data-action="toggle-item" data-id="'+escapeHtml(focus.id)+'">Mark done ✓</button>'+
-        '<button type="button" class="btn secondary" data-action="edit-task" data-id="'+escapeHtml(focus.id)+'">Edit</button>'+
-        '<button type="button" class="btn text" data-action="move-task" data-id="'+escapeHtml(focus.id)+'">Save for Later</button></div></article>':
+        '<details class="quiet-gear today-task-options"><summary>Task options</summary><button type="button" class="btn secondary" data-action="edit-task" data-id="'+escapeHtml(focus.id)+'">Edit</button>'+
+        '<button type="button" class="btn text" data-action="move-task" data-id="'+escapeHtml(focus.id)+'">Save for Later</button></details></div></article>':
         '<div class="today-all-done">Nothing else planned. Add an item only if you want to.</div>')+
-      (others.length?'<div class="today-other-tasks"><span class="section-overline">ANY ORDER · '+others.length+' MORE</span>'+
-        '<div class="today-quick-list">'+others.map(itemRow).join('')+'</div></div>':'')+
+      (others.length?'<details class="today-other-tasks"><summary>'+others.length+' more priorit'+(others.length===1?'y':'ies')+'</summary>'+
+        '<div class="today-quick-list">'+others.map(itemRow).join('')+'</div></details>':'')+
       finished+
       '<div class="today-priority-bottom"><button type="button" class="btn secondary" data-action="add-task">+ Add a priority</button>'+
       '<span class="ds-hint">Your energy choice is guidance, not a task limit.</span></div></section>';
@@ -1787,12 +1787,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       return;
     }
     const book=renderTodayBookQueue(),presence=window.StewardDiscipleship?.presenceToday?.()||'';
-    const study=state.discipleship.modules.confession&&state.worship.options.privateEnabled?
-      '<section class="panel today-study-link"><div><h2>Optional study</h2><p>Continue the confession in Worship or explore independent personal study.</p></div><button type="button" class="btn secondary" data-tab="study">Personal study →</button></section>':"";
     const empty=!state.settings.personalRhythm&&!state.settings.familyRhythm&&
       !state.settings.booksEnabled&&!state.settings.presenceRhythm&&!state.settings.responsibilitiesEnabled;
     content.innerHTML='<div class="today-stack">'+
-      (sunday?renderRoutines(d):book+presence+study+
+      (sunday?renderRoutines(d):book+presence+
         (empty?'<section class="panel today-start-bible"><span class="section-overline">YOUR BIBLE</span><h2>Continue reading Scripture</h2><p>Your independent reading place is saved on this device.</p>'+
           '<button type="button" class="btn primary" data-open-bible="true">Open Bible →</button></section>':'')+
         renderPriorities(d))+

@@ -215,7 +215,8 @@
         !hasText?unavailable:!s.voice?(s.prefs.voice?'Selected voice unavailable. Open Voice & playback to choose another.':'No on-device English voice yet. Open Voice & playback, then Refresh voices or install a voice pack.'):
         'Ready - '+s.voice.name+' ('+s.voice.lang+'). Reading checkmarks stay manual.';
       const text=own&&s.message?s.message:fallback;
-      controls.dataset.audioAlert=String((own&&['error','buffering','preparing'].includes(s.state))||(!s.voice&&hasText));
+      controls.dataset.audioAlert=String((own&&['error','buffering','preparing','ended'].includes(s.state))||(!s.voice&&hasText)||own&&/sleep timer finished/i.test(s.message||''));
+      controls.dataset.hasText=String(hasText);
       if(status.textContent!==text)status.textContent=text;
       progress.hidden=!own||!s.total||s.preview;
       if(own&&s.total&&!s.preview){
@@ -347,7 +348,7 @@
     sheetBody.append(appearanceHost,settings,savedPanel);
     settings.id=prefix+'-voice-settings';settings.open=true;settings.hidden=true;
     appearanceHost.hidden=false;
-    if(kind==='book'){const card=controls.querySelector('[data-whole-card]');if(card){const wrapper=document.createElement('details');wrapper.className='reader-advanced reader-whole-options';wrapper.innerHTML='<summary>Whole-book recording options</summary>';card.before(wrapper);wrapper.append(card);}button('follow').textContent='Recenter';button('follow').classList.add('reader-recenter');progress.append(button('follow'));}
+    if(kind==='book'){const card=controls.querySelector('[data-whole-card]');if(card){const wrapper=document.createElement('details');wrapper.className='reader-advanced reader-whole-options';wrapper.innerHTML='<summary>Whole-book recording options</summary>';card.before(wrapper);wrapper.append(card);const shortcut=document.createElement('button');shortcut.type='button';shortcut.className='reader-audiobook-shortcut';shortcut.textContent='Audiobook preparation';shortcut.onclick=()=>{const id=source?.catalog?.bookId;if(id)window.StewardSavedAudioUI?.openAudiobook?.(id);};wrapper.before(shortcut);const sync=()=>{shortcut.hidden=!source?.catalog?.bookId;};audio.subscribe(sync);window.addEventListener('steward:whole-audio',sync);}button('follow').textContent='Recenter';button('follow').classList.add('reader-recenter');progress.append(button('follow'));}
     else settings.querySelector('.reader-settings-scroll').prepend(progress);
     if(kind==='bible'){
       // Keep book/chapter navigation visible, but place translation and availability with settings.

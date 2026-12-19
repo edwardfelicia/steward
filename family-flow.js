@@ -47,11 +47,9 @@ function overview(p){
    '<p class="ds-hint">'+[options.d.modules.hymn?esc(options.currentHymn?.title||"Choose a hymn"):"",options.d.modules.catechism?"Baptist Catechism Q"+options.number:""].filter(Boolean).join(" · ")+'</p>'+
    '<div class="worship-actions family-primary-actions">'+
      '<button type="button" class="btn primary" data-family-flow="start">'+(step>0?"Resume family worship":"Begin family worship")+' →</button>'+
-     '<button type="button" class="btn secondary" data-family-flow="prepare">Prepare session</button>'+
-
-   '</div><p class="ds-hint">'+steps.join(" → ")+'</p>'+
+   '</div>'+
    '</section>'+
-   '<details class="quiet-gear" id="family-worship-options"><summary>More worship options</summary><button type="button" class="btn text" data-family-flow="share">Share public view ↗</button>'+
+   '<details class="quiet-gear" id="family-worship-options"><summary>Session settings</summary><p class="ds-hint">'+steps.join(" → ")+'</p><button type="button" class="btn secondary" data-family-flow="prepare">Edit session preparation</button><button type="button" class="btn text" data-family-flow="share">Share public view ↗</button>'+
    (options.d.modules.hymn||options.d.modules.catechism?'<details class="worship-detail family-flow-practice"><summary>Practice more hymns or catechism questions</summary>'+(disciple().hymn?.()||"")+(disciple().catechism?.()||"")+'</details>':"")+
    (options.d.modules.prayer?'<details class="worship-detail family-flow-practice"><summary>Family prayer requests</summary>'+(disciple().prayer?.("family")||"")+'</details>':"")+'</details>';
 }
@@ -93,11 +91,11 @@ function stageContent(p){
    '<p class="family-reading-title">'+esc(opt.currentHymn?.title||"Choose a hymn")+
    '</p><p>'+esc(opt.currentHymn?.author||"")+'</p>'+
    '<div class="family-hymn-words">'+hymnMarkup(opt.currentHymn)+'</div>'+
-   '<div class="worship-actions"><button class="btn secondary" type="button" data-family-flow="hymn-previous">← Hymn</button>'+
+   '<details class="quiet-gear" id="family-hymn-options"><summary>Hymn options</summary><div class="worship-actions"><button class="btn secondary" type="button" data-family-flow="hymn-previous">← Hymn</button>'+
    '<button class="btn secondary" type="button" data-family-flow="hymn-next">Next hymn →</button>'+
    '<button class="btn secondary" type="button" data-family-flow="practice-hymn">'+
     (opt.currentHymn&&opt.d.hymns.practice?.[opt.currentHymn.id]?.days?.includes(bridge.dayKey())?
-       "Undo today's hymn practice ✓":"Practiced hymn today ✓")+'</button></div>';
+       "Undo today's hymn practice ✓":"Practiced hymn today ✓")+'</button></div></details>';
  if(n==="Scripture")return '<h2>Read the Word.</h2><p class="family-reading-title">'+esc(p.ref)+'</p>'+
    '<button type="button" class="btn primary" data-worship-action="read-bible" data-id="'+esc(p.id)+'">Open Scripture →</button>'+
    (opt.prep.explanation?'<details class="worship-detail"><summary>My leader notes · private</summary>'+
@@ -110,11 +108,11 @@ function stageContent(p){
    '<span class="ds-status">QUESTION '+opt.number+' OF 114</span>'+
    '<p class="family-reading-title">'+esc(opt.question?.question||"Loading catechism question…")+'</p>'+
    '<details class="worship-detail"><summary>Show answer</summary><p class="ds-reading">'+esc(opt.question?.answer||"")+'</p></details>'+
-   '<div class="worship-actions"><button type="button" class="btn secondary" data-family-flow="catechism-previous">← Question</button>'+
+   '<details class="quiet-gear" id="family-catechism-options"><summary>Catechism options</summary><div class="worship-actions"><button type="button" class="btn secondary" data-family-flow="catechism-previous">← Question</button>'+
    '<button type="button" class="btn secondary" data-family-flow="catechism-next">Next question →</button>'+
    '<button type="button" class="btn secondary" data-family-flow="practice-catechism">'+
       (opt.d.catechism.practice?.[opt.number]?.days?.includes(bridge.dayKey())?
-        "Undo today's practice ✓":"Practiced question today ✓")+'</button></div>';
+        "Undo today's practice ✓":"Practiced question today ✓")+'</button></div></details>';
  return '<h2>Pray together.</h2>'+
    (opt.prep.prayerCue?'<details class="worship-detail"><summary>My prayer preparation · private</summary>'+
      '<p class="ds-reading">'+esc(opt.prep.prayerCue)+'</p></details>':"")+
