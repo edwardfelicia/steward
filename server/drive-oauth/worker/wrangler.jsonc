@@ -1,0 +1,40 @@
+{
+  "name": "steward-drive-auth",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-19",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": {
+    "enabled": false,
+    "logs": {
+      "enabled": false
+    },
+    "traces": {
+      "enabled": false
+    }
+  },
+  "vars": {
+    "DRIVE_OAUTH_ENABLED": "false",
+    "FIREBASE_PROJECT_ID": "steward-4b721"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DRIVE_GRANTS",
+        "class_name": "DriveGrant"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "DriveGrant"
+      ]
+    }
+  ]
+}
