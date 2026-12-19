@@ -63,6 +63,7 @@
         <button type="button" data-ra="back" aria-label="Back approximately 10 seconds">Back ~10s</button>
         <button type="button" data-ra="play" class="reader-play" aria-label="Read aloud">Listen</button>
         <button type="button" data-ra="forward" aria-label="Forward approximately 10 seconds">Forward ~10s</button>
+        <button type="button" data-ra="voice-quick" aria-label="Narration voice and audio preparation">Voice</button>
       </div>
       <p class="reader-audio-status" data-ra-status role="status" aria-live="polite"></p>
       <div class="reader-audio-progress" hidden>
@@ -209,6 +210,8 @@
       button('back').textContent='Back '+(natural?'':'~')+s.prefs.skip+'s';button('forward').textContent='Forward '+(natural?'':'~')+s.prefs.skip+'s';
       button('back').setAttribute('aria-label','Back '+(natural?'':'approximately ')+s.prefs.skip+' seconds');button('forward').setAttribute('aria-label','Forward '+(natural?'':'approximately ')+s.prefs.skip+' seconds');
       button('preview').disabled=!s.supported||!s.voice;
+      button('preview').textContent=own&&s.preview&&['playing','buffering','preparing','paused'].includes(s.state)?'Stop preview':'Preview voice';
+      button('voice-quick').disabled=!hasText;
       button('selection').disabled=!hasText||!s.supported||!s.voice;
       button('previous').textContent=kind==='bible'?'Previous verse':'Previous paragraph';button('next').textContent=kind==='bible'?'Next verse':'Next paragraph';
       const fallback=!s.supported?'Read Aloud is not supported in this browser. Reading settings still work.':
@@ -257,7 +260,9 @@
       if(action==='prepare'){const data=sourceForPlay();if(data)audio.prepareReading(data);return;}
       if(action==='cancel-prepare'){if(own)audio.pause('Preparation cancelled. Completed audio is kept temporarily.');return;}
       if(action==='follow'){audio.resumeFollowing();return;}
-      if(action==='preview'){audio.preview(kind);return;}
+      if(action==='voice-quick'){openSettings('voice');return;}
+      if(action==='prepare-quick'){selectSettings('saved');return;}
+      if(action==='preview'){if(own&&s.preview&&['playing','buffering','preparing','paused'].includes(s.state))audio.stopOwner(kind);else audio.preview(kind);return;}
       if(action==='voices'){audio.refreshVoices();voices(true);return;}
       if(action==='reset'){audio.stop();audio.setPreferences({...audio.defaults});return;}
       if(action==='selection'){
@@ -336,6 +341,11 @@
     const card=scroll.querySelector('.reader-saved-card'),prepCard=scroll.querySelector('.reader-preparation-card');
     if(card)savedPanel.append(card);
     if(prepCard){const extra=document.createElement('details');extra.className='reader-advanced';extra.innerHTML='<summary>Temporary reading preparation</summary>';extra.append(prepCard);savedPanel.append(extra);}
+    const quickVoice=document.createElement('section');quickVoice.className='reader-voice-quick';quickVoice.setAttribute('aria-label','Narration voice and preparation');
+    const voiceLabel=voiceSelect.closest('label');if(voiceLabel)quickVoice.append(voiceLabel);
+    const quickActions=document.createElement('div');quickActions.className='reader-secondary-actions';
+    const quickPrepare=document.createElement('button');quickPrepare.type='button';quickPrepare.dataset.ra='prepare-quick';quickPrepare.textContent='Prepare & save audio';
+    quickActions.append(button('preview'),quickPrepare);quickVoice.append(quickActions);scroll.prepend(quickVoice);
     const voiceDetails=document.createElement('details');voiceDetails.className='reader-advanced reader-more-voices';voiceDetails.innerHTML='<summary>More voices and downloads</summary><div class="reader-settings-grid"></div>';
     const voiceGrid=voiceDetails.lastElementChild;
     for(const selector of ['[data-ra-filter]','[data-ra-search]']){const field=grid.querySelector(selector)?.closest('label');if(field)voiceGrid.append(field);}
@@ -382,6 +392,7 @@
     }
     function closeSettings(restoreFocus=true){
       if(!sheet.open)return;
+      const listening=audio.snapshot();if(listening.owner===kind&&listening.preview)audio.stopOwner(kind);
       for(const details of sheet.querySelectorAll('details.reader-advanced[open]'))details.open=false;
       sheet.close();gear?.setAttribute('aria-expanded','false');
       if(restoreFocus&&gear?.isConnected)gear.focus({preventScroll:true});
