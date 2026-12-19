@@ -313,6 +313,7 @@ async function refresh(force=false){
 async function connect({resume=false,renewable=false,finishOAuth=false,adoptOAuth=false}={}){
  if(updateHold)throw Error('Drive is paused for the Steward update.');
  if(connecting)throw Error('Drive connection is already being checked.');
+ if(renewable&&(active||bookBusy||picking||receiving||manualOperations.size>1))throw Error('Finish current Drive operations before changing authorization.');
  if(!root.STEWARD_DRIVE_ARCHIVE_ENABLED||!root.StewardDriveAuth?.available())throw Error('Drive setup requires the configured Google Drive API and unlocked private sync.');
  resumeAttempted=true;
  disconnect(resume?'Restoring your trusted device’s Drive connection…':'Connecting Google Drive...', {keepTabSession:true});const n=generation;controller=new AbortController();connecting=true;emit();

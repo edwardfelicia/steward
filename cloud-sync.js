@@ -552,7 +552,7 @@
             if(!transport)throw Error('Drive authorization cleanup is unavailable. Update Steward before removing the account.');
             const t=transport.create({uid,getIdToken:()=>account.getIdToken(),valid:()=>deleting&&user?.uid===uid&&firebaseAuth.currentUser?.uid===uid,enabled:true,storage:sessionStorage});
             await t.disconnect();assertCurrent(uid);
-            window.StewardDriveOAuthSession?.forget(localStorage,sessionStorage,uid);
+            window.StewardDriveOAuthSession?.removed(localStorage,sessionStorage,uid);
           }
           frozen=true;initialized=false;clearTimeout(pendingTimer);
           if(unsubscribe){unsubscribe();unsubscribe=null;}

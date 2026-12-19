@@ -12,14 +12,14 @@ const jwk={...publicKey.export({format:'jwk'}),kid:'test',alg:'RS256',use:'sig'}
 const now=()=>Math.floor(Date.now()/1000);
 const jwt=(p,key=privateKey)=>{const h=Buffer.from(JSON.stringify({alg:'RS256',kid:'test'})).toString('base64url'),b=Buffer.from(JSON.stringify(p)).toString('base64url');return h+'.'+b+'.'+sign('RSA-SHA256',Buffer.from(h+'.'+b),key).toString('base64url');};
 const firebaseToken=(uid='pilot-owner')=>jwt({aud:'demo-steward',iss:'https://securetoken.google.com/demo-steward',sub:uid,user_id:uid,auth_time:now()-1,iat:now(),exp:now()+3600,firebase:{sign_in_provider:'google.com',identities:{'google.com':['google-pilot']}}});
-let activeToken=firebaseToken(),nonce='',deleted=false,revoked=false,wrongGoogle=false,scope='openid https://www.googleapis.com/auth/drive.file',invalidGrant=false,exchangeCalls=0,refreshCalls=0,releaseRefresh=null;
+let activeUid='pilot-owner',activeToken=firebaseToken(),nonce='',deleted=false,revoked=false,wrongGoogle=false,scope='openid https://www.googleapis.com/auth/drive.file',invalidGrant=false,exchangeCalls=0,refreshCalls=0,releaseRefresh=null;
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json'}});
 const originalFetch=globalThis.fetch;
 globalThis.fetch=async(url,opts={})=>{
  const u=new URL(url);
  if(u.hostname==='identitytoolkit.googleapis.com'){
   if(JSON.parse(opts.body).idToken!==activeToken)return json({},400);
-  return json({users:[{localId:'pilot-owner',validSince:String(revoked?now()+2:now()-100),disabled:false,providerUserInfo:[{providerId:'google.com',federatedId:'google-pilot'}]}]});
+  return json({users:[{localId:activeUid,validSince:String(revoked?now()+2:now()-100),disabled:false,providerUserInfo:[{providerId:'google.com',federatedId:'google-pilot'}]}]});
  }
  if(u.hostname==='firestore.googleapis.com'){assert.equal(opts.headers.Authorization,'Bearer '+activeToken);return deleted?json({name:'deleted'}):json({error:{status:'NOT_FOUND'}},404);}
  if(u.hostname==='www.googleapis.com')return json({keys:[jwk]});
@@ -56,6 +56,20 @@ try{
  while(refreshCalls<2)await new Promise(r=>setTimeout(r,1));
  assert.equal((await api('token')).status,429);assert.equal((await api('disconnect')).status,200);go();assert.equal((await pending).status,409);releaseRefresh=null;
  assert.equal((await api('token')).status,409);assert.equal(map.has('grant'),false);
+ f=await begin();assert.match((await callback(f)).headers.get('location'),/drive-auth=return/);assert.equal((await api('finalize',{'X-Steward-Flow':f.flow})).status,200);
+ // A real but nonpilot Firebase account cannot remove the pilot's grant.
+ activeUid='other-owner';activeToken=firebaseToken(activeUid);
+ assert.equal((await api('begin')).status,401);
+ assert.equal((await api('disconnect')).status,200);assert.equal(map.has('grant'),true);
+ activeUid='pilot-owner';activeToken=firebaseToken();
+ // Rollback/deletion marker must not prevent the authenticated owner from
+ // erasing credentials, and must never allow renewal or a new consent.
+ deleted=true;env.DRIVE_OAUTH_ENABLED='false';
+ assert.equal((await api('token')).status,403);
+ assert.equal((await api('begin')).status,403);
+ assert.equal((await api('disconnect',{},firebaseToken('other-owner'))).status,401);
+ assert.equal((await api('disconnect')).status,200);assert.equal(map.has('grant'),false);
+ env.DRIVE_OAUTH_ENABLED='true';deleted=false;
  f=await begin();assert.match((await callback(f)).headers.get('location'),/drive-auth=return/);assert.equal((await api('finalize',{'X-Steward-Flow':f.flow})).status,200);
  invalidGrant=true;assert.equal((await api('token')).status,409);assert.equal(map.has('grant'),false);
  console.log('Worker mocked integration PASS: disabled by default, origin/account/revocation/deletion checks, signed Google callback, staged same-account finalization, encrypted storage, refresh/disconnect race, revoked grant.');

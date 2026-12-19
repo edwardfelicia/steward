@@ -24,9 +24,10 @@ async function request(url,opts={}){
  try{return await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(12000)});}catch{fail('temporarily_unavailable');}
 }
 async function body(res){try{return await res.json();}catch{fail('temporarily_unavailable');}}
-async function authenticate(env,token){
+async function authenticate(env,token,{cleanup=false}={}){
  const {header,payload:p}=claims(token);
- const project=secret(env,'FIREBASE_PROJECT_ID'),uid=secret(env,'DRIVE_OAUTH_PILOT_UID');
+ const project=secret(env,'FIREBASE_PROJECT_ID'),pilot=secret(env,'DRIVE_OAUTH_PILOT_UID'),uid=p.sub;
+ if(typeof uid!=='string'||!uid||uid.length>128||(!cleanup&&uid!==pilot))fail();
  const now=Math.floor(Date.now()/1000);
  if(header.alg!=='RS256'||p.aud!==project||p.iss!=='https://securetoken.google.com/'+project||p.sub!==uid||p.user_id!==uid||p.exp<=now||!Number.isSafeInteger(p.exp)||!Number.isSafeInteger(p.iat)||p.iat>now+60||!Number.isSafeInteger(p.auth_time)||p.auth_time>now+60||p.firebase?.sign_in_provider!=='google.com')fail();
  // The Google-operated Identity Toolkit endpoint verifies the Firebase ID token
@@ -39,6 +40,10 @@ async function authenticate(env,token){
  const sub=u?.providerUserInfo?.find(x=>x.providerId==='google.com')?.federatedId;
  const validSince=Number(u?.validSince);
  if(!u||u.localId!==uid||u.disabled||!sub||!Array.isArray(p.firebase?.identities?.['google.com'])||!p.firebase.identities['google.com'].includes(sub)||!Number.isSafeInteger(validSince)||validSince<=0||p.auth_time<validSince)fail();
+ // The authenticated cleanup endpoint may remove credentials even after the
+ // deletion marker is written or the renewal pilot is switched off. It never
+ // issues tokens or creates grants, and a nonpilot can only receive a no-op.
+ if(cleanup)return {uid,sub};
  // Existing owner-only deletion marker: do not widen Firestore access or use
  // privileged service account credentials. Any unexpected error fails closed.
  const marker='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(project)+'/databases/(default)/documents/stewardDeletedAccounts/'+encodeURIComponent(uid);
@@ -98,13 +103,20 @@ export class DriveGrant{
  async alarm(){await this.change(secret(this.env,'DRIVE_OAUTH_PILOT_UID'),row=>({next:row,value:null}));}
  async fetch(req){
   const env=this.env,u=new URL(req.url),path=u.pathname,cors=req.headers.get('origin')===ORIGIN;
-  const callback=path==='/oauth2callback'&&req.method==='GET';
+  const callback=path==='/oauth2callback'&&req.method==='GET',cleanup=path==='/v1/drive/disconnect'&&req.method==='POST';
   try{
-   if(env.DRIVE_OAUTH_ENABLED!=='true')fail('not_enabled');
+   if(env.DRIVE_OAUTH_ENABLED!=='true'&&!cleanup)fail('not_enabled');
    let p=null,token=null;
    if(!callback){
     const match=/^Bearer ([A-Za-z0-9_.-]{1,16000})$/.exec(req.headers.get('authorization')||'');
-    if(!match)fail();token=match[1];p=await authenticate(env,token);
+    if(!match)fail();token=match[1];p=await authenticate(env,token,{cleanup});
+    if(cleanup){
+     if(p.uid!==env.DRIVE_OAUTH_PILOT_UID)return json(200,{connected:false},cors);
+     // Erase the grant, provisional state and lease without needing the
+     // encryption key or calling Google. Transaction fencing rejects late refreshes.
+     await this.change(p.uid,()=>({next:null,value:null}));
+     return json(200,{connected:false},cors);
+    }
     // Bound authenticated calls to 30 per minute across the owner pilot.
     await this.ctx.storage.transaction(async()=>{
      const s=this.ctx.storage,now=Math.floor(Date.now()/60000),r=await s.get('rate');
@@ -131,7 +143,8 @@ export default {async fetch(req,env){
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:headers(true)});
   if(req.method!=='POST'||req.headers.get('x-steward-request')!=='drive-oauth-v1'||req.body!==null||!/^Bearer [A-Za-z0-9_.-]{1,16000}$/.test(req.headers.get('authorization')||''))return json(403,{error:'request_denied'},true);
  }
- if(env.DRIVE_OAUTH_ENABLED!=='true'||!env.DRIVE_OAUTH_PILOT_UID)return callback?redirect(false):json(403,{error:'not_enabled'},cors);
+ const cleanup=path==='/v1/drive/disconnect'&&req.method==='POST';
+ if((env.DRIVE_OAUTH_ENABLED!=='true'&&!cleanup)||!env.DRIVE_OAUTH_PILOT_UID)return callback?redirect(false):json(403,{error:'not_enabled'},cors);
  try{return await env.DRIVE_GRANTS.get(env.DRIVE_GRANTS.idFromName('pilot:'+env.DRIVE_OAUTH_PILOT_UID)).fetch(req);}
  catch{return callback?redirect(false):json(503,{error:'temporarily_unavailable'},cors);}
 }};

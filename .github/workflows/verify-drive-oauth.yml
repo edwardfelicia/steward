@@ -1,17 +1,17 @@
 name: Verify Drive OAuth pilot
 on:
-  pull_request:
-    paths:
-      - 'server/drive-oauth/**'
-      - '.github/workflows/verify-drive-oauth.yml'
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   core:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -23,6 +23,7 @@ jobs:
           node --check server/drive-oauth/worker/worker.mjs
           node server/drive-oauth/worker/worker.test.mjs
           node server/drive-oauth/browser/transport.test.cjs
+          node test/drive-oauth-session.cjs
       - name: Check production Worker bundle (no deployment)
         run: npx --yes wrangler@4.173.1 deploy --config server/drive-oauth/worker/wrangler.jsonc --dry-run
         env:

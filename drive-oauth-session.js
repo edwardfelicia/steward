@@ -12,6 +12,10 @@
  function mode(storage,uid){try{const value=storage.getItem(keyFor(uid));return modes.has(value)?value:null;}catch{return null;}}
  function write(storage,uid,value){storage.setItem(keyFor(uid),value);if(mode(storage,uid)!==value)throw Error('This browser could not save the Drive authorization choice.');}
  function clearFlow(storage,uid){try{const flow=JSON.parse(storage.getItem(FLOW)||'null');if(flow?.uid===uid)storage.removeItem(FLOW);}catch{}}
+ function removed(storage,flowStorage,uid){
+  if(!uid)return;
+  write(storage,uid,'off');clearFlow(flowStorage,uid);
+ }
  function forget(storage,flowStorage,uid){
   if(!uid)return;
   clearFlow(flowStorage,uid);
@@ -67,5 +71,5 @@
   }
   return Object.freeze({state,begin,connect,disconnect});
  }
- return {create,mode,keyFor,forget};
+ return {create,mode,keyFor,forget,removed};
 });
