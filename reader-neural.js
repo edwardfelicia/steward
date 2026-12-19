@@ -141,5 +141,5 @@ function mount(controls){
 if(supported&&stored())(async()=>{try{const cache=await caches.open(CACHE),r=await cache.match(MANIFEST);if(r){const m=await r.json();let complete=m.version===1;for(const f of m.files||[]){if(!await cache.match(new URL(f.url,ROOT).href)){complete=false;break;}}installed=complete;}}
   catch{}finally{if(!installed)save(false);update();}})();
 window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,speak,render,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
-  status:()=>({installed,installing,progress,notice})});
+  cancelDownload:()=>aborter?.abort(),status:()=>({installed,installing,progress,notice})});
 })();

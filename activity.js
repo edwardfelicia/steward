@@ -214,7 +214,7 @@ window.addEventListener('steward:saved-audio',schedule);
 window.StewardDriveArchive?.subscribe(driveNotice);
 navigator.connection?.addEventListener?.('change',()=>{if(!metered()){window.StewardDriveArchive?.retryBooks();window.StewardDriveArchive?.retry();}schedule();});
 navigator.serviceWorker?.addEventListener?.('message',e=>{if(e.data?.type==='STEWARD_OPEN_ACTIVITY')openActivity();});
-window.StewardActivity=Object.freeze({post,mark,remove,clearUpdates,start,progress,finish,render,placeQueue,closePopover,metered,busy:()=>tasks.size>0});
+window.StewardActivity=Object.freeze({post,mark,remove,clearUpdates,start,progress,finish,render,placeQueue,closePopover,metered,activeTasks:()=>[...tasks.values()].map(t=>t.label),busy:()=>tasks.size>0});
 load();void account();voiceNotice();driveNotice();render();
 if(new URL(location.href).searchParams.get('activity')==='1')openActivity();
 })();

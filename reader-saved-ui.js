@@ -100,11 +100,11 @@ function mount({controls,kind,getSource}){
  async function finishSave(){
   if(!pending||writing)return;
   const prepared=buffer.preparedData();if(!prepared||prepared.doc.key!==pending.key||prepared.voice!==pending.voice)return;
-  const request=pending;writing=true;message('Saving verified narration on this device...');
+  const request=pending;writing=true;message('Saving verified narration on this device...');const task=window.StewardActivity?.start('Saving verified narration','activity');
   try{
    await store.save(prepared,()=>pending===request&&revision===request.revision);
    if(pending!==request)return;pending=null;busy=writing=false;message('Saved. Reopening this reading will reuse its audio.');void lookup();
-  }catch(e){if(pending===request){pending=null;busy=writing=false;message(e.message);}}
+  }catch(e){if(pending===request){pending=null;busy=writing=false;message(e.message);}}finally{window.StewardActivity?.finish(task);}
   controlsState();
  }
  function observe(s){

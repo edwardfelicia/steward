@@ -687,7 +687,7 @@
   // App-wide queue. Durable task intent and validated segment checkpoints live
   // in the saved-audio DB; no task depends on a reader dialog or source DOM.
   const lockName='steward-narration-queue-v42';
-  let jobs=[],loadedEpoch=-1,run=null,scanning=null,timer=null,holding=false,restoring=false,serial=0,holdUntil=0,leaving=false;
+  let jobs=[],loadedEpoch=-1,run=null,scanning=null,timer=null,holding=false,restoring=false,serial=0,holdUntil=0,leaving=false,updateHold=false,commandCount=0;
   const commands=new Set();
   let wake=null,wakePending=false;
   const store=()=>window.StewardSavedAudio, audio=()=>window.StewardReaderAudio, engine=()=>window.StewardNeuralSpeech;
@@ -717,6 +717,7 @@
       message:live?run.message:j.state==='ready'&&!ready?'Some saved audio is missing. Resume to restore it.':j.auto&&!canRender(j)?'Waiting for the natural voice pack. Install it in Playback.':j.message||'',segment:live?run.segment:j.segment||0,segments:live?run.segments:j.segments||0};
   }
   function queueStatus(){return {available:enabled(),jobs:jobs.map(publicJob),scanning:scanning?{bookId:scanning.bookId,title:scanning.title,message:scanning.message}:null,
+    updateHeld:updateHold,updateSettling:!!run||holding||commandCount>0,
     prepMode:window.StewardPreparation?.mode()||'auto',prepLanes:run?.renderer?.count||1,keepAwake:keepAwake(),wakeSupported:!!navigator.wakeLock?.request,wakeActive:!!wake,otherTab:!holding&&!!timer&&jobs.some(j=>j.auto&&j.state!=='ready')};}
   function wholeStatus(){
     const available=!!(active?.kind==='epub'&&active.catalog?.bookId&&active.contents?.editionHash),bookId=active?.catalog?.bookId||'';
@@ -732,8 +733,11 @@
     if(!run||run.stopped)return;run.stopped=true;run.message=message;run.renderer?.dispose();void syncWake();wholeNotify();
   }
   function suspendQueue(){holdUntil=Date.now()+600;halt('Waiting for playback or voice setup. Your progress is saved.');schedule(700);}
+  // Temporarily checkpoint work without changing any persisted auto/resume preference.
+  function holdForUpdate(){updateHold=true;++serial;scanning=null;clearTimeout(timer);timer=null;halt('Paused for the update. Saved checkpoints will resume after reload.');wholeNotify();}
+  function releaseUpdateHold(){updateHold=false;wholeNotify();schedule();}
   function schedule(delay=100){
-    if(leaving||!enabled()||document.hidden||timer||restoring)return;
+    if(updateHold||leaving||!enabled()||document.hidden||timer||restoring)return;
     timer=setTimeout(()=>{timer=null;void pump();},delay);
   }
   async function refreshQueue(){
@@ -745,6 +749,10 @@
     restoring=true;try{await refreshQueue();}finally{restoring=false;schedule();}
   }
   async function command(fn){
+    if(updateHold)throw Error('Narration is paused for the Steward update.');
+    ++commandCount;try{return await commandCore(fn);}finally{--commandCount;wholeNotify();}
+  }
+  async function commandCore(fn){
     if(!enabled())throw Error('Open Steward in a browser that supports local narration tasks.');
     const e=scope().epoch;
     // Commands in the working tab share its lock; other tabs must not mutate its job.
@@ -864,6 +872,7 @@
     return c;
   }
   async function prepareWhole(){
+    if(updateHold)throw Error('Narration is paused for the Steward update.');
     const local=active,selected=audio().snapshot(),voice=selected.voice?.key?.split('|')[0].replace(/^kokoro:/,'');
     if(!wholeStatus().available||!enabled())throw Error('Open a local EPUB in a browser that supports saved narration tasks.');
     if(!selected.voice?.key?.startsWith('kokoro:')||!canRender({voice}))throw Error('Choose and install a natural voice in Playback first.');
@@ -872,9 +881,9 @@
     const e=scope().epoch,id=++serial;
     const job={bookId:local.catalog.bookId,title:local.title,edition:local.contents.editionHash,useUnits:!!local.unitMode,
       outlineId:local.unitMode?local.catalog.outlineId:'',voice,backend:selected.prefs.backend,createdAt:Date.now(),auto:true,state:'queued',done:0,total:0,verifiedIds:[],segment:0,segments:0};
-    job.key=await store().hash(JSON.stringify([job.bookId,job.edition,job.useUnits,job.outlineId,job.voice]));if(!sameEpoch(e)||id!==serial)return;
+    job.key=await store().hash(JSON.stringify([job.bookId,job.edition,job.useUnits,job.outlineId,job.voice]));if(!sameEpoch(e)||id!==serial||updateHold)return;
     scanning={bookId:job.bookId,title:job.title,message:'Checking readable sections and storage...'};wholeNotify();
-    const check=()=>{if(id!==serial||!sameEpoch(e)||leaving)throw Error('Preparation setup interrupted.');};
+    const check=()=>{if(id!==serial||!sameEpoch(e)||leaving||updateHold)throw Error('Preparation setup interrupted.');};
     try{
       const ctx=await context(job,check);let words=0,already=0;
       for await(const doc of documents(job,ctx,check)){chunksFor(doc);job.total++;const existing=await store().lookup(doc,voice);check();if(existing)already++;else words+=doc.words.length;}
@@ -889,7 +898,7 @@
   }
   async function work(job){
     const e=scope().epoch,r=run={job,stopped:false,message:'Checking saved portions...',segment:job.segment||0,segments:job.segments||0,renderer:null};
-    const valid=()=>run===r&&!r.stopped&&!leaving&&sameEpoch(e);
+    const valid=()=>run===r&&!r.stopped&&!leaving&&!updateHold&&sameEpoch(e);
     const check=()=>{if(!valid())throw Error('Preparation interrupted.');};
     const checkpoint=async changes=>{check();Object.assign(job,changes);await store().queueWrite(job,valid);check();updateLocal(job);changed();};
     const info=message=>{r.message=message;wholeNotify();};
@@ -948,15 +957,15 @@
     }finally{r.renderer?.dispose();if(run===r)run=null;void syncWake();wholeNotify();}
   }
   async function pump(){
-    if(leaving||holding||!enabled()||document.hidden||audioBusy()||restoring){if(!leaving&&enabled()&&jobs.some(j=>j.auto))schedule(1000);return;}
+    if(updateHold||leaving||holding||!enabled()||document.hidden||audioBusy()||restoring){if(!updateHold&&!leaving&&enabled()&&jobs.some(j=>j.auto))schedule(1000);return;}
     if(loadedEpoch!==scope().epoch){await restoreQueue();return;}
     if(!jobs.some(j=>j.auto&&j.state!=='ready'&&canRender(j)))return;
     const e=scope().epoch;
     try{await navigator.locks.request(lockName,{ifAvailable:true},async lock=>{
-      if(!lock||!sameEpoch(e)||leaving)return;
-      holding=true;try{await store().refresh();await refreshQueue();while(sameEpoch(e)&&!leaving&&!document.hidden&&!audioBusy()){
+      if(!lock||!sameEpoch(e)||leaving||updateHold)return;
+      holding=true;try{await store().refresh();await refreshQueue();while(sameEpoch(e)&&!leaving&&!updateHold&&!document.hidden&&!audioBusy()){
         const next=jobs.find(j=>j.auto&&j.state!=='ready'&&canRender(j));if(!next)break;
-        await work({...next});if(run||!sameEpoch(e)||leaving||audioBusy())break;
+        await work({...next});if(run||!sameEpoch(e)||leaving||updateHold||audioBusy())break;
         // A failed checkpoint must not spin indefinitely.
         await refreshQueue();if(jobs.find(j=>j.key===next.key)?.auto&&jobs.find(j=>j.key===next.key)?.done===next.done)break;
       }}finally{while(commands.size)await Promise.allSettled([...commands]);holding=false;}
@@ -975,5 +984,5 @@
   // Load only after the real account scope is restored; no stale marker inference.
   if(enabled())void restoreQueue();
   window.StewardLocalReader=Object.freeze({openFile,close,inspectEpub,inspectBibleEpub,readBibleChapter,prepareWhole,pauseWhole,cancelWhole,wholeStatus,cancelBookAudio,openAudioSettings,
-    queueStatus,pauseJob,resumeJob,cancelJob,setKeepAwake,setPrepMode,suspendQueue,pauseBookQueue,continuePreparedAudio});
+    queueStatus,pauseJob,resumeJob,cancelJob,setKeepAwake,setPrepMode,suspendQueue,holdForUpdate,releaseUpdateHold,pauseBookQueue,continuePreparedAudio});
 })();
