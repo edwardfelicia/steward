@@ -110,17 +110,14 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   // Exercise the actual phone controls, not just the archive API.
   row.parents=['synthetic-root-id'];const originalHash=row.sha256Checksum;
   await p.evaluate(()=>{document.querySelector('[data-tab="settings"]')?.click();document.querySelector('[data-settings-category="sync"]')?.click();document.getElementById('storage-backup-settings').open=true;StewardActivity.render();});
-  const folderStatus=p.locator('#storage-organize-status'),folderLink=p.locator('#storage-folder-link'),organize=p.locator('#storage-organize');
+  const folderStatus=p.locator('#storage-folder-status'),folderLink=p.locator('#storage-folder-link');
+  assert.equal(await p.locator('#storage-organize').count(),0,'Legacy organization is retired');
   await p.locator('#storage-find-folder').click();
-  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('Private Steward folder verified'));
+  await p.waitForFunction(()=>document.getElementById('storage-folder-status').textContent.includes('Private Steward folder verified'));
   assert.equal(await folderLink.getAttribute('href'),'https://drive.google.com/drive/folders/'+folder.id);assert.deepEqual(row.parents,['synthetic-root-id'],'folder lookup must be read-only');
-  await organize.click();await p.locator('[data-folder-cancel]').click();
-  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('Organization cancelled'));
-  assert.deepEqual(row.parents,['synthetic-root-id'],'cancel never moves the archive');
-  await organize.click();await p.locator('[data-folder-confirm]').click();
-  await p.waitForFunction(()=>document.getElementById('storage-organize-status').textContent.includes('1 archive(s) moved'));
-  assert.deepEqual(row.parents,[folder.id]);assert.equal(row.sha256Checksum,originalHash);assert.equal(bookUploads,1);assert.equal(await folderLink.getAttribute('href'),'https://drive.google.com/drive/folders/'+folder.id);
-  await p.evaluate(()=>StewardActivity.render());assert.match(await folderStatus.textContent(),/1 archive\(s\) moved/);
+  assert.equal(row.sha256Checksum,originalHash);assert.equal(bookUploads,1);
+  await p.evaluate(()=>StewardActivity.render());assert.match(await folderStatus.textContent(),/Private Steward folder verified/);
+  assert.deepEqual(row.parents,['synthetic-root-id'],'Retiring organization never relocates old archives');
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   await p.evaluate(()=>document.querySelector('[data-tab="books"]')?.click());
   // New signed-in PDF attaches through production import. Automatic book
