@@ -1,0 +1,21 @@
+name: Verify Drive OAuth pilot
+on:
+  pull_request:
+    paths:
+      - 'server/drive-oauth/**'
+      - '.github/workflows/verify-drive-oauth.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test synthetic authorization and refresh transactions
+        run: |
+          node --check server/drive-oauth/server.cjs
+          node server/drive-oauth/core.test.cjs
