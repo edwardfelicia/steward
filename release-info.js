@@ -97,7 +97,7 @@ function workState(){
  if(q?.scanning||q?.updateSettling||q?.jobs?.some(j=>['queued','preparing'].includes(j.state)))(queue?.holdForUpdate?pause:block).push('Book narration preparation');
  if(d?.manualOperations?.length)block.push(...d.manualOperations);
  else if(d?.picking||d?.bookBusy&&!d?.automaticBookBusy)block.push('Drive file operation');
- else if(d?.connecting||d?.active||d?.automaticBookBusy)(drive?.holdForUpdate?pause:block).push('Automatic Drive work');
+ else if(d?.connecting||d?.active||d?.automaticBookBusy||d?.receiving)(drive?.holdForUpdate?pause:block).push('Automatic Drive work');
  if(v?.installing)(voice?.cancelDownload?pause:block).push('Natural voice download');
  if(activity?.busy?.())block.push(...(activity.activeTasks?.()||['Active file operation']));
  return {pause:[...new Set(pause)],block:[...new Set(block)],settling:!!q?.updateSettling||!!v?.installing||!!a&&['playing','buffering','preparing'].includes(a.state)};

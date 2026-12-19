@@ -1,6 +1,18 @@
 {
-  "version": 54,
+  "version": 55,
   "history": [
+    {
+      "version": 55,
+      "date": "2026-12-19",
+      "title": "Remember your private Drive connection",
+      "priority": "normal",
+      "changes": [
+        "One Connect action on an already remembered private device enables automatic restoration of encrypted short-lived Google authorization, including reopening the app before expiry. The separate remember-connection checkbox is removed; Disconnect disables restoration and clears the cached credential.",
+        "Automatically retry recoverable connection and background transfer failures without reopening Google consent. Preserve backup settings, storage and network policy, account scope and update holds. Keep authorization or actionable errors visible only when needed.",
+        "Google access tokens still expire or can be revoked. Steward cannot silently obtain new tokens with the existing browser authorization model. Reliable unattended renewal requires a secure authorization-code backend; no refresh tokens, additional permissions or billing changes are introduced."
+      ],
+      "prs": []
+    },
     {
       "version": 54,
       "date": "2026-12-19",
@@ -11,7 +23,9 @@
         "Verify the exact edition, layout, text, voice, authenticated archive and checksums. Keep existing recordings and try other matching copies if an archive is damaged; do not choose by file size or delete remote duplicates automatically.",
         "A deliberate local removal pauses receiving for that book or its audio on the device. Respect storage limits, metered preferences, account scope and update holds. Fully verified received audio can show ready without preparing again. Shared cross-device synthesis jobs and offline OAuth renewal are not part of this release."
       ],
-      "prs": []
+      "prs": [
+        56
+      ]
     },
     {
       "version": 53,
