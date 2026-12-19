@@ -53,20 +53,40 @@ function tabAuthorization(key,uid,valid,storage,now=()=>Date.now()){
   }catch{if(raw!==undefined)remove(raw);return null;}
  }};
 }
+// Renewable sessions supply a fresh short-lived access token on demand.
+// Legacy v55 sessions continue to use their existing static token.
+async function accessTokenFor(session){
+ const check=()=>{if(!session.valid()||session.signal?.aborted)throw Error('Drive connection or account changed.');};
+ check();let token;
+ try{token=typeof session.getAccessToken==='function'?await session.getAccessToken():session.accessToken;}
+ catch(e){check();if(['reconnect_required','unauthenticated','account_deleted','account_changed','not_enabled'].includes(e?.code))throw Object.assign(Error('Drive authorization needs attention. Reconnect when ready.'),{authExpired:true});throw e;}
+ check();
+ if(typeof token!=='string'||!token||token.length>16384||/[\r\n]/.test(token))throw Object.assign(Error('Drive authorization is unavailable.'),{authExpired:true});
+ return token;
+}
 function createClient(session,fetcher=root.fetch.bind(root)){
  const signal=session.signal,fields='id,size,sha256Checksum,ownedByMe,shared,trashed,appProperties';
  function check(){if(!session.valid()||signal?.aborted)throw Error('Drive connection or account changed.');}
  async function request(url,opts={},allow308=false){
   check();const u=new URL(url);
   if(u.origin!=='https://www.googleapis.com'||!(u.pathname.startsWith('/drive/v3/')||u.pathname==='/upload/drive/v3/files'))throw Error('Unapproved Drive destination.');
-  let res;
-  try{
-   const timeout=typeof AbortSignal.timeout==='function'&&typeof AbortSignal.any==='function'?AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(opts.method==='PUT'?300000:90000)]):signal;
-   res=await fetcher(u.href,{...opts,headers:{...opts.headers,Authorization:'Bearer '+session.accessToken},signal:timeout,credentials:'omit',redirect:'error',cache:'no-store'});
-  }catch{check();throw Object.assign(Error('Drive could not be reached. Transfers will retry when online. Your saved audio is unchanged.'),{retryable:true});}
-  check();if(res.status===401)throw Object.assign(Error('Drive authorization expired. Connect Drive again.'),{authExpired:true});
-  if(!res.ok&&!(allow308&&res.status===308))throw Object.assign(Error(res.status===403?'Drive permission, API access or storage quota needs attention. Local files were kept.':res.status===429?'Drive request limit reached. Transfers will retry; local audio is kept.':'Drive transfer failed. Local audio is kept.'),{retryable:res.status===429||res.status>=500});
-  return res;
+  const renewable=typeof session.getAccessToken==='function',readOnly=(opts.method||'GET').toUpperCase()==='GET';
+  for(let attempt=0;attempt<2;attempt++){
+   const token=await accessTokenFor(session);check();let res;
+   try{
+    const timeout=typeof AbortSignal.timeout==='function'&&typeof AbortSignal.any==='function'?AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(opts.method==='PUT'?300000:90000)]):signal;
+    res=await fetcher(u.href,{...opts,headers:{...opts.headers,Authorization:'Bearer '+token},signal:timeout,credentials:'omit',redirect:'error',cache:'no-store'});
+   }catch{check();throw Object.assign(Error('Drive could not be reached. Transfers will retry when online. Your saved audio is unchanged.'),{retryable:true});}
+   check();
+   if(res.status===401){
+    if(renewable)session.invalidateAccessToken?.(token);
+    if(renewable&&readOnly&&attempt===0)continue;
+    // Never replay a write here. Explicit retry must reconcile the catalog.
+    throw Object.assign(Error('Drive authorization expired. Reconnect when you need to sync. Local files are kept.'),{authExpired:true});
+   }
+   if(!res.ok&&!(allow308&&res.status===308))throw Object.assign(Error(res.status===403?'Drive permission, API access or storage quota needs attention. Local files were kept.':res.status===429?'Drive request limit reached. Transfers will retry; local audio is kept.':'Drive transfer failed. Local audio is kept.'),{retryable:res.status===429||res.status>=500});
+   return res;
+  }
  }
  async function catalog(type=TYPE){
   if(![TYPE,BOOK,BIBLE].includes(type))throw Error('Invalid archive catalog.');
@@ -212,7 +232,7 @@ async function connect({resume=false}={}){
   if(n!==generation||!auth.valid())throw Error('Drive connection changed.');
   connection={session,client};await refresh(true);if(n!==generation)throw Error('Drive connection changed.');
   auth.markVerified?.();const remembered=await auth.rememberToken?.();if(n!==generation||!auth.valid())throw Error('Drive connection changed.');
-  if(Number.isSafeInteger(auth.expiresAt))expiryTimer=setTimeout(()=>{if(n===generation)disconnect('Drive authorization expired. Reconnect when you need to sync.');},Math.max(0,auth.expiresAt-Date.now()));
+  if(typeof auth.getAccessToken!=='function'&&Number.isSafeInteger(auth.expiresAt))expiryTimer=setTimeout(()=>{if(n===generation)disconnect('Drive authorization expired. Reconnect when you need to sync.');},Math.max(0,auth.expiresAt-Date.now()));
   connecting=false;recoverConnection=false;retryDelay=2000;
   try{auto=localStorage.getItem('steward.drive-auto.'+auth.ownerKey)==='1';bookAuto=localStorage.getItem('steward.drive-books-auto.'+auth.ownerKey)==='1';bibleAuto=localStorage.getItem('steward.drive-bibles-auto.'+auth.ownerKey)==='1';receive=localStorage.getItem('steward.drive-receive.'+auth.ownerKey)==='1';}catch{}
   notice=auth.verified?'Drive reconnected. Saved preferences restored.':'Drive connection test passed. Saved preferences restored.';if(root.StewardDriveAuth?.rememberSessionEnabled?.()&&!remembered){notice+=' This browser could not save the encrypted session; Google authorization may be needed after refresh.';root.StewardBridge?.notice?.(notice);}emit();void pumpBooks();void pump();scheduleReceive(500);
@@ -524,6 +544,7 @@ async function pickBookFile(){
  picking=true;emit();const activity=root.StewardActivity,task=activity?.start('Selecting a Google Drive book','books');
  try{
   const p=await loadPicker();ctx.check();
+  const pickerToken=await accessTokenFor(ctx.c.session);ctx.check();
   const id=await new Promise((resolve,reject)=>{
    let picker=null,done=false;
    const timeout=setTimeout(()=>finish(Error('Drive selection timed out. Open it again when ready.')),300000);
@@ -531,7 +552,7 @@ async function pickBookFile(){
    const cancel=()=>finish(Error('Drive connection changed.'));ctx.c.session.signal?.addEventListener('abort',cancel,{once:true});
    try{
     const view=new p.DocsView(p.ViewId.DOCS).setMimeTypes('application/epub+zip,application/pdf,application/octet-stream,application/zip').setIncludeFolders(true);
-    picker=new p.PickerBuilder().addView(view).setOAuthToken(ctx.c.session.accessToken).setDeveloperKey(key).setAppId(appId).setOrigin(root.location.origin).setMaxItems(1).setTitle('Choose an EPUB or PDF').setCallback(data=>{
+    picker=new p.PickerBuilder().addView(view).setOAuthToken(pickerToken).setDeveloperKey(key).setAppId(appId).setOrigin(root.location.origin).setMaxItems(1).setTitle('Choose an EPUB or PDF').setCallback(data=>{
      if(data.action===p.Action.CANCEL)finish(null,null);
      else if(data.action===p.Action.PICKED){const docs=data[p.Response.DOCUMENTS]||[];if(docs.length!==1)finish(Error('Select one book at a time.'));else finish(null,docs[0][p.Document.ID]);}
      else if(data.action===p.Action.ERROR||data.error)finish(Error('Google Picker configuration needs attention. In Google Cloud, enable Picker and Drive APIs and allow them in the browser key. If website restrictions are used, allow this website and https://docs.google.com/*. Choose Local file if needed.'));
