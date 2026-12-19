@@ -192,24 +192,6 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
    StewardBridge.updateBooks(all=>{const b=all.find(b=>b.id===id);b.mediaSize=file.size;b.narrationVoice='am_michael';b.plan={title:'Two sections',outlineId:'',sessions:[{id:'receive-one',label:'First section',epubStart:1,epubEnd:1},{id:'receive-two',label:'Second section',epubStart:2,epubEnd:2}]};});
    await StewardDriveArchive.backupBook(id);return id;
   },epub);
-  await p.evaluate(id=>StewardBookFiles.readBook(id,'receive-one'),sharedId);
-  await p.waitForSelector('#local-reader-body .books-epub-chapter');
-  await p.evaluate(async id=>{
-   // Use the actual displayed reader source, including its canonical edition
-   // identity, with deterministic synthetic PCM rather than model downloads.
-   const book=StewardBridge.snapshot().books.find(b=>b.id===id),record=await StewardBookFiles.get(id);
-   const key=await StewardSavedAudio.hash(await record.blob.arrayBuffer());
-   window.__autoReceiveTest={id,key};
-   window.__receiveSeed=async session=>{
-    await StewardBookFiles.readBook(id,session);
-    const body=document.querySelector('#local-reader-body .books-epub-chapter');if(!body)throw Error('Reader not loaded');
-    const section=session==='receive-one'?0:1;
-    const index='section:'+section;
-    // Let the production scanner provide the exact source to the fixture
-    // callback; each section is independently saved using genuine validation.
-   };
-   StewardLocalReader.close();
-  },sharedId);
   await p.evaluate(async id=>{
    await StewardLocalReader.receiveBookAudio(id,['am_michael'],async(doc,voice,valid)=>{
     const chunks=StewardBufferedAudio.chunksFor(doc).map(c=>{
@@ -223,6 +205,9 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   },sharedId);
   await p.waitForFunction(()=>StewardDriveArchive.status().count>=2&&!StewardDriveArchive.status().active);
   const sharedBook=await p.evaluate(id=>StewardBridge.snapshot().books.find(b=>b.id===id),sharedId);
+  // A larger, corrupt duplicate must not win by name or bytes.
+  const good=[...files.values()].find(f=>f.appProperties.stewardArchive==='steward-narration-v1');assert.ok(good);
+  const corruptBody=Buffer.concat([good.body,Buffer.alloc(4096,7)]),duplicate={...good,id:'aaaa-corrupt-duplicate',size:String(corruptBody.length),sha256Checksum:createHash('sha256').update(corruptBody).digest('hex'),body:corruptBody};files.set(duplicate.id,duplicate);
   const receivingDevice=await pageFor(),rp=receivingDevice.page;
   await rp.evaluate(b=>StewardBridge.updateBooks(all=>all.push(b)),sharedBook);
   await rp.evaluate(()=>StewardDriveArchive.connect());
@@ -234,11 +219,12 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await rp.waitForFunction(async id=>!!(await StewardBookFiles.get(id))&&StewardSavedAudio.bookSummary(id).count===2&&StewardLocalReader.queueStatus().jobs.some(j=>j.bookId===id&&j.state==='ready'),sharedId,{timeout:60000});
   assert.equal(await rp.evaluate(()=>document.querySelector('#local-reader-dialog')?.open||false),false);
   assert.equal(realUploads,uploadsBefore,'Verified inbound audio does not generate or re-upload duplicates');
+  assert.equal(duplicate.trashed,false,'Unverified duplicates are not automatically destroyed');
   assert.equal(await rp.evaluate(id=>Object.keys(StewardBridge.snapshot().books.find(b=>b.id===id).completed).length,sharedId),0);
   await rp.evaluate(async id=>{const row=StewardSavedAudio.list().find(r=>r.context?.bookId===id);await StewardSavedAudio.remove(row.id);await StewardBookFiles.remove(id);},sharedId);
   assert.equal(await rp.evaluate(id=>StewardDriveArchive.isExcluded(id,'book')&&StewardDriveArchive.isExcluded(id,'audio'),sharedId),true);
   await rp.evaluate(()=>{StewardDriveArchive.setReceive(false);StewardDriveArchive.setReceive(true);});
-  await rp.waitForFunction(()=>!StewardDriveArchive.status().receiving&&StewardDriveArchive.status().receiveNotice.includes('Incoming library checked'));
+  await rp.waitForFunction(()=>!StewardDriveArchive.status().receiving&&StewardDriveArchive.status().receiveNotice.includes('Incoming library checked'),null,{timeout:30000});
   assert.equal(await rp.evaluate(id=>StewardBookFiles.get(id),sharedId),null,'Explicit local removal is not undone by automatic receiving');
   assert.equal(await rp.evaluate(id=>StewardSavedAudio.bookSummary(id).count,sharedId),1);
   assert.equal(receivingDevice.errors.length,0,receivingDevice.errors.join('\n'));

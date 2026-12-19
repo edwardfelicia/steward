@@ -567,7 +567,8 @@ function scheduleReceive(delay=60000){
  receiveTimer=setTimeout(async()=>{receiveTimer=null;try{await receivePass();}finally{scheduleReceive();}},delay);
 }
 async function receivePass(){
- if(!mayReceive()||receiving||active||bookBusy||connecting||picking||manualOperations.size||root.StewardLocalReader?.queueStatus?.().updateSettling||!bookStore())return;
+ if(!mayReceive()||!bookStore())return;
+ if(receiving||active||bookBusy||connecting||picking||manualOperations.size||root.StewardLocalReader?.queueStatus?.().updateSettling){scheduleReceive(2000);return;}
  receiving=true;receiveNotice='Checking for library files and saved audio from your other devices…';const n=generation,epoch=store().status().epoch,key=connection.session.ownerKey,round=receiveEpoch;
  const valid=()=>n===generation&&round===receiveEpoch&&mayReceive()&&store().status().epoch===epoch;
  const check=()=>{if(!valid())throw Error('Automatic receiving paused. Existing copies are kept.');};
