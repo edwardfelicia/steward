@@ -49,11 +49,12 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   await page.locator('#reader-bible-audio [data-ra="play"]').click();await playing('bible');
   await stop('bible');
   assert.equal(await page.evaluate(()=>window.StewardReaderAudio.snapshot().state),'idle');
-  await page.locator('[data-bible-action="reading-options"]').click();
-  await page.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').click();
+  await page.locator('#reader-bible-audio [data-ra="voice-quick"]').click();
   await page.locator('#reader-bible-audio [data-ra="preview"]').click();await playing('bible',true);
   await page.locator('#reader-bible-settings [data-reader-settings-close]').click();
-  await stop('bible');
+  assert.equal(await page.evaluate(()=>StewardReaderAudio.snapshot().owner),'','closing the voice card stops only the preview');
+  const sample=await page.evaluate(async()=>{const e=StewardNeuralSpeech;e.dispose();const cached=await e.renderPreview(e.previewText,'am_michael','cpu');return {cached:cached.cached,samples:cached.samples.length,ms:cached.generationMs};});
+  assert.equal(sample.cached,true,'same fixed sample is reused even after worker disposal');assert.ok(sample.samples>0);assert.equal(sample.ms,0);
   assert.equal(await page.evaluate(()=>JSON.stringify(window.StewardBridge.snapshot())),beforeState,'listening/preview never completes worship');
   await page.evaluate(data=>window.StewardLocalReader.openFile(new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],'original-test.epub',{type:'application/epub+zip'}),{kind:'epub',title:'Original reading test',fileId:'original-test'}),epub);
   await page.waitForSelector('#local-reader-body .books-epub-chapter');
@@ -62,7 +63,8 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   await page.locator('[data-reader-action="appearance"]').click();
   await page.locator('#reader-book-settings [data-reader-settings-tab="voice"]').click();
   // Prepare first: actual UI, no auto-play, then continuous playback of all paragraphs.
-  await page.locator('#reader-book-settings [data-reader-settings-tab="saved"]').click();
+  await page.locator('#reader-book-audio [data-ra="prepare-quick"]').click();
+  assert.equal(await page.locator('#reader-book-settings [data-reader-settings-tab="saved"]').getAttribute('aria-pressed'),'true');
   await page.locator('#reader-book-saved-settings details').filter({has:page.locator('[data-ra="prepare"]')}).locator(':scope > summary').click();
   await page.locator('#reader-book-audio [data-ra="prepare"]').click();
   await page.waitForFunction(()=>['ready','error'].includes(window.StewardReaderAudio.snapshot().state),null,{timeout:180000});
