@@ -221,7 +221,8 @@ function bookAudioState(id){
 // audio, or persist a new per-book preference before explicit confirmation.
 function bookVoiceChoices(book){
  const rows=matchingBookJobs(book),voices=new Map();
- for(const v of window.StewardNeuralSpeech?.voices?.()||[])if(v.voiceURI.startsWith('kokoro:'))voices.set(v.voiceURI.slice(7),{...v,installed:true});
+ const engine=window.StewardNeuralSpeech,installed=engine?.voices?.()||[];
+ for(const v of engine?.previewVoices?.()||installed)if(v.voiceURI.startsWith('kokoro:'))voices.set(v.voiceURI.slice(7),{...v,installed:installed.some(x=>x.voiceURI===v.voiceURI),sample:true});
  for(const j of rows)if(!voices.has(j.voice))voices.set(j.voice,{name:voiceName(j.voice),lang:j.voice[0]==='a'?'en-US':'en-GB',voiceURI:'kokoro:'+j.voice,installed:false});
  return {rows,voices};
 }
@@ -252,14 +253,14 @@ function frontVoiceCard(){
  voiceOptions(select,voices,rows);select.value=wanted;select.disabled=!voices.size;
  const snap=a.snapshot(),previewing=snap.owner===frontOwner&&['playing','buffering','preparing','paused'].includes(snap.state),otherActive=snap.owner!==frontOwner&&!!snap.owner&&!snap.preview&&['playing','buffering','preparing'].includes(snap.state);
  const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
- preview.disabled=!choice?.installed||otherActive;text(preview,previewing?'Stop preview':'Preview voice');
+ preview.disabled=!choice?.sample||otherActive;text(preview,previewing?'Stop preview':'Preview voice');
  prepare.hidden=false;prepare.disabled=!wanted||(!choice?.installed&&!ready&&!running)||(ready&&!a.voices().some(v=>v.voiceURI==='kokoro:'+wanted));
  text(prepare,ready?'Use this voice':running?'Review preparation':job?.state==='paused'?'Resume audiobook':'Prepare audiobook');
  const pack=engine?.status?.();download.hidden=!!choice?.installed||!!ready;download.disabled=!!pack?.installing||!engine?.supported;text(download,pack?.installing?'Downloading voices…':'Download natural voices');
- const summary=pack?.installing?(pack.notice||'Downloading natural voices…'):frontNotice||(previewing?(snap.state==='buffering'?'Loading voice preview… The first preview may take longer.':'Previewing the selected voice.'):otherActive?'Stop current playback before previewing another voice.':ready?'Audio ready for this voice.':running?'Preparation '+(pct===null?'in progress':pct+'% complete')+'.':job?.state==='paused'?'Saved preparation can resume.':choice?.installed?'Preview the voice, then prepare audio. Existing saved voices are kept.':'Download natural voices to preview and prepare audio.');
+ const summary=pack?.installing?(pack.notice||'Downloading natural voices…'):frontNotice||(previewing?(snap.state==='buffering'?'Loading voice preview… The first preview may take longer.':'Previewing the selected voice.'):otherActive?'Stop current playback before previewing another voice.':ready?'Audio ready for this voice.':running?'Preparation '+(pct===null?'in progress':pct+'% complete')+'.':job?.state==='paused'?'Saved preparation can resume.':choice?.installed?'Preview the voice, then prepare audio. Existing saved voices are kept.':'Preview voices now. Download the natural voice pack once when you are ready to prepare audio.');
  text(status,summary);
  select.onchange=()=>{frontNotice='';frontDraft.voice=select.value;stopFrontPreview();frontVoiceCard();};
- preview.onclick=()=>{const current=a.snapshot();if(current.owner===frontOwner&&['playing','buffering','preparing','paused'].includes(current.state)){frontNotice='';stopFrontPreview();frontVoiceCard();return;}const v=window.StewardNeuralSpeech?.voices?.().find(v=>v.voiceURI==='kokoro:'+frontDraft?.voice);if(!v||!card.isConnected)return;frontNotice='';a.preview(frontOwner,a.voiceKey(v));frontVoiceCard();};
+ preview.onclick=()=>{const current=a.snapshot();if(current.owner===frontOwner&&['playing','buffering','preparing','paused'].includes(current.state)){frontNotice='';stopFrontPreview();frontVoiceCard();return;}const v=window.StewardNeuralSpeech?.previewVoices?.().find(v=>v.voiceURI==='kokoro:'+frontDraft?.voice);if(!v||!card.isConnected)return;frontNotice='';a.preview(frontOwner,a.voiceKey(v));frontVoiceCard();};
  download.onclick=()=>{frontNotice='';stopFrontPreview();void engine?.install?.();};
 }
 let audiobookDialog=null;
@@ -285,7 +286,7 @@ function openAudiobook(id,requestedVoice){
   select.value=wanted;select.disabled=!voices.size;
   const job=rows.find(j=>j.voice===wanted),choice=voices.get(wanted),pct=jobPercent(job||{}),ready=job?.state==='ready',running=['preparing','queued'].includes(job?.state);
   const canPlay=audio.voices().some(v=>v.voiceURI==='kokoro:'+wanted);
-  preview.disabled=!choice?.installed;preview.textContent=previewing?'Stop preview':'Preview voice';
+  preview.disabled=!choice?.sample;preview.textContent=previewing?'Stop preview':'Preview voice';
   const pack=engine?.status?.();
   download.hidden=!!choice?.installed||ready;download.disabled=!!pack?.installing||!engine?.supported;
   download.textContent=pack?.installing?'Downloading voices…':'Download natural voices';
@@ -303,7 +304,7 @@ function openAudiobook(id,requestedVoice){
  dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
  $('[data-audiobook-close]').onclick=close;
  select.onchange=()=>{stopPreview();wanted=select.value;refresh();};
- preview.onclick=()=>{if(previewing){stopPreview();refresh();return;}const v=engine?.voices?.().find(v=>v.voiceURI==='kokoro:'+wanted);if(!v)return;previewing=true;audio.preview('audiobook-preview',audio.voiceKey(v));preview.textContent='Stop preview';};
+ preview.onclick=()=>{if(previewing){stopPreview();refresh();return;}const v=engine?.previewVoices?.().find(v=>v.voiceURI==='kokoro:'+wanted);if(!v)return;previewing=true;audio.preview('audiobook-preview',audio.voiceKey(v));preview.textContent='Stop preview';};
  download.onclick=()=>{stopPreview();void engine?.install?.();};
  limit.onchange=()=>{try{store.setLimit(Number(limit.value));}catch(e){setMessage(e.message);}};
  $('[data-audiobook-manage]').onclick=()=>{close();manageBook(id);};
