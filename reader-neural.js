@@ -10,8 +10,9 @@ const ui=new Set();
 const stored=()=>{try{return localStorage.getItem(KEY)==='installed';}catch{return false;}};
 const save=value=>{try{value?localStorage.setItem(KEY,'installed'):localStorage.removeItem(KEY);}catch{}};
 function update(){for(const fn of ui)fn();window.dispatchEvent(new Event('steward:voices'));}
-function voiceList(){return installed?VOICES.map(id=>({name:'Kokoro '+id.slice(3).replace(/^./,c=>c.toUpperCase())+(id==='am_michael'?' (recommended)':''),
+function previewVoices(){return supported?VOICES.map(id=>({name:'Kokoro '+id.slice(3).replace(/^./,c=>c.toUpperCase())+(id==='am_michael'?' (recommended)':''),
   voiceURI:'kokoro:'+id,lang:id[0]==='a'?'en-US':'en-GB',localService:true,neural:true,default:id==='am_michael'})):[];}
+function voiceList(){return installed?previewVoices():[];}
 function cancel(){invalidate();++serial;current=null;if(audio){audio.pause();audio.removeAttribute('src');audio.load();audio=null;}if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null;}}
 function dispose(){cancel();if(worker){worker.terminate();worker=null;}}
 function wav(samples,rate){
@@ -28,7 +29,7 @@ function dropPending(reason='cancelled'){
   for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error(reason));}
   pending.clear();
 }
-function invalidate(){++epoch;dropPending();worker?.postMessage({type:'reset',epoch});}
+function invalidate(){++epoch;previewRequest?.abort();previewRequest=null;dropPending();worker?.postMessage({type:'reset',epoch});}
 function ensureWorker(){
   if(worker)return;
   worker=new Worker(new URL('reader-neural-worker.js',ROOT),{type:'module'});
@@ -56,12 +57,37 @@ function render(text,voice,backend='cpu'){return request('speak',{text,voice,rat
 // Only the fixed public voice sample is cached; never retain book or Bible text.
 // Bounded in-memory LRU survives worker idle disposal, not app reload or pack removal.
 const PREVIEW_TEXT='Welcome to Steward. This is my reading voice.',previewCache=new Map(),PREVIEW_BYTES=4*1024*1024;
+let previewRequest=null;
+function decodePreview(bytes){
+ if(bytes.byteLength<46||bytes.byteLength>512*1024||bytes.byteLength%2)throw Error('Invalid voice sample.');
+ const d=new DataView(bytes),tag=(o,s)=>[...s].every((c,i)=>d.getUint8(o+i)===c.charCodeAt(0)),size=bytes.byteLength-44,rate=d.getUint32(24,true);
+ if(!tag(0,'RIFF')||!tag(8,'WAVE')||!tag(12,'fmt ')||!tag(36,'data')||d.getUint32(4,true)!==size+36||d.getUint32(16,true)!==16||d.getUint16(20,true)!==1||d.getUint16(22,true)!==1||d.getUint16(34,true)!==16||d.getUint16(32,true)!==2||d.getUint32(28,true)!==rate*2||d.getUint32(40,true)!==size||rate<16000||rate>48000||size/(2*rate)>10||size/(2*rate)<.5)throw Error('Invalid voice sample.');
+ const samples=new Float32Array(size/2);for(let i=0;i<samples.length;i++)samples[i]=d.getInt16(44+i*2,true)/32768;
+ return {samples,sampleRate:rate,backend:'voice sample',generationMs:0};
+}
 async function renderPreview(text,voice,backend='cpu'){
- if(text!==PREVIEW_TEXT||!VOICES.includes(voice)||!installed||!supported)return render(text,voice,backend);
- const key=voice+'|'+backend,hit=previewCache.get(key);
+ if(text!==PREVIEW_TEXT||!VOICES.includes(voice)||!supported)return render(text,voice,backend);
+ const key=voice,hit=previewCache.get(key);
  if(hit){previewCache.delete(key);previewCache.set(key,hit);return {...hit,samples:hit.samples.slice(),generationMs:0,cached:true};}
- const result=await render(text,voice,backend);
- if(installed&&result.samples.byteLength<=PREVIEW_BYTES){
+ const token=epoch,controller=new AbortController();
+ previewRequest?.abort();previewRequest=controller;
+ const timer=setTimeout(()=>controller.abort(),4000);let result;
+ try{
+  // Fixed public audio, served from Steward's own origin. No personal data or
+  // synthesis request is sent. The service worker can reuse the clip offline.
+  const url=new URL('assets/voice-previews-v1/'+voice+'.wav',ROOT);
+  const response=await fetch(url.href,{signal:controller.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+  if(!response.ok)throw Error('Voice sample unavailable.');
+  const length=Number(response.headers.get('content-length')||0);
+  if(length>512*1024)throw Error('Voice sample too large.');
+  result=decodePreview(await response.arrayBuffer());
+ }catch(e){
+  if(token!==epoch)throw Error('cancelled');
+  if(!installed)throw Error('This voice sample is not available offline yet. Connect to the internet or download the natural voices to this device.');
+ }finally{clearTimeout(timer);if(previewRequest===controller)previewRequest=null;}
+ if(token!==epoch)throw Error('cancelled');
+ if(!result)result=await render(text,voice,backend);
+ if(token===epoch&&result.samples.byteLength<=PREVIEW_BYTES){
   previewCache.set(key,{...result,samples:result.samples.slice()});
   while(previewCache.size>8||[...previewCache.values()].reduce((n,x)=>n+x.samples.byteLength,0)>PREVIEW_BYTES)previewCache.delete(previewCache.keys().next().value);
  }
@@ -156,6 +182,6 @@ function mount(controls){
 // A marker is not proof of a complete pack; verify cached entries before offering voices.
 if(supported&&stored())(async()=>{try{const cache=await caches.open(CACHE),r=await cache.match(MANIFEST);if(r){const m=await r.json();let complete=m.version===1;for(const f of m.files||[]){if(!await cache.match(new URL(f.url,ROOT).href)){complete=false;break;}}installed=complete;}}
   catch{}finally{if(!installed)save(false);update();}})();
-window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,speak,render,renderPreview,previewText:PREVIEW_TEXT,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
+window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,previewVoices,speak,render,renderPreview,previewText:PREVIEW_TEXT,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
   cancelDownload:()=>aborter?.abort(),status:()=>({installed,installing,progress,notice})});
 })();
