@@ -125,6 +125,7 @@ function renderStorage(){
  $('storage-retry').hidden=!d.connected||d.recovering||!(d.paused||d.bookPaused);
  $('storage-books').checked=d.bookAuto&&d.bibleAuto;$('storage-books').indeterminate=!!d.bookAuto!==!!d.bibleAuto;$('storage-audio').checked=d.auto;
  $('storage-books').disabled=!d.connected||d.bookBusy;$('storage-audio').disabled=!d.connected;$('storage-library').disabled=!d.connected||d.bookBusy||d.active||d.picking;
+ if($('storage-organize'))$('storage-organize').disabled=!d.connected||d.bookBusy||d.active||d.picking||d.receiving||!!d.manualOperations?.length;
  $('storage-remember-hint').textContent=d.canRememberSession?'Steward restores your connection automatically on this trusted device while Google authorization remains valid. Google may require renewal when it expires. Disconnect stops automatic restoration.':'Remember private sync on this trusted device to restore Drive after reopening. Google may still require authorization.';
  $('storage-unmetered').checked=read(METER,true)!==false;
  if(s)$('storage-local-status').textContent=s.count+' saved audio portions · '+mib(s.bytes)+' / '+mib(s.limit);
@@ -196,6 +197,11 @@ async function reviewLibrary(enableAuto){
  }catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
 }
 $('storage-library').onclick=()=>void reviewLibrary(false);
+if($('storage-organize'))$('storage-organize').onclick=async()=>{
+ try{const r=await window.StewardDriveArchive.organizeExisting(count=>window.confirm('Move '+count+' existing private Steward archive(s) into one Steward folder in Google Drive? Already organized files are skipped. No original books, unrelated files or archive contents will be changed or deleted.'));
+ if(r&&!r.cancelled)window.StewardBridge?.notice?.(r.moved+' archive(s) moved; '+r.already+' already in the folder.'+(r.skipped||r.failed?' '+(r.skipped+r.failed)+' could not be safely moved. Retry when connected.':''));
+ }catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
+};
 $('storage-book-sync').onchange=e=>{if(e.target.checked&&!window.confirm('Automatically upload account-owned books and saved narration, and download verified matching files and audio on this device? This uses your Drive quota and device storage. Existing files are kept; older unreviewed attachments still require the library review. Transfers run while Steward is open and Drive is authorized.')){renderStorage();return;}try{window.StewardDriveArchive.setBookSync(e.target.checked);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();};
 $('storage-incoming-reset').onclick=async()=>{if(!window.confirm('Allow automatically receiving previously removed book and audio copies on this device again?'))return;try{const d=window.StewardDriveArchive;for(const b of window.StewardBridge.snapshot().books){for(const kind of ['book','audio'])if(d.isExcluded(b.id,kind))await d.changeIncomingExclusion(b.id,kind,false);}}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();};
 $('storage-books').onchange=async e=>{
