@@ -135,6 +135,12 @@ self.addEventListener("fetch",event=>{
  if(url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
  if(url.pathname===new URL("./release.json",scope).pathname&&url.searchParams.has("latest"))return;
  event.respondWith((async()=>{
+  if(/^assets\/voice-previews-v1\/(?:af|am|bf|bm)_[a-z]+\.wav$/.test(url.pathname.slice(scope.pathname.length))&&!url.search){
+   const samples=await caches.open("steward-voice-previews-v1"),cached=await samples.match(request);
+   if(cached)return cached;
+   const res=await fetch(request);if(res.ok&&Number(res.headers.get("content-length")||0)<=524288)await samples.put(request,res.clone());
+   return res;
+  }
   if(url.pathname.startsWith(new URL("./vendor/kokoro/",scope).pathname)){
    const voiceCache=await caches.open("steward-natural-voices-v1");return await voiceCache.match(request)||fetch(request);
   }
