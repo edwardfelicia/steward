@@ -47,9 +47,13 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
  }
 
  const contexts=[];
+ // Public audio fixture only; the dedicated sample build verifies the actual Kokoro recordings.
+ const previewRequests=[];
+ const sampleWav=Buffer.alloc(44+24000*2);sampleWav.write('RIFF',0);sampleWav.writeUInt32LE(sampleWav.length-8,4);sampleWav.write('WAVEfmt ',8);sampleWav.writeUInt32LE(16,16);sampleWav.writeUInt16LE(1,20);sampleWav.writeUInt16LE(1,22);sampleWav.writeUInt32LE(24000,24);sampleWav.writeUInt32LE(48000,28);sampleWav.writeUInt16LE(2,32);sampleWav.writeUInt16LE(16,34);sampleWav.write('data',36);sampleWav.writeUInt32LE(48000,40);
+ for(let i=0;i<24000;i++)sampleWav.writeInt16LE(Math.round(Math.sin(i/24000*440*2*Math.PI)*1500),44+i*2);
  async function pageFor(seed=7){
   const context=await browser.newContext({viewport:{width:360,height:900},serviceWorkers:'block'});contexts.push(context);
-  await context.route('**/*',route=>{const u=route.request().url();if(u.startsWith('https://www.googleapis.com/'))return routeAPI(route);return u.startsWith(origin)?route.continue():route.abort();});
+  await context.route('**/*',route=>{const u=route.request().url();if(u.startsWith('https://www.googleapis.com/'))return routeAPI(route);if(u.startsWith(origin+'/assets/voice-previews-v1/')){previewRequests.push(new URL(u).pathname);return route.fulfill({status:200,contentType:'audio/wav',body:sampleWav});}return u.startsWith(origin)?route.continue():route.abort();});
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(origin);await page.waitForFunction(()=>window.StewardBookFiles&&window.StewardBookPackage&&window.StewardSavedAudio?.status().available);
   await page.evaluate(async seed=>{
@@ -69,6 +73,30 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
    StewardBridge.updateBooks(all=>{const b=all.find(x=>x.id===id);b.mediaSize=file.size;b.plan={title:'Two sections',outlineId:'',sessions:[{id:'section-one',label:'First section',epubStart:1,epubEnd:1},{id:'section-two',label:'Second section',epubStart:2,epubEnd:2}]};b.note='Preserve this original private note';});
    return id;
   },epub);
+  // Frontloaded narrator choices are available without a model download.
+  await p.evaluate(()=>{document.querySelector('[data-tab="books"]')?.click();StewardBooks.render();});
+  const voiceCard=p.locator('[data-book-voice-card]');
+  await voiceCard.waitFor({state:'visible'});
+  const voicePicker=voiceCard.locator('[data-book-voice-picker]');
+  await p.waitForFunction(()=>document.querySelector('[data-book-voice-picker]')?.options.length===28);
+  assert.equal(await p.evaluate(()=>StewardNeuralSpeech.status().installed),false);
+  const beforePreview=await p.evaluate(()=>JSON.stringify(StewardBridge.snapshot().books));
+  const beforeJobs=await p.evaluate(()=>StewardLocalReader.queueStatus().jobs.length);
+  await voicePicker.selectOption('bf_emma');
+  assert.equal(await voiceCard.locator('[data-book-audiobook]').isDisabled(),true,'full preparation still requires the installed model');
+  await voiceCard.locator('[data-book-voice-preview]').click();
+  await p.waitForFunction(()=>{const a=StewardReaderAudio.snapshot();return a.owner==='book-voice-preview'&&a.preview&&['playing','ended'].includes(a.state);});
+  assert.match(await p.evaluate(()=>StewardReaderAudio.snapshot().voice.key),/bf_emma/);
+  assert.equal(previewRequests.at(-1),'/assets/voice-previews-v1/bf_emma.wav');
+  await voicePicker.selectOption('am_michael');
+  await voiceCard.locator('[data-book-voice-preview]').click();
+  await p.waitForFunction(()=>{const a=StewardReaderAudio.snapshot();return a.owner==='book-voice-preview'&&a.preview&&['playing','ended'].includes(a.state);});
+  assert.equal(previewRequests.at(-1),'/assets/voice-previews-v1/am_michael.wav');
+  assert.equal(await p.evaluate(()=>JSON.stringify(StewardBridge.snapshot().books)),beforePreview,'preview and unconfirmed selection cannot change book data');
+  assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs.length),beforeJobs);
+  await p.evaluate(()=>document.querySelector('[data-tab="today"]')?.click());
+  assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().owner),'','navigating away stops preview');
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   await p.evaluate(()=>StewardDriveArchive.connect());assert.equal(probes,1);assert.equal(bookUploads,0);
   await p.evaluate(()=>StewardDriveArchive.setBookAuto(true));await p.waitForFunction(()=>!StewardDriveArchive.status().bookBusy);
   assert.equal(bookUploads,0,'legacy unscoped attachment needs explicit backup consent');
