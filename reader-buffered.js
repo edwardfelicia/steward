@@ -177,7 +177,7 @@ async function pump(){
    const next=preparing?session.chunks.findIndex(c=>!c.url):session.chunks.findIndex((c,i)=>i>=index&&!c.url);
    if(next<0)break;
    const c=session.chunks[next],voice=session.voice;
-   const data=await engine.render(c.text,voice,settings.backend);
+   const data=await (session.doc.preview&&engine.renderPreview?engine.renderPreview(c.text,voice,settings.backend):engine.render(c.text,voice,settings.backend));
    if(token!==epoch||!session)return;
    const duration=data.samples.length/data.sampleRate;
    if(!Number.isFinite(duration)||duration<=0)throw Error('No audio was generated. Try a device voice.');

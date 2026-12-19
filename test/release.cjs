@@ -13,8 +13,11 @@ for(let i=0;i<manifest.history.length;i++){
 }
 const recordedPrs=new Set(manifest.history.flatMap(x=>x.prs));
 for(let pr=1;pr<=24;pr++)assert.ok(recordedPrs.has(pr),"Historical PR "+pr+" must remain in release history");
-assert.match(html,new RegExp('id="app-version"[^>]+data-release-version="'+version+'"[^>]*>Steward · v'+version+'</button>'));
-assert.ok(html.includes("Loaded version: v"+version));
+assert.ok(/^\d+\.\d+\.\d+$/.test(manifest.displayVersion));
+assert.equal(manifest.history[0].displayVersion,manifest.displayVersion);
+assert.ok(html.includes('data-release-version="'+version+'" data-display-version="'+manifest.displayVersion+'"'));
+assert.ok(html.includes('>Steward · v'+manifest.displayVersion+'</button>'));
+assert.ok(html.includes("Loaded version: v"+manifest.displayVersion));
 assert.ok(html.includes('data-tab="updates"'));
 assert.ok(html.includes('src="./release-info.js"'));
 assert.equal(sw.match(/const CACHE_NAME = "steward-shell-v(\d+)"/)?.[1],String(version));
@@ -35,9 +38,10 @@ function element(tag){return {tag,children:[],dataset:{},hidden:false,disabled:f
 const ids=["app-version","release-check-status","release-history-list","release-check","release-reload","screen-updates"];
 const nodes=Object.fromEntries(ids.map(id=>[id,element(id)]));
 nodes["app-version"].dataset.releaseVersion=String(version);
+nodes["app-version"].dataset.displayVersion=manifest.displayVersion;
 nodes["screen-updates"].hidden=true;
 let mode="same",calls=[],reloads=0,pin=null;
-const newer={version:version+1,history:[{version:version+1,date:"2026-12-17",title:"Test release",changes:["Synthetic change"],prs:[]},...manifest.history]};
+const newer={version:version+1,displayVersion:"1.0.1",history:[{version:version+1,displayVersion:"1.0.1",date:"2026-12-17",title:"Test release",changes:["Synthetic change"],prs:[]},...manifest.history]};
 const priorHistory=manifest.history.filter(r=>r.version<version);
 const older={version:priorHistory[0].version,history:priorHistory};
 const incomplete={version:version+2,history:manifest.history};
@@ -56,7 +60,7 @@ vm.runInContext(read("release-info.js"),context);
 const status=nodes["release-check-status"],reload=nodes["release-reload"],list=nodes["release-history-list"];
 (async()=>{
  await window.StewardRelease.check();
- assert.match(status.textContent,/up to date/i);
+ assert.match(status.textContent,/up to date/i);assert.ok(status.textContent.includes('v'+manifest.displayVersion));
  assert.equal(reload.hidden,true);
  assert.equal(list.children.length,manifest.history.length);
  assert.match(calls[0].url,/release\.json\?latest=\d+$/);
@@ -64,7 +68,7 @@ const status=nodes["release-check-status"],reload=nodes["release-reload"],list=n
  assert.equal(calls[0].options.cache,"no-store");
  assert.equal(calls[0].options.credentials,"omit");
  mode="newer";await window.StewardRelease.check();
- assert.match(status.textContent,new RegExp("Update available: v"+(version+1)));
+ assert.ok(status.textContent.includes("Update available: v1.0.1"));
  assert.equal(reload.hidden,false);
  assert.equal(nodes["app-version"].dataset.releaseVersion,String(version),"Published version cannot relabel the loaded app");
  assert.equal(reloads,0,"Update never reloads automatically");

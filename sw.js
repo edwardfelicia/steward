@@ -2,8 +2,8 @@
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
 // v37 adds on-device Read Aloud and device-local reader appearance controls.
 // EPUB structure-based automatic plans refresh cached reader code and work offline.
-const CACHE_NAME = "steward-shell-v56";
-const RELEASE=56,CONTROL="steward-release-control-v1";
+const CACHE_NAME = "steward-shell-v57";
+const RELEASE=57,CONTROL="steward-release-control-v1";
 const PRELOAD = [
   "./",
   "./index.html",
@@ -135,6 +135,15 @@ self.addEventListener("fetch",event=>{
  if(url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
  if(url.pathname===new URL("./release.json",scope).pathname&&url.searchParams.has("latest"))return;
  event.respondWith((async()=>{
+  const clip=url.pathname.slice(scope.pathname.length).match(/^assets\/voice-previews-v1\/([a-z_]+)\.wav$/);
+  const previewIds=new Set("af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis".split(" "));
+  if(clip&&previewIds.has(clip[1])&&!url.search){
+   const samples=await caches.open("steward-voice-previews-v1"),cached=await samples.match(request);
+   if(cached)return cached;
+   const res=await fetch(request);
+   if(res.ok){const raw=await res.clone().arrayBuffer();if(raw.byteLength>=46&&raw.byteLength<=524288&&new DataView(raw).getUint32(0)===0x52494646){try{await samples.put(request,res.clone());}catch{/* Storage pressure must not prevent online preview. */}}}
+   return res;
+  }
   if(url.pathname.startsWith(new URL("./vendor/kokoro/",scope).pathname)){
    const voiceCache=await caches.open("steward-natural-voices-v1");return await voiceCache.match(request)||fetch(request);
   }
