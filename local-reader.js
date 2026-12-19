@@ -8,7 +8,7 @@
   const mib=n=>(n/1048576).toFixed(1)+' MiB';
   function updateNarration(local,index){
     if(active!==local||!readerTools)return;
-    local.listenFraction=null;local.audioSourceId=local.audioId+':'+index;
+    local.listenFraction=null;local.lastListenSave=Date.now();local.audioSourceId=local.audioId+':'+index;
     const body=document.getElementById("local-reader-body");
     delete body.dataset.listeningFollow;delete body.dataset.followPad;delete body.dataset.narrationScroll;body.style.removeProperty('--reading-follow-pad');
     const nodes=Array.from(body.querySelector(".books-epub-chapter")?.children||[]);
@@ -112,7 +112,7 @@
     dialog.querySelector("#local-reader-body").addEventListener("scroll",()=>{
       if(active?.kind!=="epub"||!active.session)return;
       if(document.getElementById('local-reader-body').dataset.narrationScroll==='true')return;
-      const a=window.StewardReaderAudio?.snapshot?.();if(!listeningHere(active,a)||a.followSuppressed)active.listenFraction=null;
+      const a=window.StewardReaderAudio?.snapshot?.();if(!listeningHere(active,a)||a.state==='paused'&&a.followSuppressed)active.listenFraction=null;
       updateEpubProgress();
       clearTimeout(progressTimer);
       progressTimer=setTimeout(persistEpubProgress,800);
@@ -499,7 +499,11 @@
     const local=active;if(!local?.session||!listeningHere(local,a)||a.state==='ready')return;
     // Both progress displays use the playback snapshot, not how far auto-scroll has moved.
     local.listenFraction=Math.max(0,Math.min(1,a.percent/100));
-    updateEpubProgress();
+    const old=local.percent;updateEpubProgress();
+    if((local.percent!==old&&Date.now()-(local.lastListenSave||0)>10000)||(local.lastListenState!==a.state&&['paused','ended'].includes(a.state))){
+      local.lastListenSave=Date.now();persistEpubProgress();
+    }
+    local.lastListenState=a.state;
   }
   function updateEpubProgress(){
     const local=active;
@@ -987,7 +991,7 @@
   }
   broadcast?.addEventListener('message',()=>{if(!holding)void refreshQueue().then(()=>schedule());});
   document.addEventListener?.('visibilitychange',()=>{void syncWake();if(!document.hidden)schedule();});
-  window.addEventListener?.('pagehide',()=>{leaving=true;halt();clearTimeout(timer);timer=null;});
+  window.addEventListener?.('pagehide',()=>{leaving=true;halt();clearTimeout(timer);timer=null;if(active?.kind==='epub'&&active.session)persistEpubProgress();});
   window.addEventListener?.('pageshow',()=>{leaving=false;schedule();});
   window.addEventListener?.('steward:saved-audio',()=>{
     if(loadedEpoch!==scope()?.epoch){++serial;scanning=null;halt('Account changed.');jobs=[];loadedEpoch=-1;wholeNotify();void restoreQueue();}

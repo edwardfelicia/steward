@@ -138,6 +138,11 @@ try{
  await p.screenshot({path:'test-output/narration-queue-active-360.png',fullPage:true});
  await queue.locator('[data-queue-minimize]').click();await compact(360);
  assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0].state),'preparing','Minimizing never pauses preparation');
+ // Hold an in-flight queue for update without losing durable checkpoints.
+ await p.evaluate(()=>StewardLocalReader.holdForUpdate());
+ await p.waitForFunction(()=>StewardLocalReader.queueStatus().updateHeld&&!StewardLocalReader.queueStatus().updateSettling);
+ assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0].segment),2);
+ assert.equal(await p.evaluate(()=>StewardLocalReader.queueStatus().jobs[0].auto),true);
  // Confirmed work automatically resumes after page reload, while manually
  // paused work stayed paused above. No model call for the two saved segments.
  await p.reload();await p.waitForFunction(()=>StewardLocalReader?.queueStatus().jobs[0]?.state==='ready',null,{timeout:45000});
