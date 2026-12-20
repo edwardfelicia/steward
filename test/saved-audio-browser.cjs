@@ -54,6 +54,17 @@ try{
  assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().state),'playing','fully prepared pocket track must not pause merely when hidden');
  await p.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
  assert.equal(await p.evaluate(()=>navigator.mediaSession?.metadata?.title),'Steward reading','generic media metadata');
+ // Opt-in updates the system title without interrupting the prepared recording.
+ await p.locator('[data-bible-action="reading-options"]').click();
+ await p.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').click();
+ const titleOption=p.locator('#reader-bible-settings [data-ra-pref="mediaTitles"]');
+ assert.equal(await titleOption.isChecked(),false);
+ await titleOption.check();
+ assert.match(await p.evaluate(()=>navigator.mediaSession?.metadata?.title),/^BSB /);
+ assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().state),'playing');
+ await titleOption.uncheck();
+ assert.equal(await p.evaluate(()=>navigator.mediaSession?.metadata?.title),'Steward reading');
+ await done(p);
  await a.context.setOffline(false);
  await p.evaluate(()=>StewardReaderAudio.stop());await gear(p);
  await p.screenshot({path:'test-output/saved-bible-voice-360.png',fullPage:true});

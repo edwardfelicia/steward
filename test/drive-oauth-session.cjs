@@ -26,6 +26,12 @@ const opts={uid:'owner-a',storage:local,flowStorage:tab,valid:()=>allowed,rememb
  assert.equal(sessions.pilotRequested(null,'?drive-pilot=0'),false);
  assert.equal(sessions.pilotRequested(null,'?drive-pilot=1'),true);
  for(const mode of ['pending','granted','active','disconnect-pending'])assert.equal(sessions.pilotRequested(mode,''),true);
+ assert.equal(sessions.rememberAllowed('active',null,true),true,'Verified grant survives a missing auxiliary legacy marker');
+ assert.equal(sessions.rememberAllowed('active','0',true),false,'Explicit opt-out is respected');
+ assert.equal(sessions.rememberAllowed('active','1',false),false,'Disabled pilot cannot resume');
+ for(const mode of ['pending','granted','disconnect-pending'])assert.equal(sessions.rememberAllowed(mode,'1',true),false);
+ assert.equal(sessions.rememberAllowed('off','1',true),true);
+ assert.equal(sessions.rememberAllowed(null,null,true),false);
  const disabled=sessions.create({...opts,enabled:false});await assert.rejects(()=>disabled.begin(),/enabled pilot/);assert.equal(calls.length,0);
  const a=sessions.create(opts);
  remembered=false;await assert.rejects(()=>a.connect({adopt:true}),/remembered/);remembered=true;
@@ -67,7 +73,7 @@ const opts={uid:'owner-a',storage:local,flowStorage:tab,valid:()=>allowed,rememb
  assert.equal(JSON.parse(fs.readFileSync('server/drive-oauth/worker/wrangler.jsonc','utf8')).vars.DRIVE_OAUTH_ENABLED,'false','Deployment default remains disabled');
  assert.ok(html.indexOf('src="./drive-oauth-transport.js"')<html.indexOf('src="./cloud-sync.js"'));
  assert.ok(html.indexOf('src="./drive-oauth-session.js"')<html.indexOf('src="./cloud-sync.js"'));
- assert.match(cloud,/if\(pilotMode\(ctx\.uid\)==='active'\)return ctx\.renewable\(\)/);
+ assert.match(cloud,/if\(pilotMode\(ctx\.uid\)==='active'\)return ctx\.renewable\(\);\s*if\(!driveVerified\(\)\)return null/);
  assert.match(cloud,/if\(finishOAuth&&new URL\(window\.location\.href\)\.searchParams\.get\('drive-auth'\)!=='return'\)/);
  console.log('Drive OAuth session PASS: disabled default, explicit trusted-device consent, same-tab/account completion, existing grant adoption, active only after verification, renewal, persisted disconnect retry and account isolation.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -15,6 +15,13 @@
   if(['pending','granted','active','disconnect-pending'].includes(mode))return true;
   try{return new URLSearchParams(search).get('drive-pilot')==='1';}catch{return false;}
  }
+ // An active mode is itself recorded only after explicit opt-in and archive
+ // verification. Missing auxiliary legacy markers must not erase that choice;
+ // explicit opt-out, unreviewed grants and pending disconnection still win.
+ function rememberAllowed(mode,choice,pilotEnabled){
+  if(mode==='active')return pilotEnabled===true&&choice!=='0';
+  return (!mode||mode==='off')&&choice==='1';
+ }
  function mode(storage,uid){try{const value=storage.getItem(keyFor(uid));return modes.has(value)?value:null;}catch{return null;}}
  function write(storage,uid,value){storage.setItem(keyFor(uid),value);if(mode(storage,uid)!==value)throw Error('This browser could not save the Drive authorization choice.');}
  function clearFlow(storage,uid){try{const flow=JSON.parse(storage.getItem(FLOW)||'null');if(flow?.uid===uid)storage.removeItem(FLOW);}catch{}}
@@ -87,5 +94,5 @@
   }
   return Object.freeze({state,begin,connect,disconnect});
  }
- return {create,mode,keyFor,forget,removed,pilotRequested};
+ return {create,mode,keyFor,forget,removed,pilotRequested,rememberAllowed};
 });

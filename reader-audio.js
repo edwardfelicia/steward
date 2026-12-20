@@ -5,7 +5,7 @@
   const PREF_KEY="steward.audio.preferences.v1", PLACE_KEY="steward.audio.places.v1";
   const synth=window.speechSynthesis;
   const buffered=window.StewardBufferedAudio;
-  let usingBuffered=false,bufferInfo=null,followSuppressed=false,lit=null,followedWord=-1,followedElement=null,lastPlace=0,resumeSeconds=null,mediaState="",mediaIdentity="",mediaPositionKey="",lastMedia=0,nextGuard=0,detached=false,rewindPending=false;
+  let usingBuffered=false,bufferInfo=null,followSuppressed=false,lit=null,followedWord=-1,followedElement=null,lastPlace=0,resumeSeconds=null,mediaState="",mediaIdentity="",mediaLabel="",mediaPositionKey="",lastMedia=0,nextGuard=0,detached=false,rewindPending=false;
   const supported=Boolean((synth&&window.SpeechSynthesisUtterance)||window.StewardNeuralSpeech?.supported||buffered);
   const presets=Object.freeze({
     natural:{rate:1,pitch:1,pauseMs:200},
@@ -14,7 +14,7 @@
     brisk:{rate:1.25,pitch:1,pauseMs:100}
   });
   const defaults=Object.freeze({voice:"",rate:1,pitch:1,volume:1,pauseMs:200,
-    skip:10,style:"natural",highlight:true,sleep:0,remember:true,follow:false,bookFollow:true,backend:"cpu",pocket:true,autoNext:false,smartRewind:false,bibleAutoNext:false});
+    skip:10,style:"natural",highlight:true,sleep:0,remember:true,follow:false,bookFollow:true,backend:"cpu",pocket:true,autoNext:false,smartRewind:false,bibleAutoNext:false,mediaTitles:false});
   const bounded=(value,min,max,fallback)=>Number.isFinite(Number(value))?
     Math.max(min,Math.min(max,Number(value))):fallback;
   const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}};
@@ -26,7 +26,7 @@
       pauseMs:bounded(p.pauseMs,0,1200,200),skip:[5,10,15].includes(Number(p.skip))?Number(p.skip):10,
       style:Object.hasOwn(presets,p.style)||p.style==="custom"?p.style:"natural",
       highlight:p.highlight!==false,sleep:[-1,0,5,10,15,30,45,60].includes(Number(p.sleep))?Number(p.sleep):0,
-      remember:p.remember!==false,follow:p.follow===true,bookFollow:p.bookFollow!==false,backend:p.backend==="gpu"?"gpu":"cpu",pocket:p.pocket!==false,autoNext:p.autoNext===true,smartRewind:p.smartRewind===true,bibleAutoNext:p.bibleAutoNext===true};
+      remember:p.remember!==false,follow:p.follow===true,bookFollow:p.bookFollow!==false,backend:p.backend==="gpu"?"gpu":"cpu",pocket:p.pocket!==false,autoNext:p.autoNext===true,smartRewind:p.smartRewind===true,bibleAutoNext:p.bibleAutoNext===true,mediaTitles:p.mediaTitles===true};
   }
   // A non-secret fingerprint, not encryption. Saved places contain numbers and hashes only.
   function fingerprint(value) {
@@ -110,13 +110,21 @@
     const engaged=!s.preview&&!!s.owner&&['playing','buffering','paused','ready'].includes(s.state);
     const next=engaged?s.state:'none',identity=engaged?doc.key+'|'+doc.owner:'';
     const changed=mediaState!==next||mediaIdentity!==identity,sourceChanged=mediaIdentity!==identity;
+    // Only explicit reader-supplied labels may leave the app, and only after
+    // device-local opt-in. Never derive metadata from source text or IDs.
+    const cleanLabel=value=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,180):'';
+    const title=engaged&&prefs.mediaTitles?cleanLabel(doc.mediaTitle)||'Steward reading':'Steward reading';
+    const book=engaged&&prefs.mediaTitles?cleanLabel(doc.mediaSubtitle):'';
+    const artist=book&&title!==book?book+' · Steward':'Steward';
+    const label=engaged?JSON.stringify([title,artist]):'';
+    if(sourceChanged||mediaLabel!==label){
+      mediaLabel=label;
+      try{if(typeof MediaMetadata==='function')m.metadata=engaged?new MediaMetadata({title,artist,artwork:[{src:new URL('./assets/icon-192.png',window.location.href).href,sizes:'192x192',type:'image/png'}]}):null;}catch{}
+    }
     if(changed){
       mediaState=next;mediaIdentity=identity;
       try{m.playbackState=!engaged?'none':s.state==='playing'?'playing':'paused';}catch{}
       if(sourceChanged){
-        // Keep the lock-screen and Bluetooth metadata generic. Do not disclose
-        // Bible references, private book titles, source text, notes or paths.
-        try{if(typeof MediaMetadata==='function')m.metadata=engaged?new MediaMetadata({title:'Steward reading',artist:'Steward',artwork:[{src:new URL('./assets/icon-192.png',window.location.href).href,sizes:'192x192',type:'image/png'}]}):null;}catch{}
         try{m.setPositionState();}catch{}mediaPositionKey="";lastMedia=0;
       }
       const api=()=>window.StewardReaderAudio;
@@ -382,9 +390,10 @@
     if(restart)begin(wasPreparing);else{if(usingBuffered)buffered.setSettings(prefs);highlight();emit();}
   }
   function refreshVoices(){emit();return availableVoices();}
-  function reset({forget=false}={}) {
+  function reset({forget=false,hideMediaTitles=forget}={}) {
     stop("");usingBuffered=false;bufferInfo=null;buffered?.clear();doc=null;cursor=0;state="idle";
     if(forget){window.StewardNeuralSpeech?.dispose();try{localStorage.removeItem(PLACE_KEY);}catch{}}
+    if(hideMediaTitles){prefs=sanitize({...prefs,mediaTitles:false});write(PREF_KEY,prefs);}
     emit();
   }
   buffered?.subscribe(s=>{
