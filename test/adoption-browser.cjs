@@ -469,9 +469,9 @@ async function booksMobile(browser){
       const saved=window.StewardBridge.updateBooks(all=>all.push({
         id:"book-mobile-reading",title:"The Long Book Title for Mobile Reading",
         author:"Test Author",type:"epub",edition:"",totalPages:null,toc:"",
-        daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:"2026-12-18",
+        daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:"2026-12-17",
         plan:{title:"Real EPUB reading plan",outlineId:"outline-v1-1234abcd",sessions},
-        planVersion:1,completed:{"session-1":"2026-12-18T04:00:00Z"},
+        planVersion:1,completed:{"session-1":"2026-12-17T04:00:00Z"},
         sessionProgress:{"session-2":{percent:50,page:null,epubIndex:null,unitIndex:2,scrollFraction:.5}},
         history:[],currentPage:0,note:"Saved private test note",updatedAt:"2026-12-18T04:00:00Z"
       }));
@@ -479,12 +479,15 @@ async function booksMobile(browser){
     });
     assert.equal(plan,true,"Synthetic test book added without external account");
     await click(p,'[data-action="first-steps-dismiss"]');
+    // Friday's second session is due because the plan started Thursday.
+    assert.equal(await p.evaluate(()=>StewardBookSchedule.dueSession(StewardBridge.snapshot().books.find(b=>b.id==="book-mobile-reading"),StewardBridge.dayKey())?.session.id),"session-2");
     await visible(p,'.today-book-listen');
     const beforeListen=(await snapshot(p)).books.find(b=>b.id==="book-mobile-reading").completed;
-    await p.evaluate(()=>{window.__todayListen=null;const original=window.StewardBookFiles;window.StewardBookFiles={...original,readBook:(book,session,opts)=>{window.__todayListen={book,session,listen:opts?.listen===true};}};});
+    await p.evaluate(()=>{window.__todayListen=null;const original=window.StewardBookFiles;window.__todayBookFiles=original;window.StewardBookFiles={...original,readBook:(book,session,opts)=>{window.__todayListen={book,session,listen:opts?.listen===true};}};});
     await click(p,'.today-book-listen');
     await p.waitForFunction(()=>window.__todayListen?.listen===true);
-    assert.equal(await p.evaluate(()=>window.__todayListen.book),'book-mobile-reading');
+    assert.deepEqual(await p.evaluate(()=>window.__todayListen),{book:'book-mobile-reading',session:'session-2',listen:true});
+    await p.evaluate(()=>{window.StewardBookFiles=window.__todayBookFiles;delete window.__todayBookFiles;delete window.__todayListen;});
     assert.deepEqual((await snapshot(p)).books.find(b=>b.id==="book-mobile-reading").completed,beforeListen,'Listen does not complete a reading');
     await click(p,'.main-nav [data-tab="books"]');
     await visible(p,"#screen-books .books-overall-meter");

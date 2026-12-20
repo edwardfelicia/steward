@@ -13,7 +13,9 @@
         "Simplify private Drive status and advanced backup controls; unify access to the voluntary feedback form and keep extra details optional.",
         "Expand narrow-screen, reading/listening and Bible-study regression tests while preserving private records and existing permissions."
       ],
-      "prs": []
+      "prs": [
+        71
+      ]
     },
     {
       "version": 65,
