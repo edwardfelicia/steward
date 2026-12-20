@@ -192,6 +192,38 @@ async function bibleOnly(browser){
   assert.equal(await p.locator("#bible-preferences-panel").isVisible(),false,"Unselected categories stay hidden");
   await click(p,"[data-settings-menu]");await click(p,'[data-settings-category="bible"]');await visible(p,"#bible-preferences-panel");
   assert.equal(await p.locator("#settings-form").isVisible(),false);await fits(p,"Focused mobile settings");
+  // ESV publisher help appears only for a missing local copy. Use synthetic
+  // fixture text, never copyrighted publisher files or actual accounts.
+  const priorBible=await p.locator("#bible-default-translation").inputValue();
+  await p.locator("#bible-default-translation").selectOption("ESV");
+  await visible(p,"#bible-esv-guide");
+  assert.equal(await p.locator("#bible-esv-guide").evaluate(n=>n.open),false);
+  await click(p,"#bible-esv-guide summary");
+  assert.equal(await p.locator('#bible-esv-guide a').first().getAttribute("href"),"https://www.crossway.org/books/esv-classic-reference-bible-ebook/");
+  await p.evaluate(()=>window.StewardBible.open("Genesis 1"));
+  await visible(p,"#bible-reader-esv-guide");await click(p,"#bible-reader-esv-guide summary");
+  await visible(p,"#bible-reader-esv-guide a");
+  await click(p,'#bible-dialog [data-bible-action="close"]');await visible(p,"#bible-preferences-panel");
+  p.once("dialog",d=>d.accept());
+  await p.locator("#bible-import-input").setInputFiles({name:"synthetic-esv.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({id:"ESV",books:[{name:"Genesis",chapters:[["Synthetic browser fixture, not Scripture."]]}]}))});
+  await visible(p,"#bible-remove-import");
+  assert.equal(await p.locator("#bible-esv-guide").isVisible(),false);
+  await p.evaluate(()=>window.StewardBible.open("Exodus 1"));
+  await p.waitForFunction(()=>document.getElementById("bible-text").textContent.includes("Partial structured JSON import"));
+  assert.equal(await p.locator("#bible-reader-esv-guide").count(),0);
+  await click(p,'#bible-dialog [data-bible-action="close"]');await visible(p,"#bible-preferences-panel");
+  p.once("dialog",d=>d.accept());await click(p,"#bible-remove-import");await visible(p,"#bible-esv-guide");
+  // A file record (including a general-reader PDF) also suppresses the guide.
+  p.once("dialog",d=>d.accept());
+  await p.locator("#bible-import-input").setInputFiles({name:"synthetic.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n% synthetic fixture\n%%EOF")});
+  await visible(p,"#bible-remove-owned");assert.equal(await p.locator("#bible-esv-guide").isVisible(),false);
+  await p.evaluate(()=>window.StewardBible.open("Genesis 1"));
+  await visible(p,'[data-bible-action="open-owned"]');assert.equal(await p.locator("#bible-reader-esv-guide").count(),0);
+  await click(p,'#bible-dialog [data-bible-action="close"]');await visible(p,"#bible-preferences-panel");
+  p.once("dialog",d=>d.accept());await click(p,"#bible-remove-owned");await visible(p,"#bible-esv-guide");
+  await p.locator("#bible-default-translation").selectOption("BSB");
+  assert.equal(await p.locator("#bible-esv-guide").count(),0);
+  await p.locator("#bible-default-translation").selectOption(priorBible);
   await click(p,'[data-settings-menu]');await click(p,'[data-settings-category="sync"]');
   await visible(p,"#screen-storage");await visible(p,"#cloud-panel");
   assert.equal(await p.locator('[data-settings-category="books-audio"]').count(),0);
