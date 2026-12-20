@@ -40,7 +40,7 @@ function select(values,labels={}){const n=make('select');for(const v of values){
 function field(label,input){const wrap=make('label',undefined,'steward-feedback-field');wrap.append(make('span',label),input);return wrap;}
 const textBox=(n)=>{const el=make('textarea');el.maxLength=n;el.rows=3;return el;};
 const broadDevice=()=>root.matchMedia?.('(pointer: coarse)').matches?(Math.min(screen.width,screen.height)<600?'phone':'tablet'):'computer';
-const available=()=>!!conn&&enabled&&navigator.onLine;
+const available=()=>!!conn&&enabled&&navigator.onLine&&root.StewardBridge?.isSetupReady?.()===true;
 const notify=msg=>root.StewardBridge?.notice?.(msg);
 function reset(){epoch++;conn=null;enabled=adminAllowed=false;adminRows=[];selected.clear();admin.hidden=true;admin.replaceChildren();if(dialog.open)dialog.close();dialog.replaceChildren();}
 function connect(next,caps={},allowed=false,blocked=false){
@@ -49,7 +49,7 @@ function connect(next,caps={},allowed=false,blocked=false){
  if(adminAllowed){admin.hidden=false;admin.append(make('h3','Detailed feedback inbox'),make('p','Voluntary written submissions only. Reports are not private plans.'),button('Load recent feedback',loadAdmin));}
 }
 function open(){
- if(!root.StewardBridge?.isSetupReady?.()||!$('public-family-view')?.hidden||doc.querySelector('dialog[open]:not(#detailed-feedback-dialog)'))return;
+ if(!$('public-family-view')?.hidden||doc.querySelector('dialog[open]:not(#detailed-feedback-dialog)'))return;
  if(!dialog.open)dialog.showModal();
  renderForm();
 }
@@ -64,7 +64,9 @@ function renderForm(old={}){
  const values=()=>clean({feature:f.value,kind:k.value,impact:i.value,rating:Number(rating.value),device:device.value,release:release(),happened:happened.value,expected:expected.value,suggestion:suggestion.value,aiConsent:consent.checked});
  const actions=make('div',undefined,'data-actions');
  actions.append(button('Review feedback',()=>{try{preview(values());}catch(e){status.textContent=e.message;}},'btn primary'),button('Copy blank template',async()=>{try{await navigator.clipboard.writeText('Feature:\nWhat happened:\nWhat did you expect:\nSuggestion:\nDevice category:');status.textContent='Template copied.';}catch{status.textContent='Copy is unavailable; select the text you enter.';}}),button('My submissions',ownReports),button('Close',()=>dialog.close()));
- dialog.replaceChildren(heading('Send feedback'),make('p','Please do not enter names, email addresses, prayer requests, personal notes, recovery keys, links or book contents. Written feedback is optional and separate from usage reporting.'),info,field('Feature',f),field('Type',k),field('Impact',i),field('Ease of use (optional 1–5)',rating),field('Device category',device),field('What happened?',happened),field('What did you expect?',expected),field('What would improve Steward?',suggestion),check,status,actions);
+ const more=make('details',undefined,'quiet-gear');more.append(make('summary','Optional details'),field('Impact',i),field('Ease of use (optional 1–5)',rating),field('Device category',device),field('What did you expect?',expected),field('What would improve Steward?',suggestion));
+ if(old.expected||old.suggestion||old.rating||old.impact&&old.impact!=='minor')more.open=true;
+ dialog.replaceChildren(heading('Send feedback'),make('p','Describe what worked or what needs improvement. Do not include personal records, contact details, recovery keys or private content.'),info,field('Feature',f),field('Type',k),field('Your feedback',happened),more,check,status,actions);
 }
 function preview(row){
  const status=make('p');status.setAttribute('role','status');
