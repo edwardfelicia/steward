@@ -1,6 +1,18 @@
 {
-  "version": 64,
+  "version": 65,
   "history": [
+    {
+      "version": 65,
+      "displayVersion": "1.1.2",
+      "date": "2026-12-21",
+      "title": "Keep unpublished Bible audio out of the way",
+      "priority": "normal",
+      "changes": [
+        "Remove third-party Bible recording links. The public Bible narration menu appears only when approved Steward-generated recordings are available.",
+        "Private Bible listening, audiobook preparation, saved narration and Google Drive backups are unchanged."
+      ],
+      "prs": []
+    },
     {
       "version": 64,
       "displayVersion": "1.1.1",
@@ -724,5 +736,5 @@
       ]
     }
   ],
-  "displayVersion": "1.1.1"
+  "displayVersion": "1.1.2"
 }
