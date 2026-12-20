@@ -60,10 +60,18 @@ m.handlers.get('pause')();const before=m.a.snapshot().word;
 m.a.setPreferences({skip:5});
 m.handlers.get('seekforward')({seekOffset:30});assert.equal(m.a.snapshot().word,before+30,'system seek uses ten seconds, not OS offset or in-app setting');
 m.handlers.get('seekbackward')({seekOffset:30});assert.equal(m.a.snapshot().word,before);
+// Android media panels and headset next/previous keys use the same skip.
+m.handlers.get('nexttrack')();assert.equal(m.a.snapshot().word,before+30);
+assert.equal(m.a.snapshot().id,long.id);assert.equal(m.a.snapshot().state,'paused');
+m.handlers.get('previoustrack')();assert.equal(m.a.snapshot().word,before);
+m.handlers.get('previoustrack')();assert.equal(m.a.snapshot().word,0);
+assert.equal(m.a.snapshot().id,long.id);
 m.handlers.get('play')();assert.equal(m.a.snapshot().state,'playing');
 m.last().onerror({error:'interrupted'});assert.equal(m.a.snapshot().state,'paused','device interruption is resumable');
 m.a.play({...long,id:'media-book',owner:'book',title:'My book - 2'});assert.equal(m.mediaSession.metadata.title,'Steward reading');assert.ok(!JSON.stringify(m.mediaSession.metadata).includes('My book'));assert.equal(m.mediaSession.metadata.album,undefined);
+m.handlers.get('nexttrack')();assert.equal(m.a.snapshot().id,'media-book');
 m.a.preview('book');assert.equal(m.mediaSession.metadata,null);assert.equal(m.handlers.get('seekforward'),null);
+assert.equal(m.handlers.get('nexttrack'),null);assert.equal(m.handlers.get('previoustrack'),null);
 assert.equal(m.a.sanitize({sleep:-1}).sleep,-1);
 m.a.stop();assert.equal(m.mediaSession.playbackState,'none');
 console.log('Reader audio: strict native voice types, neural/system routing, graceful setup errors, playback, bookmarks, Media Session actions and cleanup passed.');

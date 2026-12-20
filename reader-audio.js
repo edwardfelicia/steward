@@ -120,9 +120,12 @@
         try{m.setPositionState();}catch{}mediaPositionKey="";lastMedia=0;
       }
       const api=()=>window.StewardReaderAudio;
-      // OS buttons use ten seconds; preserve the reader's existing skip preference.
+      // Android 13+ may reserve media-panel slots for previous/next track,
+      // while other surfaces show seek actions. A Steward reading is one track:
+      // both command pairs seek ten seconds within it, never change sections.
       const handlers={play:()=>api()?.resume(),pause:()=>api()?.pause(),stop:()=>api()?.stop(),
         seekbackward:()=>api()?.skip(-10),seekforward:()=>api()?.skip(10),
+        previoustrack:()=>api()?.skip(-10),nexttrack:()=>api()?.skip(10),
         seekto:d=>{if(usingBuffered&&buffered.snapshot().exactTime&&Number.isFinite(d?.seekTime)){buffered.seekMediaTime(d.seekTime);savePlace();emit(true);}}};
       for(const [k,fn] of Object.entries(handlers))try{m.setActionHandler(k,engaged?fn:null);}catch{}
     }
