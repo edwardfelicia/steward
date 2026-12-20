@@ -1,6 +1,21 @@
 {
-  "version": 61,
+  "version": 62,
   "history": [
+    {
+      "version": 62,
+      "displayVersion": "1.0.5",
+      "date": "2026-12-20",
+      "title": "More reliable hands-free listening",
+      "priority": "normal",
+      "changes": [
+        "Use ten-second rewind and forward actions in supported system media controls, independent of the in-reader skip setting. Keep lock-screen metadata private.",
+        "Seek within the same prepared pocket audio track, retain pause and resume position, and recover from device interruptions without unnecessary regeneration.",
+        "Choose End of this passage or section in the sleep timer to stop without automatic continuation."
+      ],
+      "prs": [
+        65
+      ]
+    },
     {
       "version": 61,
       "displayVersion": "1.0.4",
@@ -675,5 +690,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.4"
+  "displayVersion": "1.0.5"
 }
