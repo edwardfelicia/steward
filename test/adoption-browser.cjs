@@ -202,7 +202,10 @@ async function bibleOnly(browser){
   assert.equal(await p.locator('#bible-esv-guide a').first().getAttribute("href"),"https://www.crossway.org/books/esv-classic-reference-bible-ebook/");
   await p.evaluate(()=>window.StewardBible.open("Genesis 1"));
   await visible(p,"#bible-reader-esv-guide");await click(p,"#bible-reader-esv-guide summary");
-  await visible(p,"#bible-reader-esv-guide a");
+  const crosswayLinks=p.locator("#bible-reader-esv-guide a");
+  assert.equal(await crosswayLinks.count(),2);
+  await crosswayLinks.first().waitFor({state:"visible"});
+  assert.equal(await crosswayLinks.nth(1).getAttribute("href"),"https://www.crossway.org/customer/library/detail/esv-classic-reference-bible-ebook/");
   await click(p,'#bible-dialog [data-bible-action="close"]');await visible(p,"#bible-preferences-panel");
   p.once("dialog",d=>d.accept());
   await p.locator("#bible-import-input").setInputFiles({name:"synthetic-esv.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({id:"ESV",books:[{name:"Genesis",chapters:[["Synthetic browser fixture, not Scripture."]]}]}))});

@@ -545,7 +545,6 @@
           assertCurrent(uid);
           await account.getIdToken(true);
           assertCurrent(uid);
-          if(cap.data()?.feedbackRulesVersion===1&&!(await getDocFromServer(marker)).exists()){await withdrawAllFeedback(uid);assertCurrent(uid);}
           // A grant is account-scoped, even if this device never used the pilot.
           // Keep cleanup enabled during rollback until all pilot grants are removed.
           if(window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true||window.StewardDriveOAuthSession?.mode(localStorage,uid)){
@@ -560,6 +559,21 @@
           const existing=await getDocFromServer(marker);
           assertCurrent(uid);
           if(!existing.exists()){
+            if(cap.data()?.feedbackRulesVersion===1){
+              // Fence new reports before the first withdrawal query.
+              const fence=storeApi.doc(firestore,'stewardFeedbackClosures',uid);
+              await runTransaction(firestore,async tx=>{
+                assertCurrent(uid);const snap=await tx.get(fence);
+                if(!snap.exists())tx.set(fence,{closedAt:serverTimestamp(),complete:false});
+              });
+              assertCurrent(uid);await withdrawAllFeedback(uid);assertCurrent(uid);
+              await runTransaction(firestore,async tx=>{
+                assertCurrent(uid);const snap=await tx.get(fence);
+                if(!snap.exists())throw Error('Feedback closure not confirmed.');
+                if(snap.data()?.complete!==true)tx.update(fence,{complete:true});
+              });
+              assertCurrent(uid);
+            }
             const batch=storeApi.writeBatch(firestore);
             batch.set(marker,{deletedAt:serverTimestamp()});
             batch.delete(ref);
@@ -604,7 +618,7 @@
             // A failed or ambiguous operation must not resume writes automatically.
             initialized=false;clearTimeout(pendingTimer);
             if(unsubscribe){unsubscribe();unsubscribe=null;}
-            status("Deletion not confirmed","Reopen Steward online to check the account state before resuming sync.","Sync paused");
+            status("Deletion not confirmed","Reopen Steward online to check the account state and retry removal if needed. Feedback may already be closed or withdrawn.","Sync paused");
           }
           return "unconfirmed";
         }finally{

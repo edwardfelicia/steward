@@ -10,6 +10,18 @@ service cloud.firestore {
       let p = /databases/$(database)/documents/stewardOps/config;
       return exists(p) && get(p).data.version == 1 && get(p).data.get(flag, false) == true;
     }
+    // Retain cleanup safeguards even when collection is toggled off.
+    function rulesVersionOne(field) {
+      let p = /databases/$(database)/documents/stewardOps/config;
+      return exists(p) && get(p).data.version == 1 && get(p).data.get(field, 0) == 1;
+    }
+    function feedbackClosure(uid) {
+      return /databases/$(database)/documents/stewardFeedbackClosures/$(uid);
+    }
+    function recentAuth() {
+      return request.auth.token.auth_time is int &&
+        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm');
+    }
     function isAdmin() {
       return signedIn() && notDeleted(request.auth.uid) &&
         exists(/databases/$(database)/documents/stewardAdmins/$(request.auth.uid)) &&
@@ -108,11 +120,30 @@ service cloud.firestore {
     match /stewardDeletedAccounts/{userId} {
       allow get: if owner(userId);
       allow create: if owner(userId) && enabled('deletionEnabled') &&
-        request.auth.token.auth_time is int &&
-        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm') &&
+        recentAuth() &&
         request.resource.data.keys().hasOnly(['deletedAt']) &&
         request.resource.data.deletedAt == request.time &&
+        (!rulesVersionOne('feedbackRulesVersion') ||
+          (exists(feedbackClosure(userId)) && get(feedbackClosure(userId)).data.complete == true)) &&
+        (!rulesVersionOne('privateExtrasRulesVersion') ||
+          (!existsAfter(/databases/$(database)/documents/users/$(userId)/private/listening) &&
+           !existsAfter(/databases/$(database)/documents/users/$(userId)/coordination/narration))) &&
         !existsAfter(/databases/$(database)/documents/users/$(userId)/private/steward);
+    }
+    // Close submissions on every device before the owner withdraws reports.
+    // A permanent fence allows retry after interruption. Completion is a client
+    // acknowledgement, not proof of a trusted server-side sweep.
+    match /stewardFeedbackClosures/{userId} {
+      allow get: if owner(userId);
+      allow create: if owner(userId) && notDeleted(userId) && recentAuth() &&
+        enabled('deletionEnabled') && rulesVersionOne('feedbackRulesVersion') &&
+        request.resource.data.keys().hasAll(['closedAt','complete']) &&
+        request.resource.data.keys().hasOnly(['closedAt','complete']) &&
+        request.resource.data.closedAt == request.time && request.resource.data.complete == false;
+      allow update: if owner(userId) && notDeleted(userId) && recentAuth() &&
+        enabled('deletionEnabled') && rulesVersionOne('feedbackRulesVersion') &&
+        resource.data.complete == false && request.resource.data.complete == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['complete']);
     }
     // One immutable daily receipt per authenticated account; withdrawal
     // erases written content but does not reopen the daily quota.
@@ -137,7 +168,10 @@ service cloud.firestore {
         return d.diff(resource.data).affectedKeys().hasOnly(['happened','expected','suggestion','aiConsent','status']) &&
           d.happened == '' && d.expected == '' && d.suggestion == '' && d.aiConsent == false && d.status == 'withdrawn';
       }
-      allow create: if signedIn() && notDeleted(request.auth.uid) && enabled('feedbackEnabled') && validFeedback(request.resource.data);
+      allow create: if signedIn() && notDeleted(request.auth.uid) &&
+        !existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(request.auth.uid)) &&
+        !existsAfter(feedbackClosure(request.auth.uid)) &&
+        rulesVersionOne('feedbackRulesVersion') && enabled('feedbackEnabled') && validFeedback(request.resource.data);
       allow get: if isAdmin() || reportOwner();
       allow list: if request.query.limit <= 100 && (isAdmin() || reportOwner());
       allow update: if (reportOwner() && withdrawn()) ||
@@ -148,7 +182,8 @@ service cloud.firestore {
     // Separate encrypted bookmark snapshot; no administrator plan access.
     match /users/{userId}/private/listening {
       allow get: if owner(userId) && notDeleted(userId);
-      allow create, update: if owner(userId) && notDeleted(userId) && enabled('listeningBookmarksEnabled') &&
+      allow create, update: if owner(userId) && notDeleted(userId) && !existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(userId)) &&
+        rulesVersionOne('privateExtrasRulesVersion') && enabled('listeningBookmarksEnabled') &&
         validEncrypted(request.resource.data) && request.resource.data.ciphertext.size() <= 32000;
       allow delete: if owner(userId) && (notDeleted(userId) || deletionMarkerAfter(userId));
     }
@@ -158,8 +193,10 @@ service cloud.firestore {
         d.keys().hasAll(['holder','updatedAt']) && d.holder is string &&
         d.holder.matches('^[A-Za-z0-9-]{36}$') && d.updatedAt == request.time; }
       allow get: if owner(userId) && notDeleted(userId);
-      allow create: if owner(userId) && notDeleted(userId) && enabled('preparationLeasesEnabled') && validLease(request.resource.data);
-      allow update: if owner(userId) && notDeleted(userId) && enabled('preparationLeasesEnabled') && validLease(request.resource.data) &&
+      allow create: if owner(userId) && notDeleted(userId) && !existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(userId)) &&
+        rulesVersionOne('privateExtrasRulesVersion') && enabled('preparationLeasesEnabled') && validLease(request.resource.data);
+      allow update: if owner(userId) && notDeleted(userId) && !existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(userId)) &&
+        rulesVersionOne('privateExtrasRulesVersion') && enabled('preparationLeasesEnabled') && validLease(request.resource.data) &&
         (request.resource.data.holder == resource.data.holder || resource.data.updatedAt + duration.value(2,'m') <= request.time);
       allow delete: if owner(userId);
     }

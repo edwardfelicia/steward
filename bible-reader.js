@@ -512,7 +512,7 @@
    <li>Open <a href="https://www.crossway.org/customer/library/detail/esv-classic-reference-bible-ebook/" target="_blank" rel="noopener noreferrer">your Crossway library</a> and download the <strong>EPUB</strong> edition.</li>
    <li>Return to Steward and choose <strong>Import my copy</strong> in the reader or <strong>Import EPUB/PDF/JSON</strong> in Bible translation settings.</li>
  </ol>
- <p>When automatic navigation is ready, Quick Bible and scheduled worship readings open directly to the assigned verses. Use only a lawfully obtained personal copy; other EPUB editions may use the general reader.</p>
+ <p>When automatic navigation is ready, Quick Bible and scheduled Private/Family Scripture readings open directly to the assigned verses. Use only a lawfully obtained personal copy; other EPUB editions may use the general reader.</p>
  <p class="bible-footnote">If you already backed up this Bible to your private Drive, download that copy instead.</p>
  </details>`;
   }
