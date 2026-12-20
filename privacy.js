@@ -85,14 +85,15 @@ deletion.addEventListener("click",async()=>{
 async function connect(next){
  const token=++epoch;connection=next;caps=null;authorized=false;loading=false;deleteBusy=false;blocked=false;deleteMessage="";
  admin.hidden=true;results.replaceChildren();adminStatus.textContent="";refresh.disabled=false;feedbackStatus.textContent="";render();
+ window.StewardDetailedFeedback?.reset?.();window.StewardPrivateExtras?.connect?.(null);
  if(!next||!navigator.onLine)return;
  try{const config=await next.loadConfig();if(token!==epoch||config?.version!==1)return;
   const deleted=await next.isDeleted();if(token!==epoch)return;
   const allowed=deleted?false:await next.isAdmin();if(token!==epoch)return;
-  caps=config;blocked=deleted;authorized=allowed;render();openReport();
+  caps=config;blocked=deleted;authorized=allowed;render();openReport();window.StewardDetailedFeedback?.connect?.(next,config,allowed,deleted);window.StewardPrivateExtras?.connect?.(deleted?null:next,config);
  }catch{if(token===epoch){caps=null;authorized=false;render();}}
 }
-function markDeleted(){blocked=true;authorized=false;results.replaceChildren();if(connection)withdrawn.add(connection.uid);const v=read();if(v)write({...v,enabled:false});render();}
+function markDeleted(){window.StewardDetailedFeedback?.reset?.();window.StewardPrivateExtras?.connect?.(null);blocked=true;authorized=false;results.replaceChildren();if(connection)withdrawn.add(connection.uid);const v=read();if(v)write({...v,enabled:false});render();}
 window.StewardPrivacy=Object.freeze({connect,render,reportSetup,technical,markDeleted});
 window.addEventListener("online",()=>{if(connection&&!deleteBusy)void connect(connection);});
 window.addEventListener("offline",render);

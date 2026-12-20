@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v62";
+  const SHELL_CACHE = "steward-shell-v63";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -646,9 +646,9 @@
     rememberPage();textHost.scrollTop=0;
     render();
   }
-  function leavePage({discard=false}={}) {
-    readerTools?.clear();
+  function leavePage({discard=false,keepAudio=false}={}) {
     if(!readerActive)return;
+    readerTools?.clear(undefined,'text',{keepAudio:keepAudio&&!discard});
     if(!discard)rememberVerse();
     readerActive=false;renderedChapter="";pendingVerse=0;
     setFocusMode(false);
@@ -659,8 +659,8 @@
     independentReading=false;
     showReaderNotes(false);
   }
-  function close() {
-    leavePage();
+  function close(options={}) {
+    leavePage(options);
     bridge.returnFromBible?.(returnTab);
   }
   async function changeChapter(steps) {
@@ -685,6 +685,26 @@
       render();
       textHost.scrollTop=0;
     }catch(error){statusHost.textContent=error.message;}
+  }
+  async function continuePreparedAudio(voice){
+    const a=window.StewardReaderAudio,store=window.StewardSavedAudio,ticket=readerTicket,code=preference();
+    if(!readerActive||!independentReading||!['BSB','WEB'].includes(code)||!a?.snapshot().prefs.bibleAutoNext||!store?.status().available)return false;
+    const prior=a.snapshot().id,guard=()=>readerActive&&independentReading&&ticket===readerTicket&&preference()===code&&a.snapshot().state==='ended'&&a.snapshot().id===prior&&a.snapshot().prefs.bibleAutoNext;
+    try{
+      const m=await loadManifest();if(!guard())return false;
+      const i=m.books.findIndex(b=>b.name===current.book);if(i<0)return false;
+      const next=current.chapter<m.books[i].chapters?{book:current.book,chapter:current.chapter+1}:i+1<m.books.length?{book:m.books[i+1].name,chapter:1}:null;
+      if(!next)return false;
+      const book=code==='BSB'?await loadBsbBook(next.book,m):await loadWebBook(next.book);
+      const verses=book?.chapters?.[next.chapter-1];if(!guard()||!Array.isArray(verses))return false;
+      const ref=next.book+' '+next.chapter,source={id:'bible:'+code+':'+ref+':'+ref+':displayed',owner:'bible',blocks:verses.flatMap((text,i)=>text==null||text===''?[]:[{text:String(text),label:'Verse '+(i+1)}])};
+      if(!await store.lookup(a.prepare(source),voice)||!guard()){if(guard())bridge.notice('Next chapter needs saved narration. Prepare it when ready.');return false;}
+      current.book=next.book;current.chapter=next.chapter;current.from=current.to=null;current.selection=ref;pendingVerse=0;renderedChapter='';
+      rememberIndependent();writeLocal(placeKey,{ref,verse:1});await render();
+      const real=readerTools?.sourceForPlay?.();
+      if(!readerActive||readerTicket!==ticket+1||!independentReading||chapterRef()!==ref||preference()!==code||!a.snapshot().prefs.bibleAutoNext||a.snapshot().owner||!real||a.prepare(real).key!==a.prepare(source).key||!a.snapshot().voice?.key.startsWith('kokoro:'+voice+'|'))return false;
+      a.play(real,{requireSaved:true});return true;
+    }catch{return false;}
   }
   function normalizedBooks(raw,manifest) {
     const candidates = Array.isArray(raw?.books) ? raw.books :
@@ -1114,7 +1134,7 @@
     renderSettings();
     if(readerActive)render();
   });
-  window.StewardBible=Object.freeze({open,resumePage,openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
+  window.StewardBible=Object.freeze({open,resumePage,continuePreparedAudio,leaveForListening:()=>close({keepAudio:true}),openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
     ensureWebOffline:installWebOffline,archiveCandidate,confirmBibleArchive,restoreBibleArchive,archiveLink,getImport,getPersonalFile});
   readerTools=window.StewardReaderTools?.mount({kind:"bible",root:dialog,content:textHost,
     before:noteWorkspace,appearanceHost:optionsPanel})||null;

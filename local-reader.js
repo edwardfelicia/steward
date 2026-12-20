@@ -122,11 +122,12 @@
     applyReaderAppearance();
     return dialog;
   }
-  function cleanup({discard=false}={}){
+  function cleanup({discard=false,keepAudio=false}={}){
+    if(!active)return;
     clearTimeout(progressTimer);
     if(!discard&&active?.kind==="epub"&&active.session)persistEpubProgress();
-    readerTools?.clear();
-    window.StewardReaderAudio?.setBookContext?.(null);
+    readerTools?.clear(undefined,'text',{keepAudio:keepAudio&&!discard});
+    if(!keepAudio||discard)window.StewardReaderAudio?.setBookContext?.(null);
     ++ticket;
     if(active?.objectUrl)URL.revokeObjectURL(active.objectUrl);
     active=null;
@@ -833,7 +834,7 @@
       const doc=a.prepare(source),record=await window.StewardSavedAudio.lookup(doc,voice);
       if(active!==local||!dialog.open||!a.snapshot().prefs.autoNext||a.snapshot().owner||!a.snapshot().voice?.key.startsWith('kokoro:'+voice+'|'))return false;
       if(!record){window.StewardActivity?.post("next-audio:"+doc.key,"Next section needs audio","Prepare or download the next section before continuing. Reading checkmarks are unchanged.","books");return false;}
-      a.play(source);return true;
+      a.play(source,{requireSaved:true});return true;
     }catch{return false;}
   }
   function openAudioSettings(bookId){if(active?.catalog?.bookId===String(bookId)&&active.contents)readerTools?.openSettings?.('saved');}
@@ -984,12 +985,19 @@
   }
   async function work(job){
     const e=scope().epoch,r=run={job,stopped:false,message:'Checking saved portions...',segment:job.segment||0,segments:job.segments||0,renderer:null};
-    const valid=()=>run===r&&!r.stopped&&!leaving&&!updateHold&&sameEpoch(e);
+    let lease=null,coordinated=false,complete=false;
+    const localValid=()=>run===r&&!r.stopped&&!leaving&&!updateHold&&sameEpoch(e);
+    const valid=()=>localValid()&&(!coordinated||lease?.valid());
     const check=()=>{if(!valid())throw Error('Preparation interrupted.');};
     const checkpoint=async changes=>{check();Object.assign(job,changes);await store().queueWrite(job,valid);check();updateLocal(job);changed();};
     const info=message=>{r.message=message;wholeNotify();};
     wholeNotify();void syncWake();
     try{
+      if(window.StewardPrivateExtras?.requested()){
+        lease=await window.StewardPrivateExtras.acquire();if(!localValid()){await lease?.release();return;}
+        if(!lease){await checkpoint({auto:false,state:'paused',message:'Another device is preparing narration. Resume after its archives arrive.'});return;}
+        coordinated=true;check();
+      }
       const ctx=await context(job,check);check();
       const drive=window.StewardDriveArchive;if(drive?.status().connected){await drive.refresh(true);check();}
       let verified=[],done=0;
@@ -1035,14 +1043,16 @@
         verified.push(meta.id);known.add(meta.id);done++;r.segment=r.segments=0;
         await checkpoint({done:known.size,verifiedIds:[...known],segment:0,segments:0});
         info(done+' of '+job.total+' portions verified and saved.');
+        if(lease){await drive.confirmSharedArchive(meta,valid);check();}
       }
       check();if(done!==job.total)throw Error('Readable portion count changed. Cancel and prepare the matching edition.');
-      await checkpoint({state:'ready',auto:false,needsCheck:false,done,verifiedIds:verified,segment:0,segments:0,message:'Whole book audio ready.'});
+      await checkpoint({state:'ready',auto:false,needsCheck:false,done,verifiedIds:verified,segment:0,segments:0,message:'Whole book audio ready.'});complete=true;
     }catch(err){
-      if(valid()){
+      if(coordinated&&localValid()&&!lease?.valid()){try{Object.assign(job,{auto:false,state:'paused',message:'Shared preparation lease lost. Saved checkpoints are kept; resume when connected.'});await store().queueWrite(job,localValid);updateLocal(job);changed();}catch{}}
+      else if(valid()){
         try{await checkpoint({auto:false,state:'paused',message:err.message+' Saved checkpoints are kept. Resume to retry.'});}catch{}
       }
-    }finally{r.renderer?.dispose();if(run===r)run=null;void syncWake();wholeNotify();}
+    }finally{r.renderer?.dispose();await lease?.release(complete);if(run===r)run=null;void syncWake();wholeNotify();}
   }
   async function pump(){
     if(updateHold||leaving||holding||!enabled()||document.hidden||audioBusy()||restoring||window.StewardDriveArchive?.status().receiving){if(!updateHold&&!leaving&&enabled()&&jobs.some(j=>j.auto))schedule(1000);return;}

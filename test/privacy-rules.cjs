@@ -64,6 +64,17 @@ const fs=require("node:fs"),assert=require("node:assert/strict");
   assert.equal((await assertSucceeds(getDoc(mark(alice)))).exists(),true);
   await assertFails(setDoc(plan(alice),{state:{version:1}}));await assertFails(setDoc(metric(alice),payload,{merge:true}));
   await assertFails(getDoc(mark(bob)));await assertFails(setDoc(mark(alice),{deletedAt:serverTimestamp()}));
+  const today=Math.floor(Date.now()/86400000),fb=db=>doc(db,'stewardFeedback/bob-'+today),bm=db=>doc(db,'users/bob/private/listening'),lease=db=>doc(db,'users/bob/coordination/narration');
+  const detail={uid:'bob',day:today,release:63,feature:'Bible',kind:'bug',impact:'minor',rating:0,device:'phone',happened:'synthetic test',expected:'',suggestion:'',aiConsent:true,status:'new',createdAt:serverTimestamp()};
+  const holder='a'.repeat(36),other='b'.repeat(36);
+  await assertFails(setDoc(fb(bob),detail));await assertFails(setDoc(bm(bob),envelope));await assertFails(setDoc(lease(bob),{holder,updatedAt:serverTimestamp()}));
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(conf(ctx.firestore()),{version:1,metricsEnabled:true,deletionEnabled:true,feedbackEnabled:true,feedbackRulesVersion:1,listeningBookmarksEnabled:true,preparationLeasesEnabled:true}));
+  await assertFails(setDoc(fb(guest),detail));await assertFails(setDoc(fb(bob),{...detail,uid:'operator'}));await assertFails(setDoc(fb(bob),{...detail,happened:'x'.repeat(1001)}));await assertFails(setDoc(fb(bob),{...detail,extra:'private'}));
+  await assertSucceeds(setDoc(fb(bob),detail));await assertFails(setDoc(fb(bob),detail));await assertFails(getDoc(fb(alice)));await assertFails(getDoc(fb(guest)));await assertSucceeds(getDoc(fb(operator)));await assertSucceeds(getDoc(fb(bob)));
+  await assertFails(setDoc(fb(bob),{status:'reviewed'},{merge:true}));await assertFails(setDoc(fb(operator),{happened:'changed'},{merge:true}));await assertSucceeds(setDoc(fb(operator),{status:'reviewed'},{merge:true}));
+  await assertSucceeds(setDoc(fb(bob),{status:'withdrawn',aiConsent:false,happened:'',expected:'',suggestion:''},{merge:true}));await assertFails(deleteDoc(fb(bob)));await assertFails(setDoc(fb(operator),{status:'reviewed'},{merge:true}));
+  await assertSucceeds(setDoc(bm(bob),envelope));await assertFails(getDoc(bm(operator)));await assertFails(getDoc(bm(alice)));await assertFails(setDoc(bm(bob),{...envelope,ciphertext:'A'.repeat(32001)}));
+  await assertSucceeds(setDoc(lease(bob),{holder,updatedAt:serverTimestamp()}));await assertFails(getDoc(lease(operator)));await assertFails(setDoc(lease(bob),{holder:other,updatedAt:serverTimestamp()}));await assertSucceeds(setDoc(lease(bob),{holder,updatedAt:serverTimestamp()}));await assertSucceeds(deleteDoc(lease(bob)));await assertSucceeds(setDoc(lease(bob),{holder:other,updatedAt:serverTimestamp()}));
   console.log("PASS: real Firestore rules emulator — owner isolation, activation gate, aggregate-only increments, admin read, recent-auth atomic deletion and stale-client lock.");
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

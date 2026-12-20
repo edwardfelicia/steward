@@ -199,7 +199,7 @@ async function pump(){
  }catch(error){if(token===epoch)fail(error.message||'Speech preparation failed. Keep the downloaded voice pack and try a device voice.');}
  finally{if(job===task){busy=false;emit();}}
 }
-function start(doc,voice,prefs,{word=0,prepareOnly=false,savedSeconds=null}={}){
+function start(doc,voice,prefs,{word=0,prepareOnly=false,savedSeconds=null,requireSaved=false}={}){
  const same=session&&session.doc.key===doc.key&&session.voice===voice&&settings.backend===prefs.backend;
  if(!same){
   clear();settings={...settings,...prefs};
@@ -215,7 +215,7 @@ function start(doc,voice,prefs,{word=0,prepareOnly=false,savedSeconds=null}={}){
   if(wanted)activate();setState(prepareOnly?'preparing':'buffering','Checking saved narration on this device...');
   (async()=>{
    let record=await window.StewardSavedAudio.load(doc,voice);
-   if(!record&&window.StewardDriveArchive?.status().connected&&token===epoch&&session&&(wanted||preparing)){
+   if(!record&&!requireSaved&&window.StewardDriveArchive?.status().connected&&token===epoch&&session&&(wanted||preparing)){
     setState(prepareOnly?'preparing':'buffering','Checking your private Drive for matching narration...');
     const meta=await window.StewardDriveArchive.restore(doc,voice,()=>token===epoch&&!!session&&session.doc.key===doc.key);
     if(meta&&token===epoch)record=await window.StewardSavedAudio.load(doc,voice);
@@ -231,10 +231,11 @@ function start(doc,voice,prefs,{word=0,prepareOnly=false,savedSeconds=null}={}){
     if(Number.isFinite(savedSeconds)&&savedSeconds>=0){let t=savedSeconds,i=0;while(i<session.chunks.length-1&&t>=session.chunks[i].duration){t-=session.chunks[i].duration;i++;}index=i;offset=clamp(t,0,Math.max(0,session.chunks[i].duration-.01));}
     if(preparing){preparing=false;setState('ready','Saved audio ready. Tap Listen when ready.');}
     else if(wanted){maybeStart();}else emit();
-   }else if(preparing||wanted){start(doc,voice,prefs,{word,prepareOnly:preparing});}
+   }else if(requireSaved){fail('The matching saved narration is unavailable.');}else if(preparing||wanted){start(doc,voice,prefs,{word,prepareOnly:preparing});}
   }).catch(error=>{if(token===epoch){restoring=false;fail(error.message||'Saved narration could not load. Remove its entry and try again.');}});
   return;
  }
+ if(requireSaved&&!same){fail('The matching saved narration is unavailable.');return;}
  if(prepareOnly){
   pause();
   if(doc.words.length>MAX_PREPARE_WORDS){setState('error','Prepare-first supports up to about 20 minutes (3,600 words). Select a shorter passage or use Listen now.');return;}

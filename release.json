@@ -1,6 +1,22 @@
 {
-  "version": 62,
+  "version": 63,
   "history": [
+    {
+      "version": 63,
+      "displayVersion": "1.1.0",
+      "date": "2026-12-20",
+      "title": "Guided discovery and listening improvements",
+      "priority": "normal",
+      "changes": [
+        "Discover features through optional guided tours, skip suggestions or revisit guides in More.",
+        "Keep prepared pocket narration playing outside the reader using a compact control panel, with optional rewind and saved-chapter continuation.",
+        "Prepare detailed feedback and admin exports, encrypted listening bookmarks and shared preparation coordination; these cloud features remain gated until matching rules and setup are verified.",
+        "Explore publisher-hosted Bible audio separately from private libraries. Steward-curated recordings require publication review."
+      ],
+      "prs": [
+        68
+      ]
+    },
     {
       "version": 62,
       "displayVersion": "1.0.5",
@@ -690,5 +706,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.5"
+  "displayVersion": "1.1.0"
 }

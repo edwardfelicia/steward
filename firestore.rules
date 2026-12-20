@@ -114,6 +114,99 @@ service cloud.firestore {
         request.resource.data.deletedAt == request.time &&
         !existsAfter(/databases/$(database)/documents/users/$(userId)/private/steward);
     }
+    // One immutable daily receipt per authenticated account; withdrawal
+    // erases written content but does not reopen the daily quota.
+    match /stewardFeedback/{reportId} {
+      function validText(d,k,n) { return d[k] is string && d[k].size() <= n; }
+      function validFeedback(d) {
+        let fields = ['uid','day','release','feature','kind','impact','rating','device','happened','expected','suggestion','aiConsent','status','createdAt'];
+        return d.keys().hasOnly(fields) && d.keys().hasAll(fields) &&
+          d.uid == request.auth.uid && d.day is int && d.day >= 0 &&
+          d.day * 86400000 <= request.time.toMillis() && (d.day + 1) * 86400000 > request.time.toMillis() &&
+          reportId == d.uid + '-' + string(d.day) && d.release is int && d.release >= 63 && d.release <= 9999 &&
+          d.feature in ['Today','Bible','Listening','Private worship','Family worship','Prayer','Books','Personal study','Family presence','Later','Private sync','Google Drive','Guided tours','Settings','Updates','Other'] &&
+          d.kind in ['bug','confusing','suggestion','appreciation'] && d.impact in ['minor','inconvenient','major','blocked'] &&
+          d.rating is int && d.rating >= 0 && d.rating <= 5 && d.device in ['phone','tablet','computer','unknown'] &&
+          validText(d,'happened',1000) && validText(d,'expected',600) && validText(d,'suggestion',1000) &&
+          d.happened.size()+d.expected.size()+d.suggestion.size() > 0 &&
+          d.aiConsent is bool && d.status == 'new' && d.createdAt == request.time;
+      }
+      function reportOwner() { return owner(resource.data.uid) && notDeleted(resource.data.uid); }
+      function withdrawn() {
+        let d = request.resource.data;
+        return d.diff(resource.data).affectedKeys().hasOnly(['happened','expected','suggestion','aiConsent','status']) &&
+          d.happened == '' && d.expected == '' && d.suggestion == '' && d.aiConsent == false && d.status == 'withdrawn';
+      }
+      allow create: if signedIn() && notDeleted(request.auth.uid) && enabled('feedbackEnabled') && validFeedback(request.resource.data);
+      allow get: if isAdmin() || reportOwner();
+      allow list: if request.query.limit <= 100 && (isAdmin() || reportOwner());
+      allow update: if (reportOwner() && withdrawn()) ||
+        (isAdmin() && resource.data.status != 'withdrawn' &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+         request.resource.data.status in ['new','reviewed','planned','resolved','dismissed']);
+    }
+    // Separate encrypted bookmark snapshot; no administrator plan access.
+    match /users/{userId}/private/listening {
+      allow get: if owner(userId) && notDeleted(userId);
+      allow create, update: if owner(userId) && notDeleted(userId) && enabled('listeningBookmarksEnabled') &&
+        validEncrypted(request.resource.data) && request.resource.data.ciphertext.size() <= 32000;
+      allow delete: if owner(userId) && (notDeleted(userId) || deletionMarkerAfter(userId));
+    }
+    // One account-wide lease, no book, voice or file identity in Firestore.
+    match /users/{userId}/coordination/narration {
+      function validLease(d) { return d.keys().hasOnly(['holder','updatedAt']) &&
+        d.keys().hasAll(['holder','updatedAt']) && d.holder is string &&
+        d.holder.matches('^[A-Za-z0-9-]{36}
+      function validCounter(n) { return n is int && n >= 0 && n <= 100000; }
+      function validReport(d) {
+        return d.keys().hasAll(['day','release']) && d.keys().hasOnly(['day','release', 'first_open', 'return_open', 'setup_ready', 'sync_failure', 'sync_conflict', 'feedback_navigation', 'feedback_technical', 'feedback_other']) &&
+          d.day is int && d.day >= 0 && d.day * 86400000 <= request.time.toMillis() &&
+          (d.day + 1) * 86400000 > request.time.toMillis() &&
+          d.release is int && d.release >= 32 && d.release <= 9999 &&
+          reportId == string(d.day) + '-' + string(d.release) &&
+          validCounter(d.get('first_open', 0)) &&
+          validCounter(d.get('return_open', 0)) &&
+          validCounter(d.get('setup_ready', 0)) &&
+          validCounter(d.get('sync_failure', 0)) &&
+          validCounter(d.get('sync_conflict', 0)) &&
+          validCounter(d.get('feedback_navigation', 0)) &&
+          validCounter(d.get('feedback_technical', 0)) &&
+          validCounter(d.get('feedback_other', 0));
+      }
+      function total(d) { return d.get('first_open', 0) + d.get('return_open', 0) + d.get('setup_ready', 0) + d.get('sync_failure', 0) + d.get('sync_conflict', 0) + d.get('feedback_navigation', 0) + d.get('feedback_technical', 0) + d.get('feedback_other', 0); }
+      function deltaOk(before, after, k) {
+        return after.get(k, 0) >= before.get(k, 0) &&
+          after.get(k, 0) <= before.get(k, 0) + 1;
+      }
+      function incrementOnly(before, after) {
+        return before.day == after.day && before.release == after.release &&
+          deltaOk(before, after, 'first_open') &&
+          deltaOk(before, after, 'return_open') &&
+          deltaOk(before, after, 'setup_ready') &&
+          deltaOk(before, after, 'sync_failure') &&
+          deltaOk(before, after, 'sync_conflict') &&
+          deltaOk(before, after, 'feedback_navigation') &&
+          deltaOk(before, after, 'feedback_technical') &&
+          deltaOk(before, after, 'feedback_other') &&
+          total(after) == total(before) + 1;
+      }
+      function mayReport() {
+        return signedIn() && notDeleted(request.auth.uid) && enabled('metricsEnabled');
+      }
+      allow get, list: if isAdmin();
+      allow create: if mayReport() && validReport(request.resource.data) && total(request.resource.data) == 1;
+      allow update: if mayReport() && validReport(request.resource.data) && incrementOnly(resource.data, request.resource.data);
+      // No browser deletes aggregate data. The project operator may expire it.
+    }
+  }
+}
+) && d.updatedAt == request.time; }
+      allow get: if owner(userId) && notDeleted(userId);
+      allow create: if owner(userId) && notDeleted(userId) && enabled('preparationLeasesEnabled') && validLease(request.resource.data);
+      allow update: if owner(userId) && notDeleted(userId) && enabled('preparationLeasesEnabled') && validLease(request.resource.data) &&
+        (request.resource.data.holder == resource.data.holder || resource.data.updatedAt + duration.value(2,'m') <= request.time);
+      allow delete: if owner(userId);
+    }
     match /stewardMetrics/{reportId} {
       function validCounter(n) { return n is int && n >= 0 && n <= 100000; }
       function validReport(d) {

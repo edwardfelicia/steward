@@ -102,12 +102,12 @@
             <label>Sleep timer<select data-ra-pref="sleep" aria-label="Sleep timer"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="-1">End of this passage or section</option></select></label>
             <label data-ra-scope-label hidden>Read from<select data-ra-scope aria-label="Narration scope"><option value="passage">Planned verses</option><option value="all">All displayed verses</option></select></label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="highlight"> Highlight current verse / paragraph</label>
-            <label class="reader-check"><input type="checkbox" data-ra-pref="remember"> Remember listening place on this device</label><label class="reader-check"><input type="checkbox" data-ra-pref="pocket"> Pocket listening for prepared audio</label><label class="reader-check"><input type="checkbox" data-ra-pref="autoNext"> Continue to the next prepared EPUB section (optional)</label>
+            <label class="reader-check"><input type="checkbox" data-ra-pref="remember"> Remember listening place on this device</label><label class="reader-check"><input type="checkbox" data-ra-pref="pocket"> Pocket listening for prepared audio</label><label class="reader-check"><input type="checkbox" data-ra-pref="autoNext"> Continue to the next prepared EPUB section (optional)</label><label class="reader-check"><input type="checkbox" data-ra-pref="bibleAutoNext"> Continue to the next saved Bible chapter (independent reading only)</label><label class="reader-check"><input type="checkbox" data-ra-pref="smartRewind"> Rewind five seconds after device interruptions</label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="${kind==='book'?'bookFollow':'follow'}"> ${kind==='book'?'Center spoken text while listening':'Follow narrated text (optional)'}</label>
             <label>Performance<select data-ra-pref="backend" aria-label="Natural speech performance"><option value="cpu">Reliable CPU (recommended)</option><option value="gpu">Try graphics acceleration (experimental)</option></select></label>
           </div>
           <div class="reader-secondary-actions">
-            <button type="button" data-ra="stop">Stop</button><button type="button" data-ra="follow">Resume following text</button>
+            <button type="button" data-ra="stop">Stop</button><button type="button" data-ra="continue-outside" hidden>Keep listening outside reader</button><button type="button" data-ra="follow">Resume following text</button>
             <button type="button" data-ra="preview">Preview voice</button><button type="button" data-ra="voices">Refresh voices</button>
             <button type="button" data-ra="previous">Previous paragraph</button><button type="button" data-ra="next">Next paragraph</button>
             <button type="button" data-ra="restart">Restart passage</button><button type="button" data-ra="selection">Read selected text</button>
@@ -205,6 +205,7 @@
       button('play').textContent=active?'Pause':own&&s.state==='paused'?'Resume':'Listen';
       button('play').setAttribute('aria-label',active?'Pause narration':own&&s.state==='paused'?'Resume narration':'Read aloud');
       button('play').disabled=!s.supported||!hasText||(!s.voice&&!active);
+      button('continue-outside').hidden=!(own&&!s.preview&&s.buffer?.pocket&&s.buffer?.exactTime&&['playing','paused'].includes(s.state));
       button('stop').disabled=!own||!['playing','paused','buffering','preparing','ready'].includes(s.state);
       for(const name of ['back','forward','previous','next','restart'])button(name).disabled=!own||!s.total||s.preview;
       button('back').textContent='Back '+(natural?'':'~')+s.prefs.skip+'s';button('forward').textContent='Forward '+(natural?'':'~')+s.prefs.skip+'s';
@@ -256,6 +257,7 @@
         if(own&&['paused','ready'].includes(s.state)){audio.resume();return;}
         const data=sourceForPlay();if(data)audio.play(data);return;
       }
+      if(action==='continue-outside'){if(audio.detach(kind)){closeSettings(false);if(kind==='bible')window.StewardBible?.leaveForListening?.();else window.StewardLocalReader?.close?.({keepAudio:true});}return;}
       if(action==='stop'){if(own)audio.stop();return;}
       if(action==='prepare'){const data=sourceForPlay();if(data)audio.prepareReading(data);return;}
       if(action==='cancel-prepare'){if(own)audio.pause('Preparation cancelled. Completed audio is kept temporarily.');return;}
@@ -311,9 +313,9 @@
       closeVoice:()=>{settings.open=false;},
       toggleAppearance:()=>{settings.open=false;appearanceHost.hidden=!appearanceHost.hidden;
         root.querySelector('[aria-controls="'+appearanceHost.id+'"]')?.setAttribute('aria-expanded',String(!appearanceHost.hidden));},
-      clear:(reason='Open a readable passage to listen.',format='text')=>{
+      clear:(reason='Open a readable passage to listen.',format='text',{keepAudio=false}={})=>{
         closeSettings(false);selectedText='';
-        audio.stopOwner(kind);source=null;unavailable=reason;pdf=format==='pdf';refreshAppearance();update(audio.snapshot());savedUI?.refresh();
+        if(!keepAudio||!audio.snapshot().detached)audio.stopOwner(kind);source=null;unavailable=reason;pdf=format==='pdf';refreshAppearance();update(audio.snapshot());savedUI?.refresh();
       },
       setContent:data=>{
         content.dataset.narrationScroll='false';
@@ -352,7 +354,7 @@
     const count=grid.querySelector('[data-ra-voice-count]');if(count)voiceGrid.append(count);
     const pack=scroll.querySelector('.reader-neural-card');if(pack)voiceDetails.append(pack);
     const advanced=document.createElement('details');advanced.className='reader-advanced';advanced.innerHTML='<summary>Advanced playback controls</summary><div class="reader-settings-grid"></div><div class="reader-secondary-actions"></div>';
-    for(const key of ['pitch','pauseMs','highlight','remember','backend','style','pocket','autoNext','bookFollow','follow']){const field=grid.querySelector('[data-ra-pref="'+key+'"]')?.closest('label');if(field)advanced.children[1].append(field);}
+    for(const key of ['pitch','pauseMs','highlight','remember','backend','style','pocket','autoNext','bibleAutoNext','smartRewind','bookFollow','follow']){const field=grid.querySelector('[data-ra-pref="'+key+'"]')?.closest('label');if(field)advanced.children[1].append(field);}
     for(const key of ['previous','next','restart','selection','reset','follow','voices']){const node=button(key);if(node)(key==='voices'?voiceDetails:advanced.lastElementChild).append(node);}
     scroll.append(voiceDetails,advanced);
     sheetBody.append(appearanceHost,settings,savedPanel);
