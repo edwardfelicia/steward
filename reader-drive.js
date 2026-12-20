@@ -250,7 +250,7 @@ function scheduleRecovery(delay=retryDelay){
  },delay);retryDelay=Math.min(60000,Math.max(2000,retryDelay*2));
 }
 function kickRecovery(){clearRetryTimer();scheduleRecovery(100);}
-function status(){return {pilot:root.StewardDriveAuth?.pilotState?.()||null,configured:root.STEWARD_DRIVE_ARCHIVE_ENABLED===true,available:!!root.StewardDriveAuth?.available(),connected:connected(),previouslyVerified:!!root.StewardDriveAuth?.previouslyVerified?.(),canRememberSession:!!root.StewardDriveAuth?.canRememberSession?.(),rememberSession:!!root.StewardDriveAuth?.rememberSessionEnabled?.(),connecting,picking,auto,active,paused,notice,recovering:recovering(),receive,receiving,receiveNotice,updateHeld:updateHold,automaticBookBusy,manualOperations:[...manualOperations.values()],freeBytes,catalogVersion,count:remote.length,bytes:remote.reduce((n,f)=>n+Number(f.size),0),bookAuto,bibleAuto,bookBusy,bookPaused,bookNotice,bookCount:bookRemote.length,bookBytes:bookRemote.reduce((n,f)=>n+Number(f.size),0),bibleCount:bibleRemote.length,bibleBytes:bibleRemote.reduce((n,f)=>n+Number(f.size),0)};}
+function status(){return {authorizationKind:connected()?(typeof connection.session.getAccessToken==='function'?'renewable':'temporary'):null,pilot:root.StewardDriveAuth?.pilotState?.()||null,configured:root.STEWARD_DRIVE_ARCHIVE_ENABLED===true,available:!!root.StewardDriveAuth?.available(),connected:connected(),previouslyVerified:!!root.StewardDriveAuth?.previouslyVerified?.(),canRememberSession:!!root.StewardDriveAuth?.canRememberSession?.(),rememberSession:!!root.StewardDriveAuth?.rememberSessionEnabled?.(),connecting,picking,auto,active,paused,notice,recovering:recovering(),receive,receiving,receiveNotice,updateHeld:updateHold,automaticBookBusy,manualOperations:[...manualOperations.values()],freeBytes,catalogVersion,count:remote.length,bytes:remote.reduce((n,f)=>n+Number(f.size),0),bookAuto,bibleAuto,bookBusy,bookPaused,bookNotice,bookCount:bookRemote.length,bookBytes:bookRemote.reduce((n,f)=>n+Number(f.size),0),bibleCount:bibleRemote.length,bibleBytes:bibleRemote.reduce((n,f)=>n+Number(f.size),0)};}
 function disconnect(message='Drive disconnected. Local audio and cloud archives are unchanged.',{keepTabSession=false}={}){clearRetryTimer();recoverConnection=recoverAudio=recoverBooks=false;clearTimeout(receiveTimer);receiveTimer=null;receive=receiving=false;receiveNotice='';receiveScans.clear();clearTimeout(expiryTimer);expiryTimer=null;if(!keepTabSession){resumeAttempted=true;root.StewardDriveAuth?.clearSession?.();}generation++;controller?.abort();controller=null;connection=null;remote=[];bookRemote=[];bibleRemote=[];bookAuto=bibleAuto=bookBusy=bookPaused=bookDirty=false;bookNotice='';freeBytes=null;catalogVersion++;auto=active=paused=dirty=connecting=picking=automaticBookBusy=false;refreshAt=0;refreshTask=null;notice=message;emit();}
 async function disconnectUser(){
  const auth=root.StewardDriveAuth;
@@ -751,10 +751,29 @@ function voices(){return connected()?Array.from(new Set(remote.map(f=>f.appPrope
 root.addEventListener?.('pagehide',()=>disconnect('',{keepTabSession:true}));
 root.addEventListener?.('pageshow',e=>{if(e.persisted){resumeAttempted=false;resumeTrustedTab();}});
 root.addEventListener?.('online',()=>{if(recovering())kickRecovery();if(!connection&&!connecting&&!recoverConnection){resumeAttempted=false;resumeTrustedTab();}else scheduleReceive(100);});
-root.addEventListener?.('steward:narration-owner',()=>{if(connection||connecting)disconnect();else{resumeAttempted=false;emit();}});
-root.addEventListener?.('storage',e=>{if(e.key==='steward.cloud.owner')disconnect();else if(e.key==='steward.drive.oauth.intent.v1.'+root.__stewardNarrationOwner){disconnect('Automatic Drive authorization choice changed on this device.',{keepTabSession:true});if(e.newValue==='active'){resumeAttempted=false;resumeTrustedTab();}}else if(e.key==='steward.drive.tab-consent.v1.'+root.__stewardNarrationOwner&&e.newValue==='0')disconnect('Drive disconnected on this device.',{keepTabSession:true});else if(e.key==='steward.drive.device-session.v1.'+root.__stewardNarrationOwner){if(!e.newValue&&e.oldValue&&connection)disconnect('Drive authorization was cleared on this device.',{keepTabSession:true});else if(e.newValue&&!connection&&!connecting){resumeAttempted=false;resumeTrustedTab();}}});
-root.addEventListener?.('steward:drive-auth',()=>{if(connection&&!connected())disconnect('Private sync is locked or Drive authorization expired. Reconnect when needed.');else{emit();resumeTrustedTab();}});
-root.addEventListener?.('steward:saved-audio',()=>{if(connected())void pump();else if(connection)disconnect();});
+root.addEventListener?.('steward:narration-owner',()=>{
+ // Auth initialization invalidates the in-memory client. Explicit sign-out,
+ // account switch and key removal clear old credentials in cloud-sync.
+ if(connection||connecting)disconnect('Checking private Drive for the current account.',{keepTabSession:true});
+ resumeAttempted=false;emit();resumeTrustedTab();
+});
+root.addEventListener?.('storage',e=>{if(e.key==='steward.cloud.owner')disconnect();else if(e.key==='steward.drive.oauth.intent.v1.'+root.__stewardNarrationOwner){disconnect('Automatic Drive authorization choice changed on this device.',{keepTabSession:true});if(e.newValue==='active'){resumeAttempted=false;resumeTrustedTab();}}else if(e.key==='steward.drive.tab-consent.v1.'+root.__stewardNarrationOwner&&e.newValue==='0')disconnect('Drive disconnected on this device.',{keepTabSession:true});else if(e.key==='steward.drive.device-session.v1.'+root.__stewardNarrationOwner){if(!e.newValue&&e.oldValue&&connection&&typeof connection.session.getAccessToken!=='function')disconnect('Drive authorization was cleared on this device.',{keepTabSession:true});else if(e.newValue&&!connection&&!connecting){resumeAttempted=false;resumeTrustedTab();}}});
+function authContextChanged(){
+ const a=root.StewardDriveAuth;
+ if(!a?.available?.()){
+  if(connection||connecting)disconnect('Waiting for private sync to unlock. Your Drive authorization choice is kept.',{keepTabSession:true});
+  // Rearm the one-shot startup attempt when private sync becomes ready.
+  // This does not bypass account, remembered-device or opt-in checks.
+  resumeAttempted=false;emit();return;
+ }
+ if(connection&&!connected()){
+  disconnect('Checking Drive authorization after a private-sync change.',{keepTabSession:true});
+  if(a.pilotState?.()?.mode==='active'&&a.rememberSessionEnabled?.())resumeAttempted=false;
+ }
+ emit();resumeTrustedTab();
+}
+root.addEventListener?.('steward:drive-auth',authContextChanged);
+root.addEventListener?.('steward:saved-audio',()=>{if(connected())void pump();else if(connection)authContextChanged();});
 root.addEventListener?.('steward:book-file-saved',()=>void pumpBooks());
 
 root.document?.addEventListener?.('visibilitychange',()=>{if(!root.document.hidden){void pumpBooks();void pump();scheduleReceive(100);if(recovering())kickRecovery();else resumeTrustedTab();}else{clearTimeout(receiveTimer);receiveTimer=null;clearRetryTimer();}});

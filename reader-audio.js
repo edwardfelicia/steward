@@ -390,9 +390,10 @@
     if(restart)begin(wasPreparing);else{if(usingBuffered)buffered.setSettings(prefs);highlight();emit();}
   }
   function refreshVoices(){emit();return availableVoices();}
-  function reset({forget=false}={}) {
+  function reset({forget=false,hideMediaTitles=forget}={}) {
     stop("");usingBuffered=false;bufferInfo=null;buffered?.clear();doc=null;cursor=0;state="idle";
-    if(forget){window.StewardNeuralSpeech?.dispose();prefs=sanitize({...prefs,mediaTitles:false});write(PREF_KEY,prefs);try{localStorage.removeItem(PLACE_KEY);}catch{}}
+    if(forget){window.StewardNeuralSpeech?.dispose();try{localStorage.removeItem(PLACE_KEY);}catch{}}
+    if(hideMediaTitles){prefs=sanitize({...prefs,mediaTitles:false});write(PREF_KEY,prefs);}
     emit();
   }
   buffered?.subscribe(s=>{

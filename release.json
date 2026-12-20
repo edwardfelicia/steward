@@ -9,9 +9,12 @@
       "priority": "normal",
       "changes": [
         "Optional reading titles in system playback notifications: show the book or planned session and Bible reference instead of the generic Steward reading label. Enable in Reader settings > Playback; generic metadata stays the default.",
-        "Retain ten-second backward and forward system controls, private audio data, and existing saved narration."
+        "Retain ten-second backward and forward system controls, private audio data, and existing saved narration.",
+        "Restore an already verified automatic Google Drive grant after a restart or private-sync interruption, and distinguish automatic renewal from temporary 45-minute authorization. Existing consent, account isolation and explicit disconnect are preserved."
       ],
-      "prs": []
+      "prs": [
+        69
+      ]
     },
     {
       "version": 63,

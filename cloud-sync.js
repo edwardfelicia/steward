@@ -447,7 +447,7 @@
       const canRememberSession=()=>driveReady()&&vaultRemembered;
       const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthTransport&&window.StewardDriveOAuthSession?.pilotRequested?.(pilotMode(user?.uid),window.location?.search||'')===true;
       const pilotMode=uid=>uid?window.StewardDriveOAuthSession?.mode(localStorage,uid)||null:null;
-      const rememberSessionEnabled=()=>{try{const mode=pilotMode(user?.uid);return canRememberSession()&&(!mode||mode==='off'||mode==='active'&&pilotEnabled())&&localStorage.getItem(rememberDriveKey(user.uid))==='1';}catch{return false;}};
+      const rememberSessionEnabled=()=>{try{if(!canRememberSession())return false;const mode=pilotMode(user?.uid),choice=localStorage.getItem(rememberDriveKey(user.uid));return window.StewardDriveOAuthSession?.rememberAllowed?.(mode,choice,pilotEnabled())??((!mode||mode==='off')&&choice==='1');}catch{return false;}};
       const setRememberSession=v=>{if(v&&!canRememberSession())throw Error('Remember private sync on this trusted device first.');if(!user)return;try{localStorage.setItem(rememberDriveKey(user.uid),v?'1':'0');}catch{throw Error('This browser could not save the preference.');}if(!v)clearDriveTabSession();};
       function driveContext(){
         if(!driveReady())throw Error('Unlock private sync first.');
@@ -493,9 +493,10 @@
           return driveContext().pilot().disconnect();
         },
         async resume(){
-          if(!rememberSessionEnabled()||!driveVerified())return null;
+          if(!rememberSessionEnabled())return null;
           const ctx=driveContext();
           if(pilotMode(ctx.uid)==='active')return ctx.renewable();
+          if(!driveVerified())return null;
           const cached=await ctx.device()?.read()||await ctx.tab()?.read();
           return cached&&ctx.valid()?ctx.session(cached.accessToken,cached.expiresAt,true):null;
         },
@@ -732,7 +733,10 @@
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
         const previousUid=user?.uid;
-        window.StewardReaderAudio?.reset?.({forget:true});
+        let priorOwner=previousUid;try{priorOwner=priorOwner||localStorage.getItem(OWNER_KEY);}catch{}
+        // Stop stale audio on startup, but preserve the user's device-local
+        // title preference for the same account. Sign-out/switch hides it.
+        window.StewardReaderAudio?.reset?.({forget:true,hideMediaTitles:!nextUser||!!priorOwner&&priorOwner!==nextUser.uid});
         window.StewardLocalReader?.close?.({discard:true});
         authSerial++;uploading=false;deferredSnapshot=false;
         vaultKey=null;vaultMode="checking";vaultCap=false;vaultBusy=false;restartVault=null;clearGenerated();

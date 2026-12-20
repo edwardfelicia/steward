@@ -86,5 +86,6 @@ assert.equal(m.a.sanitize({sleep:-1}).sleep,-1);
 m.a.stop();assert.equal(m.mediaSession.playbackState,'none');assert.equal(m.mediaSession.metadata,null);
 m.a.play({...long,id:'untitled',mediaTitle:undefined,title:'Sensitive source title'});assert.equal(m.mediaSession.metadata.title,'Steward reading');
 assert.equal(m.a.sanitize({mediaTitles:'true'}).mediaTitles,false);
+m.a.reset({forget:true,hideMediaTitles:false});assert.equal(m.a.snapshot().prefs.mediaTitles,true);assert.equal(m.mediaSession.metadata,null);
 m.a.reset({forget:true});assert.equal(m.a.snapshot().prefs.mediaTitles,false);assert.equal(m.mediaSession.metadata,null);
 console.log('Reader audio: strict native voice types, neural/system routing, graceful setup errors, playback, bookmarks, Media Session actions and cleanup passed.');
