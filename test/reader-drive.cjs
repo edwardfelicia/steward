@@ -35,7 +35,7 @@ const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,hea
  const row={id:'syntheticDriveId1',size:String(encrypted.size),sha256Checksum:digest,ownedByMe:true,shared:false,trashed:false,appProperties:{stewardArchive:'steward-narration-v1',stewardKey:key,voice:'am_michael'}};
  row.parents=['syntheticRootId'];row.mimeType='application/octet-stream';row.capabilities={canMoveItemWithinDrive:true};
  const folder={id:'syntheticFolderId',name:'Steward',mimeType:'application/vnd.google-apps.folder',ownedByMe:true,shared:false,trashed:false,appProperties:{stewardArchiveFolder:'v1'},createdTime:'2026-01-01T00:00:00Z'};
- let folderCreated=false,folderCreates=0,moves=0,folderShared=false;
+ let folderCreated=false,folderCreates=0,folderShared=false;
  let calls=[],badLocation=false,space=1000000,probeRow=null,uploadMeta=null,uploadBlob=null;
  const mock=async(url,opts)=>{
   const u=new URL(url);calls.push([u.pathname,opts.method||'GET']);
@@ -48,7 +48,7 @@ const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,hea
   }
   if(u.pathname==='/drive/v3/files'&&opts.method==='POST'){const m=JSON.parse(opts.body);assert.equal(m.name,'Steward');assert.equal(m.mimeType,folder.mimeType);assert.deepEqual(m.appProperties,folder.appProperties);folderCreated=true;folderCreates++;return json(folder);}
   if(u.pathname.endsWith('/'+folder.id))return json({...folder,shared:folderShared});
-  if(opts.method==='PATCH'&&u.searchParams.has('addParents')){assert.equal(u.searchParams.get('addParents'),folder.id);assert.equal(u.searchParams.get('removeParents'),row.parents[0]);assert.equal(u.pathname.split('/').pop(),row.id);assert.deepEqual(JSON.parse(opts.body),{});row.parents=[folder.id];moves++;return json(row);}
+  if(opts.method==='PATCH'&&u.searchParams.has('addParents'))throw Error('Unexpected archive move');
   if(u.pathname==='/upload/drive/v3/files'&&opts.method==='POST'){const m=JSON.parse(opts.body);uploadMeta=m;assert.ok(!m.name.includes('synthetic-owner'));if(m.appProperties.stewardArchive==='steward-narration-v1')assert.equal(m.appProperties.stewardKey,key);return new Response('',{headers:{Location:badLocation?'https://example.invalid/upload?upload_id=bad':'https://www.googleapis.com/upload/drive/v3/files?upload_id=test'}});}
   if(u.pathname==='/upload/drive/v3/files'&&opts.method==='PUT'){if(uploadMeta.appProperties.stewardArchive==='steward-drive-probe-v1'){uploadBlob=opts.body;probeRow={...row,id:'syntheticProbeId1',size:String(uploadBlob.size),sha256Checksum:Buffer.from(await crypto.subtle.digest('SHA-256',await uploadBlob.arrayBuffer())).toString('hex'),appProperties:uploadMeta.appProperties};return json(probeRow);}assert.equal(opts.body.size,encrypted.size);assert.deepEqual(uploadMeta.parents,[folder.id]);row.parents=[folder.id];return json(row);}
   if(u.searchParams.get('alt')==='media')return new Response(u.pathname.endsWith('syntheticProbeId1')?uploadBlob:encrypted);
@@ -58,13 +58,13 @@ const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,hea
  const c=d.createClient(session,mock);
  assert.deepEqual(await c.catalog(),[row]);assert.equal(await (await c.get(row)).text(),await encrypted.text());
  assert.equal(await c.locateFolder(),null);assert.equal(folderCreates,0,'Read-only folder lookup never creates a folder');
- assert.equal((await c.organize(()=>false)).cancelled,true);assert.equal(folderCreates,0);assert.equal(moves,0);
- const progress=[];
- assert.deepEqual(await c.organize(count=>{assert.equal(count,1);return true;},message=>progress.push(message)),{moved:1,already:0,skipped:0,failed:0,cancelled:false,folderId:folder.id});
- assert.ok(progress.some(x=>x.includes('Checked 1 of 1 archives')));assert.equal(await c.locateFolder(),folder.id);
- assert.equal(folderCreates,1);assert.equal(moves,1);
- assert.equal((await c.organize(()=>true)).already,1);assert.equal(moves,1);
- assert.equal((await c.put(encrypted,key,'am_michael')).id,row.id);assert.equal(folderCreates,1);
+ assert.equal(c.organize,undefined,'One-time archive moves are retired');
+ assert.equal(d.organizeExisting,undefined);
+ assert.deepEqual(row.parents,['syntheticRootId']);
+ assert.equal((await c.put(encrypted,key,'am_michael')).id,row.id);
+ assert.equal(folderCreates,1);assert.deepEqual(row.parents,[folder.id]);
+ assert.equal(await c.locateFolder(),folder.id);
+ assert.equal(folderCreates,1);
  folderShared=true;await assert.rejects(()=>c.locateFolder(),/not private/);await assert.rejects(()=>c.put(encrypted,key,'am_michael'),/not private/);folderShared=false;
  await c.trash(row);
  assert.equal(await c.probe(),true,'synthetic encrypted write/read/trash connection test');
@@ -72,6 +72,19 @@ const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,hea
  await assert.rejects(()=>c.trash({...row,ownedByMe:false}),/Only matching/);
  space=1;await assert.rejects(()=>c.put(encrypted,key,'am_michael'),/Not enough/);space=1000000;
  badLocation=true;await assert.rejects(()=>c.put(encrypted,key,'am_michael'),/Unapproved upload session/);
+ // The renewable path is optional; legacy behavior above remains unchanged.
+ let currentToken='synthetic-old-access',invalidated=[],readCalls=0,writeCalls=0;
+ const renewable={...session,accessToken:undefined,async getAccessToken(){return currentToken;},invalidateAccessToken(t){invalidated.push(t);if(currentToken===t)currentToken='synthetic-new-access';}};
+ const renewing=d.createClient(renewable,async(url,opts)=>{
+  const u=new URL(url);assert.equal(u.origin,'https://www.googleapis.com');
+  if(opts.method==='PATCH'){writeCalls++;return json({},401);}
+  if(u.searchParams.has('q')){readCalls++;return opts.headers.Authorization==='Bearer synthetic-old-access'?json({},401):json({files:[row]});}
+  return json(row);
+ });
+ assert.deepEqual(await renewing.catalog(),[row]);assert.equal(readCalls,2);assert.deepEqual(invalidated,['synthetic-old-access']);
+ await assert.rejects(()=>renewing.trash(row),e=>e.authExpired===true);assert.equal(writeCalls,1,'Write must never be automatically replayed');
+ let driveRequests=0;const blocked=d.createClient({...renewable,async getAccessToken(){valid=false;return 'synthetic-access';}},async()=>{driveRequests++;return json({files:[]});});
+ await assert.rejects(()=>blocked.catalog(),/connection or account changed/);assert.equal(driveRequests,0);valid=true;
  valid=false;await assert.rejects(()=>c.catalog(),/connection or account changed/);await assert.rejects(()=>session.open(encrypted,key),/Private sync or account changed/);
  console.log('Drive archive PASS: AES-GCM account/source binding, corruption rejection, narrow owned-file catalog, checksum, quota, destination guard, explicit trash, and account change (mock API only).');
 })().catch(e=>{console.error(e);process.exitCode=1;});

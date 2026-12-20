@@ -61,7 +61,7 @@ function queueNotice(){
 function driveNotice(){
  const d=window.StewardDriveArchive?.status?.();if(!d)return;
  const p=previousDrive;previousDrive=d;
- if(p?.connected&&!d.connected)resetFolderFeedback(folderBusy?'Folder check interrupted by reconnection. Any completed moves are kept; retry safely when connected.':'');
+ if(p?.connected&&!d.connected)resetFolderFeedback(folderBusy?'Folder lookup interrupted by reconnection. Retry when connected.':'');
  if(d.active&&!p?.active)archiveStart=d.count;
  if(scope&&p?.connected&&!d.connected&&/expir|locked|attention|failed/i.test(d.notice))post('drive-attention:'+Math.floor(Date.now()/3600000),'Drive needs attention','Reconnect or unlock private sync to continue transfers. Local copies are kept.','storage');
  if(scope&&p?.active&&!d.active){if(d.connected&&!d.paused&&archiveStart!==null&&d.count>archiveStart){const q=window.StewardLocalReader?.queueStatus?.();if(!q?.jobs.some(j=>['preparing','queued'].includes(j.state)))post('audio-archive:'+Math.floor(Date.now()/3600000),'Narration archive updated','Verified saved audio is available in your private Drive.','storage');}archiveStart=null;}
@@ -126,17 +126,24 @@ function renderStorage(){
  $('storage-drive-details').textContent=(d.receiveNotice?d.receiveNotice+' ':'')+(d.bookNotice||d.notice||'')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
  $('storage-connect').hidden=d.connected||d.connecting||d.recovering;$('storage-connect').disabled=!d.available||d.connecting;
  $('storage-connect').textContent=d.previouslyVerified?'Authorize Drive':'Connect & test Drive';
- $('storage-disconnect').hidden=!d.connected&&!d.connecting&&!d.recovering&&!d.rememberSession;
+ const pilot=$('storage-renewable'),mode=d.pilot?.mode;
+ if(pilot){
+  pilot.hidden=!d.pilot?.available||mode==='disconnect-pending'||d.connected&&mode==='active';
+  pilot.disabled=d.connecting||d.active||d.bookBusy||d.picking||d.receiving||d.updateHeld||!!d.manualOperations?.length;
+  pilot.textContent=mode==='pending'&&d.pilot.returning?'Finish Google authorization':mode==='pending'?'Restart automatic authorization':mode==='active'||mode==='granted'?'Reconnect automatic Drive':'Enable automatic Drive authorization (pilot)';
+ }
+ if(mode==='pending'||mode==='disconnect-pending')$('storage-connect').hidden=true;
+ $('storage-disconnect').hidden=!d.connected&&!d.connecting&&!d.recovering&&!d.rememberSession&&(!mode||mode==='off');
+ $('storage-disconnect').textContent=mode==='disconnect-pending'?'Retry Disconnect Drive':'Disconnect Drive';
  $('storage-retry').hidden=!d.connected||d.recovering||!(d.paused||d.bookPaused);
  $('storage-books').checked=d.bookAuto&&d.bibleAuto;$('storage-books').indeterminate=!!d.bookAuto!==!!d.bibleAuto;$('storage-audio').checked=d.auto;
  $('storage-books').disabled=!d.connected||d.bookBusy;$('storage-audio').disabled=!d.connected;$('storage-library').disabled=!d.connected||d.bookBusy||d.active||d.picking;
- const organizer=$('storage-organize'),locate=$('storage-find-folder'),folderStatus=$('storage-organize-status'),folderLink=$('storage-folder-link');
+ const locate=$('storage-find-folder'),folderStatus=$('storage-folder-status'),folderLink=$('storage-folder-link');
  const reason=!d.connected?'Connect Drive first.':d.updateHeld?'Finish the app update first.':d.receiving?'Checking incoming files; folder actions become available when this finishes.':d.bookBusy||d.active||d.picking||d.manualOperations?.length?'Another Drive operation is active. Folder actions become available when it finishes.':'';
- if(organizer)organizer.disabled=folderBusy||!!reason;
  if(locate)locate.disabled=folderBusy||!!reason;
  if(folderStatus)folderStatus.textContent=folderBusy?folderMessage:[folderMessage,reason].filter(Boolean).join(' ');
  if(folderLink){const valid=d.connected&&typeof folderId==='string'&&/^[A-Za-z0-9_-]{8,150}$/.test(folderId);folderLink.hidden=!valid;if(valid)folderLink.href='https://drive.google.com/drive/folders/'+encodeURIComponent(folderId);else folderLink.removeAttribute('href');}
- $('storage-remember-hint').textContent=d.canRememberSession?'Steward restores your connection automatically on this trusted device while Google authorization remains valid. Google may require renewal when it expires. Disconnect stops automatic restoration.':'Remember private sync on this trusted device to restore Drive after reopening. Google may still require authorization.';
+ $('storage-remember-hint').textContent=d.pilot?.mode==='active'?'Automatic Drive renewal is enabled on this trusted device. Disconnect removes the account grant; other issued access tokens expire. Google may still revoke consent.':d.canRememberSession?'Steward restores your connection automatically on this trusted device while Google authorization remains valid. Google may require renewal when it expires. Disconnect stops automatic restoration.':'Remember private sync on this trusted device to restore Drive after reopening. Google may still require authorization.';
  $('storage-unmetered').checked=read(METER,true)!==false;
  if(s)$('storage-local-status').textContent=s.count+' saved audio portions · '+mib(s.bytes)+' / '+mib(s.limit);
  const compact=window.StewardCompactAudio;
@@ -181,7 +188,24 @@ $('storage-connect').onclick=async()=>{
  if(!window.StewardDriveArchive.status().previouslyVerified&&!window.confirm('Connect personal Google Drive with limited file access? Steward verifies the connection with a tiny encrypted synthetic test file, not a personal file. On an already remembered private device, a short-lived encrypted authorization lets Steward reconnect automatically until Google requires renewal. Disconnect stops this.'))return;
  try{await window.StewardDriveArchive.connect();}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
 };
-$('storage-disconnect').onclick=()=>window.StewardDriveArchive.disconnect();
+if($('storage-renewable'))$('storage-renewable').onclick=async()=>{
+ const a=window.StewardDriveArchive,d=a.status();
+ if(!d.pilot?.available)return;
+ try{
+  if(d.pilot.mode==='pending'&&d.pilot.returning){await a.connect({renewable:true,finishOAuth:true});return;}
+  if(!window.confirm('Enable automatic Google Drive authorization on this remembered private device? This is an owner-only pilot. Steward uses your existing account grant if available, otherwise opens Google consent. Review archive visibility before automatic transfers resume. Disconnect removes the account grant.'))return;
+  if(d.pilot.mode!=='pending'){
+   const adopt=!d.pilot.mode||d.pilot.mode==='off';
+   try{await a.connect({renewable:true,adoptOAuth:adopt});return;}catch(e){if(e.code!=='reconnect_required')throw e;}
+  }
+  await a.beginRenewable();
+ }catch(e){window.StewardBridge?.notice?.(e.message);}finally{renderStorage();}
+};
+$('storage-disconnect').onclick=async()=>{
+ const d=window.StewardDriveArchive.status();
+ if(d.pilot?.mode&&d.pilot.mode!=='off'&&!window.confirm('Disconnect automatic Drive authorization for your account? Other devices will need to authorize again when their access tokens expire. Your local files and backups stay unchanged.'))return;
+ try{await window.StewardDriveArchive.disconnect();}catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
+};
 $('storage-retry').onclick=()=>{window.StewardDriveArchive.retryBooks();window.StewardDriveArchive.retry();};
 function approveLibrary(entries,enableAuto){
  return new Promise(resolve=>{
@@ -207,44 +231,18 @@ async function reviewLibrary(enableAuto){
  }catch(e){window.StewardBridge?.notice?.(e.message);}renderStorage();
 }
 $('storage-library').onclick=()=>void reviewLibrary(false);
-function approveOrganization(count){
- return new Promise((resolve,reject)=>{
-  const dialog=node('dialog',undefined,'reader-cleanup-dialog'),heading=node('h2','Organize private Drive backups');
-  heading.id='storage-organize-review-title';dialog.setAttribute('aria-labelledby',heading.id);
-  const message=node('p','Check '+count+' existing encrypted archive(s) and move those outside the private Steward folder. Already organized archives are skipped. Original files, unrelated files and archive contents stay unchanged.');
-  const actions=node('div',undefined,'data-actions'),cancel=node('button','Cancel','btn secondary'),accept=node('button','Organize archives','btn primary');
-  cancel.type=accept.type='button';cancel.dataset.folderCancel='';accept.dataset.folderConfirm='';actions.append(cancel,accept);dialog.append(heading,message,actions);document.body.append(dialog);
-  let done=false,unsubscribe=()=>{};
-  const finish=(value,error)=>{if(done)return;done=true;unsubscribe();window.removeEventListener('steward:narration-owner',ownerChanged);if(dialog.open)dialog.close();dialog.remove();if(error)reject(error);else resolve(value);};
-  const ownerChanged=()=>finish(false);
-  cancel.onclick=()=>finish(false);accept.onclick=()=>finish(true);
-  dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});dialog.addEventListener('close',()=>finish(false),{once:true});
-  window.addEventListener('steward:narration-owner',ownerChanged);
-  unsubscribe=window.StewardDriveArchive.subscribe(()=>{if(!window.StewardDriveArchive.status().connected)finish(false);});
-  try{dialog.showModal();}catch(e){finish(false,e);}
- });
-}
-async function folderAction(move){
+async function findFolder(){
  if(folderBusy)return;
  const d=window.StewardDriveArchive,run=++folderRun;
- folderBusy=true;folderId=null;folderMessage=move?'Checking existing private archives…':'Looking for the private Steward folder…';renderStorage();
+ folderBusy=true;folderId=null;folderMessage='Looking for the private Steward folder…';renderStorage();
  const current=()=>run===folderRun&&d.status().connected;
- const report=message=>{if(current()){folderMessage=message;renderStorage();}};
  try{
-  if(!move){
-   const id=await d.locateExistingFolder();if(!current())return;
-   folderId=id;folderMessage=id?'Private Steward folder verified. Open it using the link below.':'No marked private Steward folder found. Organize existing backups to create it if archives are available.';
-  }else{
-   const r=await d.organizeExisting(count=>{report('Found '+count+' eligible archives. Confirm organization in the review.');return approveOrganization(count);},report);
-   if(!current())return;
-   if(r.cancelled)folderMessage='Organization cancelled. No files moved.';
-   else{folderId=r.folderId||null;folderMessage=r.moved+' archive(s) moved; '+r.already+' already in the folder.'+(r.skipped||r.failed?' '+(r.skipped+r.failed)+' could not be safely moved. Retry when connected.':folderId?' All checked archives are organized.':' No eligible archives found.');}
-  }
- }catch(e){if(run===folderRun)folderMessage='Folder action needs attention: '+String(e.message||e)+'. Existing copies are kept.';}
+  const id=await d.locateExistingFolder();if(!current())return;
+  folderId=id;folderMessage=id?'Private Steward folder verified. Open it using the link below.':'No marked private Steward folder found yet. Steward creates it when saving a new backup.';
+ }catch(e){if(run===folderRun)folderMessage='Folder lookup needs attention: '+String(e.message||e)+'. Existing copies are kept.';}
  finally{if(run===folderRun){folderBusy=false;renderStorage();}}
 }
-if($('storage-organize'))$('storage-organize').onclick=()=>void folderAction(true);
-if($('storage-find-folder'))$('storage-find-folder').onclick=()=>void folderAction(false);
+if($('storage-find-folder'))$('storage-find-folder').onclick=()=>void findFolder();
 $('storage-book-sync').onchange=e=>{if(e.target.checked&&!window.confirm('Automatically upload account-owned books and saved narration, and download verified matching files and audio on this device? This uses your Drive quota and device storage. Existing files are kept; older unreviewed attachments still require the library review. Transfers run while Steward is open and Drive is authorized.')){renderStorage();return;}try{window.StewardDriveArchive.setBookSync(e.target.checked);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();};
 $('storage-incoming-reset').onclick=async()=>{if(!window.confirm('Allow automatically receiving previously removed book and audio copies on this device again?'))return;try{const d=window.StewardDriveArchive;for(const b of window.StewardBridge.snapshot().books){for(const kind of ['book','audio'])if(d.isExcluded(b.id,kind))await d.changeIncomingExclusion(b.id,kind,false);}}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();};
 $('storage-books').onchange=async e=>{

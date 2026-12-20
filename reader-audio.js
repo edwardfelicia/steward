@@ -108,15 +108,15 @@
   function updateMedia(s,force=false){
     const m=media();if(!m)return;
     const engaged=!s.preview&&!!s.owner&&['playing','buffering','paused','ready'].includes(s.state);
-    const next=engaged?s.state:'none',identity=engaged?doc.key+'|'+doc.owner+'|'+String(doc.title||''):'';
+    const next=engaged?s.state:'none',identity=engaged?doc.key+'|'+doc.owner:'';
     const changed=mediaState!==next||mediaIdentity!==identity,sourceChanged=mediaIdentity!==identity;
     if(changed){
       mediaState=next;mediaIdentity=identity;
       try{m.playbackState=!engaged?'none':s.state==='playing'?'playing':'paused';}catch{}
       if(sourceChanged){
-        // Reader titles only; never expose passage text, notes or file paths.
-        const title=String(doc?.title||'').trim().slice(0,160)||(s.owner==='book'?'Steward audiobook':'Steward Scripture');
-        try{if(typeof MediaMetadata==='function')m.metadata=engaged?new MediaMetadata({title,artist:'Steward',album:s.owner==='book'?'Audiobook':'Scripture',artwork:[{src:new URL('./assets/icon-192.png',window.location.href).href,sizes:'192x192',type:'image/png'}]}):null;}catch{}
+        // Keep the lock-screen and Bluetooth metadata generic. Do not disclose
+        // Bible references, private book titles, source text, notes or paths.
+        try{if(typeof MediaMetadata==='function')m.metadata=engaged?new MediaMetadata({title:'Steward reading',artist:'Steward',artwork:[{src:new URL('./assets/icon-192.png',window.location.href).href,sizes:'192x192',type:'image/png'}]}):null;}catch{}
         try{m.setPositionState();}catch{}mediaPositionKey="";lastMedia=0;
       }
       const api=()=>window.StewardReaderAudio;

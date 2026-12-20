@@ -55,14 +55,14 @@ assert.doesNotThrow(()=>bad.a.play(make('bible')));assert.equal(bad.a.snapshot()
 // System actions use fixed skips without exposing reading text.
 const m=setup([voice('System voice')]);
 const long={id:'media-long',owner:'bible',title:'ESV Romans 8',blocks:[{text:Array.from({length:120},(_,i)=>'word'+i).join(' '),label:'Verse 1'}]};
-m.a.play(long);assert.equal(m.mediaSession.metadata.title,'ESV Romans 8');assert.equal(m.mediaSession.playbackState,'playing');
+m.a.play(long);assert.equal(m.mediaSession.metadata.title,'Steward reading');assert.ok(!JSON.stringify(m.mediaSession.metadata).includes('Romans'));assert.equal(m.mediaSession.playbackState,'playing');
 m.handlers.get('pause')();const before=m.a.snapshot().word;
 m.a.setPreferences({skip:5});
 m.handlers.get('seekforward')({seekOffset:30});assert.equal(m.a.snapshot().word,before+30,'system seek uses ten seconds, not OS offset or in-app setting');
 m.handlers.get('seekbackward')({seekOffset:30});assert.equal(m.a.snapshot().word,before);
 m.handlers.get('play')();assert.equal(m.a.snapshot().state,'playing');
 m.last().onerror({error:'interrupted'});assert.equal(m.a.snapshot().state,'paused','device interruption is resumable');
-m.a.play({...long,id:'media-book',owner:'book',title:'My book - 2'});assert.equal(m.mediaSession.metadata.title,'My book - 2');
+m.a.play({...long,id:'media-book',owner:'book',title:'My book - 2'});assert.equal(m.mediaSession.metadata.title,'Steward reading');assert.ok(!JSON.stringify(m.mediaSession.metadata).includes('My book'));assert.equal(m.mediaSession.metadata.album,undefined);
 m.a.preview('book');assert.equal(m.mediaSession.metadata,null);assert.equal(m.handlers.get('seekforward'),null);
 assert.equal(m.a.sanitize({sleep:-1}).sleep,-1);
 m.a.stop();assert.equal(m.mediaSession.playbackState,'none');

@@ -1,0 +1,33 @@
+{
+  "name": "steward-drive-auth-runtime-test",
+  "main": "runtime-test.mjs",
+  "compatibility_date": "2026-12-09",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "vars": {
+    "DRIVE_OAUTH_ENABLED": "false",
+    "DRIVE_OAUTH_PILOT_UID": "runtime-test-owner"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RUNTIME_PROBE",
+        "class_name": "RuntimeProbe"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "RuntimeProbe"
+      ]
+    }
+  ]
+}

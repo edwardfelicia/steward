@@ -1,6 +1,64 @@
 {
-  "version": 58,
+  "version": 62,
   "history": [
+    {
+      "version": 62,
+      "displayVersion": "1.0.5",
+      "date": "2026-12-20",
+      "title": "More reliable hands-free listening",
+      "priority": "normal",
+      "changes": [
+        "Use ten-second rewind and forward actions in supported system media controls, independent of the in-reader skip setting. Keep lock-screen metadata private.",
+        "Seek within the same prepared pocket audio track, retain pause and resume position, and recover from device interruptions without unnecessary regeneration.",
+        "Choose End of this passage or section in the sleep timer to stop without automatic continuation."
+      ],
+      "prs": [
+        65
+      ]
+    },
+    {
+      "version": 61,
+      "displayVersion": "1.0.4",
+      "date": "2026-12-19",
+      "title": "Controlled automatic Drive authorization test",
+      "priority": "normal",
+      "changes": [
+        "Prepare a quiet, explicit owner-only acceptance entry for renewable Drive authorization. The normal Google Drive connection remains available to other users.",
+        "Keep the server-side single-account restriction and credential cleanup. No change to personal files, backup settings, paid services or Google scopes. Automatic renewal still depends on the verified Worker activation."
+      ],
+      "prs": [
+        66
+      ]
+    },
+    {
+      "version": 60,
+      "displayVersion": "1.0.3",
+      "date": "2026-12-19",
+      "title": "Prepare reliable private Drive authorization",
+      "priority": "normal",
+      "changes": [
+        "Add the renewable authorization foundation behind disabled pilot controls. Existing Google Drive connection and backups continue unchanged.",
+        "Prepare automatic access-token renewal, same-account consent, archive visibility review and explicit disconnect cleanup. The owner-only pilot is not activated by this release.",
+        "Require OAuth, browser, privacy and narration checks before release. No new billing or Drive permissions."
+      ],
+      "prs": [
+        58
+      ]
+    },
+    {
+      "version": 59,
+      "displayVersion": "1.0.2",
+      "date": "2026-12-19",
+      "title": "Simplify private Drive folder controls",
+      "priority": "normal",
+      "changes": [
+        "Retire the one-time Organize existing Drive backups action. New encrypted backups automatically use the private Steward folder.",
+        "Keep the read-only folder finder and direct link, with existing backups still discoverable regardless of their original location. No existing archive is moved or deleted by this update."
+      ],
+      "prs": [
+        64
+      ]
+    },
     {
       "version": 58,
       "displayVersion": "1.0.1",
@@ -632,5 +690,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.1"
+  "displayVersion": "1.0.5"
 }
