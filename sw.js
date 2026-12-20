@@ -42,6 +42,7 @@ const PRELOAD = [
   "./discipleship-confession.js",
   "./faith-guide-data.js",
   "./faith-guides.js",
+  "./study-rhythm.js",
   "./personal-study.js",
   "./discipleship-presence.js",
   "./books.js",

@@ -577,6 +577,7 @@
           await authApi.deleteUser(account);
           // Never clear a newly signed-in, different account's data.
           if(!firebaseAuth.currentUser||firebaseAuth.currentUser.uid===uid){
+            window.StewardStudyRhythm?.forget?.(uid);
             try{localStorage.removeItem(OWNER_KEY);localStorage.removeItem("steward.privacy.reporting.v1");}catch{}
             bridge.resetLocal();
             bridge.notice("Steward account and synced plan removed. Clear site data for local-only files.");

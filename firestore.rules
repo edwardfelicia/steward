@@ -131,7 +131,7 @@ service cloud.firestore {
           d.happened.size()+d.expected.size()+d.suggestion.size() > 0 &&
           d.aiConsent is bool && d.status == 'new' && d.createdAt == request.time;
       }
-      function reportOwner() { return owner(resource.data.uid) && notDeleted(resource.data.uid); }
+      function reportOwner() { return owner(resource.data.uid) && notDeleted(request.auth.uid); }
       function withdrawn() {
         let d = request.resource.data;
         return d.diff(resource.data).affectedKeys().hasOnly(['happened','expected','suggestion','aiConsent','status']) &&
@@ -156,51 +156,7 @@ service cloud.firestore {
     match /users/{userId}/coordination/narration {
       function validLease(d) { return d.keys().hasOnly(['holder','updatedAt']) &&
         d.keys().hasAll(['holder','updatedAt']) && d.holder is string &&
-        d.holder.matches('^[A-Za-z0-9-]{36}
-      function validCounter(n) { return n is int && n >= 0 && n <= 100000; }
-      function validReport(d) {
-        return d.keys().hasAll(['day','release']) && d.keys().hasOnly(['day','release', 'first_open', 'return_open', 'setup_ready', 'sync_failure', 'sync_conflict', 'feedback_navigation', 'feedback_technical', 'feedback_other']) &&
-          d.day is int && d.day >= 0 && d.day * 86400000 <= request.time.toMillis() &&
-          (d.day + 1) * 86400000 > request.time.toMillis() &&
-          d.release is int && d.release >= 32 && d.release <= 9999 &&
-          reportId == string(d.day) + '-' + string(d.release) &&
-          validCounter(d.get('first_open', 0)) &&
-          validCounter(d.get('return_open', 0)) &&
-          validCounter(d.get('setup_ready', 0)) &&
-          validCounter(d.get('sync_failure', 0)) &&
-          validCounter(d.get('sync_conflict', 0)) &&
-          validCounter(d.get('feedback_navigation', 0)) &&
-          validCounter(d.get('feedback_technical', 0)) &&
-          validCounter(d.get('feedback_other', 0));
-      }
-      function total(d) { return d.get('first_open', 0) + d.get('return_open', 0) + d.get('setup_ready', 0) + d.get('sync_failure', 0) + d.get('sync_conflict', 0) + d.get('feedback_navigation', 0) + d.get('feedback_technical', 0) + d.get('feedback_other', 0); }
-      function deltaOk(before, after, k) {
-        return after.get(k, 0) >= before.get(k, 0) &&
-          after.get(k, 0) <= before.get(k, 0) + 1;
-      }
-      function incrementOnly(before, after) {
-        return before.day == after.day && before.release == after.release &&
-          deltaOk(before, after, 'first_open') &&
-          deltaOk(before, after, 'return_open') &&
-          deltaOk(before, after, 'setup_ready') &&
-          deltaOk(before, after, 'sync_failure') &&
-          deltaOk(before, after, 'sync_conflict') &&
-          deltaOk(before, after, 'feedback_navigation') &&
-          deltaOk(before, after, 'feedback_technical') &&
-          deltaOk(before, after, 'feedback_other') &&
-          total(after) == total(before) + 1;
-      }
-      function mayReport() {
-        return signedIn() && notDeleted(request.auth.uid) && enabled('metricsEnabled');
-      }
-      allow get, list: if isAdmin();
-      allow create: if mayReport() && validReport(request.resource.data) && total(request.resource.data) == 1;
-      allow update: if mayReport() && validReport(request.resource.data) && incrementOnly(resource.data, request.resource.data);
-      // No browser deletes aggregate data. The project operator may expire it.
-    }
-  }
-}
-) && d.updatedAt == request.time; }
+        d.holder.matches('^[A-Za-z0-9-]{36}$') && d.updatedAt == request.time; }
       allow get: if owner(userId) && notDeleted(userId);
       allow create: if owner(userId) && notDeleted(userId) && enabled('preparationLeasesEnabled') && validLease(request.resource.data);
       allow update: if owner(userId) && notDeleted(userId) && enabled('preparationLeasesEnabled') && validLease(request.resource.data) &&

@@ -48,6 +48,7 @@ jobs:
           node test/phase-t-acceptance.cjs
           node test/share-steward.cjs
           node test/personal-study.cjs
+          node test/study-rhythm.cjs
           node test/guided-tours.cjs
           node test/detailed-feedback.cjs
           node test/public-narration.cjs
