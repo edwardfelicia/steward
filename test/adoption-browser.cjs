@@ -134,8 +134,12 @@ async function bibleOnly(browser){
   await click(p,'.main-nav [data-tab="more"]');await visible(p,"#screen-more");
   assert.deepEqual(await snapshot(p),beforeNav,"Viewing an empty day must not create a plan");
   assert.equal(await p.evaluate(()=>window.navSyncEvents),0);
-  assert.equal(await p.locator('#screen-more .more-option').count(),6,"More contains the original navigation and three optional tools");
-  for(const selector of ['[data-tab="later"]','[data-tab="study"]','[data-tab="settings"]','#guided-tours-open','#detailed-feedback-open','#public-narration-open'])await visible(p,'#screen-more '+selector);
+  for(const selector of ['[data-tab="later"]','[data-tab="study"]','[data-tab="settings"]','#guided-tours-open','#detailed-feedback-open'])await visible(p,'#screen-more '+selector);
+  // The menu is available only when the actual packaged reviewed catalog is nonempty.
+  const publicCount=JSON.parse(require('node:fs').readFileSync('assets/public-narration/catalog.json','utf8')).entries.length;
+  if(publicCount){await visible(p,'#public-narration-open');await click(p,'#public-narration-open');await visible(p,'#public-narration-dialog[open]');assert.equal(await p.locator('#public-narration-dialog a[href*="ebible.org"]').count(),0);await p.keyboard.press('Escape');}
+  else {assert.equal(await p.locator('#public-narration-open').isVisible(),false);await p.evaluate(()=>document.getElementById('public-narration-open').click());assert.equal(await p.locator('#public-narration-dialog').evaluate(n=>n.open),false);}
+  assert.equal(await p.locator('#screen-more .more-option:visible').count(),publicCount?6:5,"Unpublished public narration must not clutter More");
   await click(p,'#guided-tours-open');await visible(p,'#guided-tours-dialog[open]');
   await p.keyboard.press('Escape');assert.equal(await p.locator('#guided-tours-dialog').evaluate(n=>n.open),false);
   assert.deepEqual(await snapshot(p),beforeNav,"Tour browsing does not mutate plan data");

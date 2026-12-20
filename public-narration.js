@@ -1,10 +1,6 @@
 /* Curated public Bible audio only. No access to private libraries or Drive. */
 (function(root){
 'use strict';
-const SOURCES=Object.freeze([
- Object.freeze({id:'web-public-mpj',label:'World English Bible — Michael Paul Johnson',edition:'World English Bible (source edition, not WEB Updated)',url:'https://ebible.org/webaudio/',rights:'Public-domain recording; publisher source page identifies the narrator.'}),
- Object.freeze({id:'web-public-henson',label:'World English Bible — Winfred W. Henson',edition:'World English Bible (source edition, not WEB Updated)',url:'https://ebible.org/eng-web/audio/',rights:'Publisher explicitly permits free download, copy and listening.'})
-]);
 function validateCatalog(raw){
  if(!raw||raw.version!==1||!Array.isArray(raw.entries)||raw.entries.length>24)throw Error('Invalid public narration catalog.');
  let total=0;const keys=new Set();
@@ -16,9 +12,17 @@ function validateCatalog(raw){
  if(total>48*1024*1024)throw Error('Public narration catalog exceeds release allowance.');
  return entries;
 }
-if(typeof module==='object'&&module.exports){module.exports={SOURCES,validateCatalog};return;}
+if(typeof module==='object'&&module.exports){module.exports={validateCatalog};return;}
 const doc=root.document,open=doc?.getElementById('public-narration-open');
 if(!open)return;
+// Fail closed until the versioned, rights-reviewed catalog has a recording.
+open.hidden=true;
+async function readCatalog(signal){
+ const res=await fetch(new URL('assets/public-narration/catalog.json',new URL('./',location.href)),{signal,credentials:'omit',redirect:'error'});
+ if(!res.ok)throw Error('Curated catalog unavailable.');
+ return validateCatalog(await res.json());
+}
+void readCatalog().then(entries=>{open.hidden=entries.length===0;}).catch(()=>{open.hidden=true;});
 const dialog=doc.createElement('dialog');dialog.className='steward-extension-dialog';dialog.id='public-narration-dialog';dialog.setAttribute('aria-labelledby','public-narration-title');doc.body.append(dialog);
 let objectUrl=null,controller=null,player=null,epoch=0;
 function clear(){epoch++;controller?.abort();controller=null;if(player){player.pause();player.removeAttribute('src');player.load();player.remove();player=null;}if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null;}
@@ -36,19 +40,18 @@ async function bytesFor(e,signal){
  if(hash!==e.sha256||String.fromCharCode(...data.slice(0,4))!=='OggS')throw Error('Recording integrity check failed.');return data;
 }
 async function browse(){
- if(doc.querySelector('dialog[open]:not(#public-narration-dialog)')||!doc.getElementById('public-family-view')?.hidden)return;
+ if(open.hidden||doc.querySelector('dialog[open]:not(#public-narration-dialog)')||!doc.getElementById('public-family-view')?.hidden)return;
  clear();const token=epoch,close=btn('Close',()=>dialog.close()),status=make('p','Loading the small curated catalog…'),list=make('div');status.setAttribute('role','status');
- const external=make('section');external.append(make('h3','Publisher-hosted recordings'),make('p','These open the publisher’s own site. No account, private Drive or personal file is shared by Steward. The source edition may differ from WEB Updated.'));
- for(const s of SOURCES){const link=make('a',s.label);link.href=s.url;link.target='_blank';link.rel='noopener noreferrer';external.append(link,make('p',s.edition+' — '+s.rights));}
- dialog.replaceChildren(title(),make('p','Public recordings are separate from your private books and saved narration. Listening never completes a reading.'),external,make('h3','Steward-curated recordings'),status,list,close);
+ dialog.replaceChildren(title(),make('p','Reviewed Steward-generated Bible recordings are separate from your private books and saved narration. Listening never completes a reading.'),status,list,close);
  if(!dialog.open)dialog.showModal();
- try{controller=new AbortController();const res=await fetch(new URL('assets/public-narration/catalog.json',new URL('./',location.href)),{signal:controller.signal,credentials:'omit',redirect:'error'});if(!res.ok)throw Error();const entries=validateCatalog(await res.json());if(token!==epoch||!dialog.open)return;
- status.textContent=entries.length?'Choose a verified recording.':'No Steward-curated recordings have been published yet. The publisher links above are available online.';
+ try{controller=new AbortController();const entries=await readCatalog(controller.signal);if(token!==epoch||!dialog.open)return;
+ if(!entries.length){open.hidden=true;dialog.close();return;}
+ status.textContent='Choose a verified recording.';
  for(const e of entries){const row=make('section');row.className='panel';row.append(make('strong',e.edition+' '+e.reference),make('p',e.voice),btn('Load recording',async()=>{
   clear();const t=epoch;controller=new AbortController();status.textContent='Verifying recording…';
   try{const data=await bytesFor(e,controller.signal);if(t!==epoch||!dialog.open)return;objectUrl=URL.createObjectURL(new Blob([data],{type:'audio/ogg'}));player=make('audio');player.controls=true;player.preload='none';player.src=objectUrl;player.addEventListener('play',()=>root.StewardReaderAudio?.stop?.());row.append(player);status.textContent='Verified. Press Play to listen.';}catch(err){if(t===epoch)status.textContent=err.message||'Recording not available.';}
  }));list.append(row);}
- }catch{if(token===epoch)status.textContent='Curated catalog unavailable. Publisher links are still shown.';}
+ }catch{if(token===epoch){open.hidden=true;status.textContent='The reviewed recordings are currently unavailable. Close and reopen Steward to check again.';}}
 }
 dialog.addEventListener('close',clear);root.StewardReaderAudio?.subscribe?.(s=>{if(player&&['playing','buffering','preparing'].includes(s.state))player.pause();});root.addEventListener('pagehide',clear);
 open.addEventListener('click',browse);
