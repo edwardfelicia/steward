@@ -1,6 +1,18 @@
 {
-  "version": 63,
+  "version": 64,
   "history": [
+    {
+      "version": 64,
+      "displayVersion": "1.1.1",
+      "date": "2026-12-20",
+      "title": "Reading titles in playback notifications",
+      "priority": "normal",
+      "changes": [
+        "Optional reading titles in system playback notifications: show the book or planned session and Bible reference instead of the generic Steward reading label. Enable in Reader settings > Playback; generic metadata stays the default.",
+        "Retain ten-second backward and forward system controls, private audio data, and existing saved narration."
+      ],
+      "prs": []
+    },
     {
       "version": 63,
       "displayVersion": "1.1.0",
@@ -709,5 +721,5 @@
       ]
     }
   ],
-  "displayVersion": "1.1.0"
+  "displayVersion": "1.1.1"
 }

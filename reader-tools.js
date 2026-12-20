@@ -94,6 +94,8 @@
             <label class="reader-setting-wide">Voice<select data-ra-pref="voice" aria-label="Narration voice"></select></label>
             <p class="reader-help reader-setting-wide" data-ra-voice-count></p>
             <label>Reading style<select data-ra-pref="style" aria-label="Narration style"><option value="natural">Natural</option><option value="calm">Calm</option><option value="clear">Clear study</option><option value="brisk">Brisk</option><option value="custom">Custom</option></select></label>
+            <label class="reader-check reader-setting-wide"><input type="checkbox" data-ra-pref="mediaTitles"> Show reading title in playback notifications</label>
+            <p class="reader-help reader-setting-wide">Off by default. When enabled, your book/session title or Bible reference may appear on this device's lock screen and connected media devices. Never includes reading text or notes.</p>
             <label>Skip interval<select data-ra-pref="skip" aria-label="Skip interval"><option value="5">5 seconds</option><option value="10">10 seconds (recommended)</option><option value="15">15 seconds</option></select></label>
             <label>Speed <output data-ra-output="rate"></output><input data-ra-pref="rate" type="range" min="0.5" max="2.5" step="0.05" aria-label="Narration speed"></label>
             <label>Pitch <output data-ra-output="pitch"></output><input data-ra-pref="pitch" type="range" min="0.5" max="1.5" step="0.05" aria-label="Narration pitch"></label>
@@ -198,7 +200,9 @@
     function sourceForPlay() {
       if(!source)return null;
       const planned=query('[data-ra-scope]').value==='passage'&&source.blocks.some(b=>b.selected);
-      return {...source,owner:kind,id:source.id+(planned?':planned':':displayed'),blocks:planned?source.blocks.filter(b=>b.selected):source.blocks};
+      return {...source,owner:kind,id:source.id+(planned?':planned':':displayed'),
+        mediaTitle:kind==='bible'&&!planned?(source.mediaChapterTitle||source.mediaTitle):source.mediaTitle,
+        blocks:planned?source.blocks.filter(b=>b.selected):source.blocks};
     }
     function update(s) {
       const own=s.owner===kind,active=own&&['playing','buffering'].includes(s.state),hasText=Boolean(source?.blocks?.length),natural=Boolean(s.voice?.key.startsWith('kokoro:'));

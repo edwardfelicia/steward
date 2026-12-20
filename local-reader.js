@@ -12,7 +12,8 @@
     const body=document.getElementById("local-reader-body");
     delete body.dataset.listeningFollow;delete body.dataset.followPad;delete body.dataset.narrationScroll;body.style.removeProperty('--reading-follow-pad');
     const nodes=Array.from(body.querySelector(".books-epub-chapter")?.children||[]);
-    readerTools.setContent({id:local.audioId+":"+index,title:local.title+" - "+index,catalog:local.catalog,savedId:canonicalAudioId(local,index),blocks:nodes.map((element,i)=>({
+    readerTools.setContent({id:local.audioId+":"+index,title:local.title+" - "+index,
+      mediaTitle:local.session?.label||local.title,mediaSubtitle:local.session?.label?local.title:"",catalog:local.catalog,savedId:canonicalAudioId(local,index),blocks:nodes.map((element,i)=>({
       element,text:element.textContent||"",label:element.tagName==="H3"?"Heading":"Paragraph "+(i+1)}))});
     if(local.playOnOpen){local.playOnOpen=false;const source=readerTools.sourceForPlay?.();if(source)requestAnimationFrame(()=>{if(active===local&&dialog?.open)window.StewardReaderAudio?.play(source);});}
   }
