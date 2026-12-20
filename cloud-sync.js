@@ -559,9 +559,25 @@
           const existing=await getDocFromServer(marker);
           assertCurrent(uid);
           if(!existing.exists()){
+            if(cap.data()?.feedbackRulesVersion===1){
+              // Fence new reports before the first withdrawal query.
+              const fence=storeApi.doc(firestore,'stewardFeedbackClosures',uid);
+              await runTransaction(firestore,async tx=>{
+                assertCurrent(uid);const snap=await tx.get(fence);
+                if(!snap.exists())tx.set(fence,{closedAt:serverTimestamp(),complete:false});
+              });
+              assertCurrent(uid);await withdrawAllFeedback(uid);assertCurrent(uid);
+              await runTransaction(firestore,async tx=>{
+                assertCurrent(uid);const snap=await tx.get(fence);
+                if(!snap.exists())throw Error('Feedback closure not confirmed.');
+                if(snap.data()?.complete!==true)tx.update(fence,{complete:true});
+              });
+              assertCurrent(uid);
+            }
             const batch=storeApi.writeBatch(firestore);
             batch.set(marker,{deletedAt:serverTimestamp()});
             batch.delete(ref);
+            if(cap.data()?.privateExtrasRulesVersion===1){batch.delete(storeApi.doc(firestore,'users',uid,'private','listening'));batch.delete(storeApi.doc(firestore,'users',uid,'coordination','narration'));}
             await batch.commit();
           }
           committed=true;assertCurrent(uid);
@@ -575,6 +591,7 @@
           await authApi.deleteUser(account);
           // Never clear a newly signed-in, different account's data.
           if(!firebaseAuth.currentUser||firebaseAuth.currentUser.uid===uid){
+            window.StewardStudyRhythm?.forget?.(uid);
             try{localStorage.removeItem(OWNER_KEY);localStorage.removeItem("steward.privacy.reporting.v1");}catch{}
             bridge.resetLocal();
             bridge.notice("Steward account and synced plan removed. Clear site data for local-only files.");
@@ -601,13 +618,35 @@
             // A failed or ambiguous operation must not resume writes automatically.
             initialized=false;clearTimeout(pendingTimer);
             if(unsubscribe){unsubscribe();unsubscribe=null;}
-            status("Deletion not confirmed","Reopen Steward online to check the account state before resuming sync.","Sync paused");
+            status("Deletion not confirmed","Reopen Steward online to check the account state and retry removal if needed. Feedback may already be closed or withdrawn.","Sync paused");
           }
           return "unconfirmed";
         }finally{
           deleting=false;
           if(!frozen&&user?.uid===uid&&initialized&&pending&&!deletedAccount){clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);}
         }
+      }
+      const feedbackRef=(uid,day)=>storeApi.doc(firestore,'stewardFeedback',uid+'-'+String(day));
+      const withdrawnFeedback={happened:'',expected:'',suggestion:'',aiConsent:false,status:'withdrawn'};
+      function feedbackRow(d){const v=d.data();return {ref:d.id,day:v.day,release:v.release,feature:v.feature,kind:v.kind,impact:v.impact,rating:v.rating,device:v.device,happened:v.happened,expected:v.expected,suggestion:v.suggestion,aiConsent:v.aiConsent,status:v.status};}
+      async function feedbackOwn(uid){
+        assertCurrent(uid);
+        const q=storeApi.query(storeApi.collection(firestore,'stewardFeedback'),storeApi.where('uid','==',uid),storeApi.limit(100));
+        const snap=await storeApi.getDocsFromServer(q);assertCurrent(uid);return snap.docs;
+      }
+      async function withdrawAllFeedback(uid){
+        assertCurrent(uid);
+        let after=null;
+        for(let page=0;page<20;page++){
+          const parts=[storeApi.where('uid','==',uid),storeApi.orderBy(storeApi.documentId()),storeApi.limit(100)];
+          if(after)parts.push(storeApi.startAfter(after));
+          const q=storeApi.query(storeApi.collection(firestore,'stewardFeedback'),...parts),snap=await storeApi.getDocsFromServer(q);
+          assertCurrent(uid);const batch=storeApi.writeBatch(firestore),rows=snap.docs.filter(d=>d.data().status!=='withdrawn');
+          for(const d of rows)batch.update(d.ref,withdrawnFeedback);
+          if(rows.length)await batch.commit();assertCurrent(uid);
+          if(snap.size<100)return;after=snap.docs.at(-1);
+        }
+        throw Error('Feedback withdrawal needs administrator assistance.');
       }
       function privacyConnection(uid){
         return {
@@ -626,6 +665,63 @@
             const q=storeApi.query(storeApi.collection(firestore,"stewardMetrics"),storeApi.where("day",">=",fromDay),storeApi.orderBy("day","desc"),storeApi.limit(200));
             const snap=await storeApi.getDocsFromServer(q);assertCurrent(uid);
             return snap.docs.map(d=>d.data());
+          },
+          async sendDetailed(row){
+            assertCurrent(uid);if(deleting||deletedAccount)throw Error('Feedback unavailable.');
+            const day=Math.floor(Date.now()/86400000);
+            await storeApi.setDoc(feedbackRef(uid,day),{...row,uid,day,status:'new',createdAt:serverTimestamp()});
+            assertCurrent(uid);return {day};
+          },
+          async loadOwnDetailed(){return (await feedbackOwn(uid)).map(feedbackRow).sort((a,b)=>b.day-a.day);},
+          async withdrawDetailed(day){assertCurrent(uid);await storeApi.updateDoc(feedbackRef(uid,day),withdrawnFeedback);assertCurrent(uid);},
+          async loadDetailedAdmin(){
+            assertCurrent(uid);const a=await getDocFromServer(adminRef(uid));assertCurrent(uid);if(a.data()?.enabled!==true)throw Error('Admin permission required.');
+            const q=storeApi.query(storeApi.collection(firestore,'stewardFeedback'),storeApi.orderBy('createdAt','desc'),storeApi.limit(100));
+            const snap=await storeApi.getDocsFromServer(q);assertCurrent(uid);return snap.docs.map(feedbackRow);
+          },
+          async setDetailedStatus(ref,status){
+            assertCurrent(uid);if(typeof ref!=='string'||!ref||ref.includes('/')||!['new','reviewed','planned','resolved','dismissed'].includes(status))throw Error('Invalid feedback status.');
+            await storeApi.updateDoc(storeApi.doc(firestore,'stewardFeedback',ref),{status});assertCurrent(uid);
+          },
+          async syncListeningBookmarks(){
+            assertCurrent(uid);const key=vaultKey,serial=authSerial,api=window.StewardReaderAudio;
+            const valid=()=>current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&vaultMode==='unlocked'&&vaultKey===key&&!deleting&&!deletedAccount;
+            if(!key||!valid()||!api?.bookmarkSnapshot)throw Error('Unlock encrypted private sync first.');
+            const ref=storeApi.doc(firestore,'users',uid,'private','listening'),purpose=uid+':listening-bookmarks';
+            const local=api.bookmarkSnapshot();
+            const merged=await runTransaction(firestore,async tx=>{
+              if(!valid())throw Error('Account or private sync changed.');
+              const snap=await tx.get(ref),remote=snap.exists()?await vault.open(key,purpose,snap.data()):{version:1,places:{}};
+              const places=api.mergeBookmarkSnapshots(local,remote.places);
+              const sealed=await vault.seal(key,purpose,'r-'+crypto.randomUUID(),{version:1,places});
+              if(!valid())throw Error('Account or private sync changed.');
+              tx.set(ref,{...sealed,updatedAt:serverTimestamp()});return places;
+            });
+            if(!valid())throw Error('Account or private sync changed.');api.applyBookmarks(merged);return Object.keys(merged).length;
+          },
+          async acquirePreparationLease(){
+            assertCurrent(uid);const key=vaultKey,serial=authSerial,drive=window.StewardDriveArchive;
+            const live=()=>current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&key&&vaultKey===key&&vaultMode==='unlocked'&&!deleting&&!deletedAccount&&drive?.status().connected&&drive?.status().auto&&drive?.status().receive;
+            if(!live())throw Error('Shared preparation needs unlocked private sync, Drive backup and receiving.');
+            const ref=storeApi.doc(firestore,'users',uid,'coordination','narration'),holder=crypto.randomUUID();let closed=false,deadline=0,busy=false,timer;
+            const valid=()=>!closed&&live()&&performance.now()<deadline;
+            const attempt=performance.now();
+            const acquired=await runTransaction(firestore,async tx=>{
+              if(!live())throw Error('Account changed.');
+              const snap=await tx.get(ref),row=snap.data();
+              if(row&&row.updatedAt?.toMillis()+125000>Date.now())return false;
+              tx.set(ref,{holder,updatedAt:serverTimestamp()});return true;
+            });
+            if(!acquired)return null;
+            deadline=attempt+90000;
+            const renew=async()=>{
+              if(busy||closed)return;if(!valid()){closed=true;clearInterval(timer);return;}busy=true;
+              const attempt=performance.now();
+              try{await runTransaction(firestore,async tx=>{const snap=await tx.get(ref);if(!valid()||snap.data()?.holder!==holder)throw Error('Lease changed.');tx.update(ref,{updatedAt:serverTimestamp()});});if(live()&&!closed)deadline=attempt+90000;else throw Error('Account changed.');}
+              catch{closed=true;clearInterval(timer);}finally{busy=false;}
+            };
+            timer=setInterval(()=>void renew(),30000);
+            return {valid,async release(confirmed=false){closed=true;clearInterval(timer);if(!confirmed||!live())return;try{await runTransaction(firestore,async tx=>{const snap=await tx.get(ref);if(live()&&snap.data()?.holder===holder)tx.delete(ref);});}catch{/* bounded lease expires */}}};
           },
           deleteAccount:()=>deleteOwnAccount(uid)
         };

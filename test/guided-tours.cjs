@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {guides,clean,eligible,offer}=require('../guided-tours.js');
+assert.equal(new Set(guides.map(g=>g.id)).size,15);
+assert.equal(clean(null,true).auto,true);assert.equal(clean(null,false).auto,false);
+const p=clean({auto:true,seen:{bible:'explored',books:'skipped',unknown:'explored',today:'invalid'}});
+assert.deepEqual(p.seen,{bible:'explored',books:'skipped'});
+assert.equal(offer(p,'today'),true);assert.equal(offer(p,'books'),false);
+for(const k of ['sunday','publicView','busy'])assert.equal(offer(p,'today',{[k]:true}),false);
+assert.equal(offer(p,'today',{ready:false}),false);assert.equal(offer(p,'today',{allowed:false}),false);
+assert.equal(eligible('books',{settings:{booksEnabled:false}}),false);
+assert.equal(eligible('books',{settings:{booksEnabled:true}}),true);
+assert.equal(eligible('family',{worship:{options:{familyEnabled:false}}}),false);
+assert.equal(eligible('prayer',{discipleship:{modules:{prayer:true}},worship:{options:{privateEnabled:true}}}),true);
+const source=fs.readFileSync('guided-tours.js','utf8');
+assert.doesNotMatch(source,/\bfetch\(|sendBeacon|updateBooks\(|updateWorship\(|updateDiscipleship\(/);
+console.log('Guided tours PASS: opt-in/skip/replay state, disabled modules, quiet Sunday/public/active playback guards, local-only.');

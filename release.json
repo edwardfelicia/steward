@@ -1,6 +1,25 @@
 {
-  "version": 62,
+  "version": 63,
   "history": [
+    {
+      "version": 63,
+      "displayVersion": "1.1.0",
+      "date": "2026-12-20",
+      "title": "Guided discovery and listening improvements",
+      "priority": "normal",
+      "changes": [
+        "Discover features through optional guided tours, skip suggestions or revisit guides in More.",
+        "Keep prepared pocket narration playing outside the reader using a compact control panel, with optional rewind and saved-chapter continuation.",
+        "Support Android media-panel previous/next commands as ten-second rewind/forward alternatives without changing the current reading.",
+        "Prepare detailed feedback and admin exports, encrypted listening bookmarks and shared preparation coordination; these cloud features remain gated until matching rules and setup are verified.",
+        "Explore publisher-hosted Bible audio separately from private libraries. Steward-curated recordings require publication review.",
+        "Find concise Crossway ESV EPUB instructions from the Bible reader and settings only when no personal copy is stored on the device.",
+        "Follow a Scripture-first study rhythm in Personal Study and Worship. Read selected passages, original confession and catechism texts and checked general study articles; save references and revisit at your own pace. Optional AI prompts request verified sources rather than ready-made answers."
+      ],
+      "prs": [
+        68
+      ]
+    },
     {
       "version": 62,
       "displayVersion": "1.0.5",
@@ -690,5 +709,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.5"
+  "displayVersion": "1.1.0"
 }

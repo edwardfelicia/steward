@@ -109,6 +109,7 @@ function menu(){
    view="guides";window.StewardFaithGuides.open("");return window.StewardFaithGuides.render();
  }
  return '<section class="panel study-card"><h2>Choose what would help you</h2><p>Use these resources whenever you want. Your private and family worship routines stay unchanged.</p><div class="study-menu">'+
+ (window.StewardStudyRhythm?'<button type="button" class="more-option" data-study="open" data-view="rhythm"><span aria-hidden="true">↗</span><span><strong>'+ (window.StewardStudyRhythm.last()?"Continue your Scripture study":"Guided Scripture study")+'</strong><small>'+esc(window.StewardStudyRhythm.last()?.ref||"Read, reflect, compare original sources and return at your own pace.")+'</small></span><b aria-hidden="true">›</b></button>':'')+
  '<button type="button" class="more-option" data-study="open" data-view="guides"><span aria-hidden="true">✦</span><span><strong>Start with the faith</strong><small>Explore Christianity, Christian foundations and Reformed Baptist beliefs.</small></span><b aria-hidden="true">›</b></button>'+
  '<button type="button" class="more-option" data-study="open" data-view="catechism"><span aria-hidden="true">?</span><span><strong>Personal catechism</strong><small>Learn Christian beliefs through questions and answers.</small></span><b aria-hidden="true">›</b></button>'+
  '<button type="button" class="more-option" data-study="open" data-view="memory"><span aria-hidden="true">✦</span><span><strong>Scripture memory</strong><small>Save passages and practice recalling them.</small></span><b aria-hidden="true">›</b></button>'+
@@ -120,7 +121,7 @@ function render(preserveDetails=true){
  const wasOpen=preserveDetails?Array.from(root.querySelectorAll?.("details[id][open]")||[]).map(x=>x.id):[];
  if(bridge.snapshot().profileReady===false&&view!=="guides"){view="guides";window.StewardFaithGuides?.open?.("");}
  root.innerHTML=view===""?menu():(bridge.snapshot().profileReady===false?"":'<button type="button" class="btn text" data-study="home">← Study resources</button>')+
- (view==='guides'?window.StewardFaithGuides?.render?.()||'<p>Faith guides are unavailable. Reload Steward online.</p>':view==='memory'?scriptureMemory():view==='invite'?bookDiscussion():personalCatechism());
+ (view==='rhythm'?window.StewardStudyRhythm?.render?.()||'<p>Study guide unavailable. Reload Steward online.</p>':view==='guides'?window.StewardFaithGuides?.render?.()||'<p>Faith guides are unavailable. Reload Steward online.</p>':view==='memory'?scriptureMemory():view==='invite'?bookDiscussion():personalCatechism());
  for(const id of wasOpen){const node=document.getElementById(id);if(node)node.open=true;}
 }
 function question(n){
@@ -131,7 +132,7 @@ root.addEventListener("click",event=>{
  const b=event.target.closest("[data-study]");if(!b)return;
  const a=b.dataset.study;
  if(a==="home"){view="";render();return;}
- if(a==="open"&&["catechism","memory","invite","guides"].includes(b.dataset.view)){view=b.dataset.view;if(view==="guides")window.StewardFaithGuides?.open?.("");render(false);return;}
+ if(a==="open"&&["catechism","memory","invite","guides","rhythm"].includes(b.dataset.view)){view=b.dataset.view;if(view==="guides")window.StewardFaithGuides?.open?.("");if(view==="rhythm")window.StewardStudyRhythm?.start?.();render(false);return;}
  if(a==="retry"){attempted=false;error="";render();return;}
  if(a==="question"){question(Number(b.dataset.number));return;}
  if(a==="retry-bible"){bibleError="";render();return;}
@@ -180,6 +181,6 @@ root.addEventListener("input",event=>{
  }
 });
 window.addEventListener("steward:data-updated",()=>{inviteDraft={title:"",author:"",reading:"",meeting:"",question:""};invitePreview="";if(view!=="guides")view="";if(visible())render();});
-window.StewardPersonalStudy=Object.freeze({render,openGuide(id){view="guides";window.StewardFaithGuides?.open?.(id);render(false);}});
+window.StewardPersonalStudy=Object.freeze({render,isRhythmOpen:()=>visible()&&view==="rhythm",showMenu(){view="";render(false);},openRhythm(ref="",mode="personal"){if(!window.StewardStudyRhythm)return false;view="rhythm";window.StewardStudyRhythm.start(ref,mode);bridge.openGuideTab?.("study");render(false);return true;},openGuide(id){view="guides";window.StewardFaithGuides?.open?.(id);render(false);}});
 render();
 })();

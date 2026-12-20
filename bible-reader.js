@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v62";
+  const SHELL_CACHE = "steward-shell-v63";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -42,7 +42,7 @@
   const accountValid=t=>t.epoch===fileEpoch&&t.uid===window.__stewardNarrationOwner;
   const checkAccount=t=>{if(!accountValid(t))throw Error('Bible account changed.');};
   const ownerKey=async(t=accountToken())=>{const key=t.uid&&window.crypto?.subtle?await window.StewardBookPackage.hash('steward-drive-consent:'+t.uid):'';checkAccount(t);return key;};
-  const invalidate=()=>{fileEpoch++;++readerTicket;readerTools?.clear('Account changed.');if(readerActive)leavePage({discard:true});};
+  const invalidate=()=>{fileEpoch++;++readerTicket;readerTools?.clear('Account changed.');if(readerActive)leavePage({discard:true});renderSettings();};
   let observedOwner=window.__stewardNarrationOwner||null;
   window.addEventListener('steward:narration-owner',()=>{const next=window.__stewardNarrationOwner||null;if(next!==observedOwner){observedOwner=next;invalidate();}});
   window.addEventListener('storage',e=>{if(e.key==='steward.cloud.owner')invalidate();});
@@ -354,12 +354,14 @@
     if(slot==='json'){
       const raw=JSON.parse(await parsed.blob.text()),books=normalizedBooks(raw,await loadManifest());checkAccount(t);
       if(!books.length||JSON.stringify({books})!==await parsed.blob.text())throw Error('Invalid normalized Bible archive.');
-      return changeImport(code,null,()=>({id:code,displayName:label(code),books,storedAt:new Date().toISOString(),fileDigest:m.digest}),valid,true);
+      const restored=await changeImport(code,null,()=>({id:code,displayName:label(code),books,storedAt:new Date().toISOString(),fileDigest:m.digest}),valid,true);
+      if(valid())renderSettings();return restored;
     }
     const file=new File([parsed.blob],m.name,{type:parsed.blob.type});
     let navigation=null;if(code==='ESV'&&m.kind==='epub'){try{navigation=await window.StewardLocalReader.inspectBibleEpub(file);}catch{}}
     checkAccount(t);
-    return window.StewardBookFiles.changeBibleFile(personalFileKey(code),null,{id:personalFileKey(code),kind:m.kind,name:m.name,size:m.size,blob:file,navigation,navigationCheckedAt:code==='ESV'&&m.kind==='epub'?new Date().toISOString():null,storedAt:new Date().toISOString(),position:'0',fileDigest:m.digest},valid,true);
+    const restored=await window.StewardBookFiles.changeBibleFile(personalFileKey(code),null,{id:personalFileKey(code),kind:m.kind,name:m.name,size:m.size,blob:file,navigation,navigationCheckedAt:code==='ESV'&&m.kind==='epub'?new Date().toISOString():null,storedAt:new Date().toISOString(),position:'0',fileDigest:m.digest},valid,true);
+    if(valid())renderSettings();return restored;
   }
   async function loadManifest() {
     if (!manifestPromise) {
@@ -499,6 +501,21 @@
       if(first) first.scrollIntoView({block:"nearest"});
     }
   }
+  // One publisher guide for both entry points; only show it when no
+  // local personal ESV import is available. Do not fetch Crossway automatically.
+  function esvGuide(id,hidden=false){
+    return `<details class="bible-esv-guide" id="${id}"${hidden?" hidden":""}>
+ <summary>How to get the ESV EPUB from Crossway</summary>
+ <ol>
+   <li><a href="https://www.crossway.org/books/esv-classic-reference-bible-ebook/" target="_blank" rel="noopener noreferrer">Open the ESV Classic Reference Bible (Ebook)</a> on Crossway. Check the current price and personal-use terms.</li>
+   <li>Sign in or register, then add the ebook to your Crossway library.</li>
+   <li>Open <a href="https://www.crossway.org/customer/library/detail/esv-classic-reference-bible-ebook/" target="_blank" rel="noopener noreferrer">your Crossway library</a> and download the <strong>EPUB</strong> edition.</li>
+   <li>Return to Steward and choose <strong>Import my copy</strong> in the reader or <strong>Import EPUB/PDF/JSON</strong> in Bible translation settings.</li>
+ </ol>
+ <p>When automatic navigation is ready, Quick Bible and scheduled Private/Family Scripture readings open directly to the assigned verses. Use only a lawfully obtained personal copy; other EPUB editions may use the general reader.</p>
+ <p class="bible-footnote">If you already backed up this Bible to your private Drive, download that copy instead.</p>
+ </details>`;
+  }
   function missingTranslation(code,record,file=null) {
     const linked=archiveLink(code,'json')||archiveLink(code,'file');
     const publicText=PUBLIC.has(code);
@@ -524,6 +541,7 @@
         ${publicText?'':'<button type="button" class="btn secondary" data-bible-action="import">Import my copy</button>'}
         <button type="button" class="btn text" data-bible-action="switch-bsb">Use offline BSB</button>
       </div>
+      ${code==="ESV"&&!record&&!file?esvGuide("bible-reader-esv-guide"):""}
       <p class="bible-footnote">Bible passage checkmarks are linked to references; an imported EPUB/PDF has separate reading position and does not automatically mark passages read.</p>
     </div>`;
   }
@@ -646,9 +664,9 @@
     rememberPage();textHost.scrollTop=0;
     render();
   }
-  function leavePage({discard=false}={}) {
-    readerTools?.clear();
+  function leavePage({discard=false,keepAudio=false}={}) {
     if(!readerActive)return;
+    readerTools?.clear(undefined,'text',{keepAudio:keepAudio&&!discard});
     if(!discard)rememberVerse();
     readerActive=false;renderedChapter="";pendingVerse=0;
     setFocusMode(false);
@@ -659,8 +677,8 @@
     independentReading=false;
     showReaderNotes(false);
   }
-  function close() {
-    leavePage();
+  function close(options={}) {
+    leavePage(options);
     bridge.returnFromBible?.(returnTab);
   }
   async function changeChapter(steps) {
@@ -685,6 +703,26 @@
       render();
       textHost.scrollTop=0;
     }catch(error){statusHost.textContent=error.message;}
+  }
+  async function continuePreparedAudio(voice){
+    const a=window.StewardReaderAudio,store=window.StewardSavedAudio,ticket=readerTicket,code=preference();
+    if(!readerActive||!independentReading||!['BSB','WEB'].includes(code)||!a?.snapshot().prefs.bibleAutoNext||!store?.status().available)return false;
+    const prior=a.snapshot().id,guard=()=>readerActive&&independentReading&&ticket===readerTicket&&preference()===code&&a.snapshot().state==='ended'&&a.snapshot().id===prior&&a.snapshot().prefs.bibleAutoNext;
+    try{
+      const m=await loadManifest();if(!guard())return false;
+      const i=m.books.findIndex(b=>b.name===current.book);if(i<0)return false;
+      const next=current.chapter<m.books[i].chapters?{book:current.book,chapter:current.chapter+1}:i+1<m.books.length?{book:m.books[i+1].name,chapter:1}:null;
+      if(!next)return false;
+      const book=code==='BSB'?await loadBsbBook(next.book,m):await loadWebBook(next.book);
+      const verses=book?.chapters?.[next.chapter-1];if(!guard()||!Array.isArray(verses))return false;
+      const ref=next.book+' '+next.chapter,source={id:'bible:'+code+':'+ref+':'+ref+':displayed',owner:'bible',blocks:verses.flatMap((text,i)=>text==null||text===''?[]:[{text:String(text),label:'Verse '+(i+1)}])};
+      if(!await store.lookup(a.prepare(source),voice)||!guard()){if(guard())bridge.notice('Next chapter needs saved narration. Prepare it when ready.');return false;}
+      current.book=next.book;current.chapter=next.chapter;current.from=current.to=null;current.selection=ref;pendingVerse=0;renderedChapter='';
+      rememberIndependent();writeLocal(placeKey,{ref,verse:1});await render();
+      const real=readerTools?.sourceForPlay?.();
+      if(!readerActive||readerTicket!==ticket+1||!independentReading||chapterRef()!==ref||preference()!==code||!a.snapshot().prefs.bibleAutoNext||a.snapshot().owner||!real||a.prepare(real).key!==a.prepare(source).key||!a.snapshot().voice?.key.startsWith('kokoro:'+voice+'|'))return false;
+      a.play(real,{requireSaved:true});return true;
+    }catch{return false;}
   }
   function normalizedBooks(raw,manifest) {
     const candidates = Array.isArray(raw?.books) ? raw.books :
@@ -861,17 +899,7 @@
         <p id="bible-import-status">${PUBLIC.has(code)?
           code==="BSB"?"Bundled public-domain translation.":"Use Save WEB Updated offline above.":
           "Checking whether this device has an authorized personal copy…"}</p>
-        ${code==="ESV"?`<details class="bible-esv-guide" id="bible-esv-guide" open>
- <summary>Get the ESV EPUB from Crossway · Currently $0</summary>
- <ol>
-   <li><a href="https://www.crossway.org/books/esv-classic-reference-bible-ebook/" target="_blank" rel="noopener noreferrer">Open the ESV Classic Reference Bible (Ebook)</a> on Crossway.</li>
-   <li>Sign in or register, then add the $0 ebook to your Crossway library.</li>
-   <li>Open <a href="https://www.crossway.org/customer/library/detail/esv-classic-reference-bible-ebook/" target="_blank" rel="noopener noreferrer">your Crossway library</a> and download the <strong>EPUB</strong> edition.</li>
-   <li>Return to Steward and select <strong>Import EPUB/PDF/JSON</strong> below to upload that EPUB.</li>
- </ol>
- <p>When the import status confirms <strong>automatic navigation ready</strong>, both Quick Bible and the scheduled Private/Family Scripture readings open the matching book, chapter and verses directly.</p>
- <p class="bible-footnote">Import under Bible translation, not Books. Optional encrypted library backup in Storage &amp; sync lets another device retrieve this copy when needed. Other EPUB editions might not have compatible verse markers and will instead use the general reader.</p>
- </details>`:""}
+        ${code==="ESV"?esvGuide("bible-esv-guide",true):""}
         ${!PUBLIC.has(code)?`<button type="button" class="btn secondary" id="bible-import-button">Import EPUB/PDF/JSON</button>
           <button type="button" class="btn secondary" id="bible-read-owned" hidden>Read imported EPUB/PDF</button>
           <button type="button" class="btn text" id="bible-remove-owned" hidden>Remove EPUB/PDF</button>
@@ -906,29 +934,25 @@
       const line=$("bible-web-status");if(line)line.textContent="WEB pack not yet available: "+e.message;
     });
     if(!PUBLIC.has(code)){
-      getPersonalFile(code).then(file=>{
-        if(id!==offlineStatusTicket)return;
-        const open=$("bible-read-owned"),remove=$("bible-remove-owned");
+      const token=accountToken();
+      // Wait for both storage checks so the guide never flashes for an
+      // already installed EPUB, PDF, or structured Bible.
+      Promise.all([getPersonalFile(code),getImport(code)]).then(([file,record])=>{
+        if(id!==offlineStatusTicket||!accountValid(token))return;
+        const open=$("bible-read-owned"),remove=$("bible-remove-owned"),removeImport=$("bible-remove-import");
         if(open)open.hidden=!file;
         if(remove)remove.hidden=!file;
+        if(removeImport)removeImport.hidden=!record;
+        const guide=$("bible-esv-guide");if(guide)guide.hidden=Boolean(file||record);
         const line=$("bible-import-status");
-        if(line&&file)line.textContent=
-          file.navigation?.format==="crossway-esv-verses-v1"?
+        if(line)line.textContent=record?
+          `✓ Structured JSON: ${record.books.length} books mapped by chapter/verse.`:
+          file?.navigation?.format==="crossway-esv-verses-v1"?
             "✓ ESV automatic navigation ready · Quick Bible and scheduled worship passages open to their verses on this device.":
-            `✓ ${file.kind.toUpperCase()} stored locally (${(file.size/1048576).toFixed(1)} MB). This edition uses the general reader.`;
-        if(open&&file)open.textContent=
-          file.navigation?.format==="crossway-esv-verses-v1"?
-            "Open auto-navigating ESV Bible":"Read imported EPUB/PDF";
-      });
-      getImport(code).then(record=>{
-      if(id!==offlineStatusTicket)return;
-      const line=$("bible-import-status");
-      if(line&&record)line.textContent=`✓ Structured JSON: ${record.books.length} books mapped by chapter/verse.`;
-      else if(line)getPersonalFile(code).then(file=>{
-        if(id===offlineStatusTicket&&!file)line.textContent=
-          "No import on this device. Follow the licensed online reader or import your own file.";
-      });
-      const remove=$("bible-remove-import");if(remove)remove.hidden=!record;
+          file?`✓ ${file.kind.toUpperCase()} stored locally (${(file.size/1048576).toFixed(1)} MB). This edition uses the general reader.`:
+            "No import on this device. Follow the licensed online reader or import your own file.";
+        if(open&&file)open.textContent=file.navigation?.format==="crossway-esv-verses-v1"?
+          "Open auto-navigating ESV Bible":"Read imported EPUB/PDF";
       });
     }
   }
@@ -1114,7 +1138,7 @@
     renderSettings();
     if(readerActive)render();
   });
-  window.StewardBible=Object.freeze({open,resumePage,openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
+  window.StewardBible=Object.freeze({open,resumePage,continuePreparedAudio,leaveForListening:()=>close({keepAudio:true}),openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
     ensureWebOffline:installWebOffline,archiveCandidate,confirmBibleArchive,restoreBibleArchive,archiveLink,getImport,getPersonalFile});
   readerTools=window.StewardReaderTools?.mount({kind:"bible",root:dialog,content:textHost,
     before:noteWorkspace,appearanceHost:optionsPanel})||null;
