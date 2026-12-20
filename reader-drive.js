@@ -751,24 +751,23 @@ function voices(){return connected()?Array.from(new Set(remote.map(f=>f.appPrope
 root.addEventListener?.('pagehide',()=>disconnect('',{keepTabSession:true}));
 root.addEventListener?.('pageshow',e=>{if(e.persisted){resumeAttempted=false;resumeTrustedTab();}});
 root.addEventListener?.('online',()=>{if(recovering())kickRecovery();if(!connection&&!connecting&&!recoverConnection){resumeAttempted=false;resumeTrustedTab();}else scheduleReceive(100);});
-root.addEventListener?.('steward:narration-owner',()=>{
- // Auth initialization invalidates the in-memory client. Explicit sign-out,
- // account switch and key removal clear old credentials in cloud-sync.
- if(connection||connecting)disconnect('Checking private Drive for the current account.',{keepTabSession:true});
- resumeAttempted=false;emit();resumeTrustedTab();
-});
+root.addEventListener?.('steward:narration-owner',()=>{if(connection||connecting)disconnect();else{resumeAttempted=false;emit();}});
 root.addEventListener?.('storage',e=>{if(e.key==='steward.cloud.owner')disconnect();else if(e.key==='steward.drive.oauth.intent.v1.'+root.__stewardNarrationOwner){disconnect('Automatic Drive authorization choice changed on this device.',{keepTabSession:true});if(e.newValue==='active'){resumeAttempted=false;resumeTrustedTab();}}else if(e.key==='steward.drive.tab-consent.v1.'+root.__stewardNarrationOwner&&e.newValue==='0')disconnect('Drive disconnected on this device.',{keepTabSession:true});else if(e.key==='steward.drive.device-session.v1.'+root.__stewardNarrationOwner){if(!e.newValue&&e.oldValue&&connection&&typeof connection.session.getAccessToken!=='function')disconnect('Drive authorization was cleared on this device.',{keepTabSession:true});else if(e.newValue&&!connection&&!connecting){resumeAttempted=false;resumeTrustedTab();}}});
 function authContextChanged(){
  const a=root.StewardDriveAuth;
  if(!a?.available?.()){
-  if(connection||connecting)disconnect('Waiting for private sync to unlock. Your Drive authorization choice is kept.',{keepTabSession:true});
+  // Preserve verified renewable intent on temporary vault unavailability,
+  // but retain the original cache-clearing boundary for legacy credentials.
+  const renewable=a?.pilotState?.()?.mode==='active'&&(!connection||typeof connection.session.getAccessToken==='function');
+  if(connection||connecting)disconnect(renewable?'Waiting for private sync to unlock. Your Drive authorization choice is kept.':'Private sync is locked or Drive authorization expired. Reconnect when needed.',{keepTabSession:renewable});
   // Rearm the one-shot startup attempt when private sync becomes ready.
   // This does not bypass account, remembered-device or opt-in checks.
   resumeAttempted=false;emit();return;
  }
  if(connection&&!connected()){
-  disconnect('Checking Drive authorization after a private-sync change.',{keepTabSession:true});
-  if(a.pilotState?.()?.mode==='active'&&a.rememberSessionEnabled?.())resumeAttempted=false;
+  const renewable=typeof connection.session.getAccessToken==='function'&&a.pilotState?.()?.mode==='active';
+  disconnect('Checking Drive authorization after a private-sync change.',{keepTabSession:renewable});
+  if(renewable&&a.rememberSessionEnabled?.())resumeAttempted=false;
  }
  emit();resumeTrustedTab();
 }
