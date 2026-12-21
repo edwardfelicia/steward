@@ -119,18 +119,18 @@ const mib=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
 function renderStorage(){
  const d=window.StewardDriveArchive?.status?.(),s=window.StewardSavedAudio?.status?.();
  if(!d)return;
- $('storage-drive-status').textContent=d.connecting?'Connecting to your private Drive…':d.recovering?'Drive temporarily unavailable. Transfers will resume automatically when possible.':d.connected?(d.paused||d.bookPaused?'Drive needs attention. '+(d.bookNotice||d.notice||'Check transfers when ready.'):(d.authorizationKind==='renewable'?'Private Drive connected. Automatic renewal is on.':'Private Drive connected. Temporary authorization lasts up to 45 minutes.')+' Local copies stay on this device.'):d.previouslyVerified?(d.notice||'Google authorization is needed to resume Drive sync.'):(d.notice||'Sign in and unlock private sync to connect.');
+ $('storage-drive-status').textContent=d.connecting||d.recovering?'Connecting…':d.connected?(d.paused||d.bookPaused?'Needs attention':d.receiving||d.active||d.bookBusy?'Syncing…':'Connected'):d.previouslyVerified?'Needs attention — reconnect Drive':'Not connected';
  $('storage-book-sync').checked=d.receive&&d.bookAuto&&d.auto;$('storage-book-sync').disabled=!d.connected||d.connecting;$('storage-book-sync').indeterminate=!!d.receive&&!(d.bookAuto&&d.auto);
  $('storage-incoming-reset').hidden=!d.connected||!d.receive||!(window.StewardBridge?.snapshot?.().books||[]).some(b=>window.StewardDriveArchive.isExcluded(b.id,'book')||window.StewardDriveArchive.isExcluded(b.id,'audio'));
- $('storage-backup-summary').textContent=d.connected?((d.bookAuto&&d.bibleAuto?'Automatic library backup is on.':d.bookAuto||d.bibleAuto?'Some library backups are enabled.':'Automatic library backup is off.')+(d.auto?' Narration backup is on.':' Narration backup is off.')+(d.receive?' Automatic receiving is on.':' Automatic receiving is off.')):'Your saved backup preferences are restored when Drive reconnects.';
+ $('storage-backup-summary').textContent=d.connected?(d.bookAuto&&d.bibleAuto&&d.auto&&d.receive?'Automatic book, Bible and audio sync is on.':d.bookAuto||d.bibleAuto||d.auto||d.receive?'Some automatic backups or receiving are enabled. Review Backup settings.':'Automatic backups are off.'):'Backup preferences return when Drive reconnects.';
  $('storage-drive-details').textContent=(d.receiveNotice?d.receiveNotice+' ':'')+(d.bookNotice||d.notice||'')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
  $('storage-connect').hidden=d.connected||d.connecting||d.recovering;$('storage-connect').disabled=!d.available||d.connecting;
- $('storage-connect').textContent=d.previouslyVerified?'Authorize Drive':'Connect & test Drive';
+ $('storage-connect').textContent=d.previouslyVerified?'Reconnect Drive':'Connect Drive';
  const pilot=$('storage-renewable'),mode=d.pilot?.mode;
  if(pilot){
   pilot.hidden=!d.pilot?.available||mode==='disconnect-pending'||d.connected&&mode==='active';
   pilot.disabled=d.connecting||d.active||d.bookBusy||d.picking||d.receiving||d.updateHeld||!!d.manualOperations?.length;
-  pilot.textContent=mode==='pending'&&d.pilot.returning?'Finish Google authorization':mode==='pending'?'Restart automatic authorization':mode==='active'||mode==='granted'?'Reconnect automatic Drive':'Enable automatic Drive authorization (pilot)';
+  pilot.textContent=mode==='pending'&&d.pilot.returning?'Finish Google authorization':mode==='pending'?'Restart automatic authorization':mode==='active'||mode==='granted'?'Reconnect automatic Drive':'Keep Drive connected automatically';
  }
  if(mode==='pending'||mode==='disconnect-pending'||d.pilot?.available&&['active','granted'].includes(mode))$('storage-connect').hidden=true;
  $('storage-disconnect').hidden=!d.connected&&!d.connecting&&!d.recovering&&!d.rememberSession&&(!mode||mode==='off');
@@ -143,7 +143,8 @@ function renderStorage(){
  if(locate)locate.disabled=folderBusy||!!reason;
  if(folderStatus)folderStatus.textContent=folderBusy?folderMessage:[folderMessage,reason].filter(Boolean).join(' ');
  if(folderLink){const valid=d.connected&&typeof folderId==='string'&&/^[A-Za-z0-9_-]{8,150}$/.test(folderId);folderLink.hidden=!valid;if(valid)folderLink.href='https://drive.google.com/drive/folders/'+encodeURIComponent(folderId);else folderLink.removeAttribute('href');}
- $('storage-remember-hint').textContent=d.pilot?.mode==='active'?'Automatic Drive renewal is enabled on this trusted device. Disconnect removes the account grant; other issued access tokens expire. Google may still revoke consent.':d.canRememberSession?'This is a temporary Drive authorization, valid for up to 45 minutes. A restart or update can restore the unexpired token on a remembered device. Automatic renewal requires the separate automatic authorization option; disconnect stops restoration.':'Remember private sync on this trusted device to restore Drive after reopening. Google may still require authorization.';
+ const detail=d.bookNotice||d.notice||'';
+ $('storage-remember-hint').textContent=d.recovering?'Steward will retry when the connection is available.':d.connected&&d.authorizationKind==='renewable'?'Automatic reconnection is on. Local copies stay on this device.':d.connected?'Temporary connection (up to 45 minutes). '+(d.pilot?.available?'Choose automatic connection to avoid frequent authorization.':'Reconnect when Google authorization expires.'):d.pilot?.mode==='active'?'Your automatic connection is remembered. '+(detail||'Unlock private sync and reconnect when needed.'):detail||'Sign in and unlock private sync to connect. Your local files remain available.';
  $('storage-unmetered').checked=read(METER,true)!==false;
  if(s)$('storage-local-status').textContent=s.count+' saved audio portions · '+mib(s.bytes)+' / '+mib(s.limit);
  const compact=window.StewardCompactAudio;

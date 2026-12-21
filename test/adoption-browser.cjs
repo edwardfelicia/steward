@@ -141,7 +141,22 @@ async function bibleOnly(browser){
   else {assert.equal(await p.locator('#public-narration-open').isVisible(),false);await p.evaluate(()=>document.getElementById('public-narration-open').click());assert.equal(await p.locator('#public-narration-dialog').evaluate(n=>n.open),false);}
   assert.equal(await p.locator('#screen-more .more-option:visible').count(),publicCount?6:5,"Unpublished public narration must not clutter More");
   await click(p,'#guided-tours-open');await visible(p,'#guided-tours-dialog[open]');
-  await p.keyboard.press('Escape');assert.equal(await p.locator('#guided-tours-dialog').evaluate(n=>n.open),false);
+  assert.equal(await p.locator('#guided-tours-dialog .guide-group').count(),4);
+  assert.equal(await p.locator('#guided-tours-dialog .guide-group[open]').count(),1);
+  assert.equal(await p.locator('#guided-tours-dialog .guide-row').count(),15);
+  for(const width of [320,360,780]){
+   await p.setViewportSize({width,height:640});await fits(p,'Grouped guides at '+width);
+   await p.locator('#guided-tours-dialog .guide-group').last().locator('summary').click();
+   await p.locator('#guided-tours-dialog .guide-row').last().scrollIntoViewIfNeeded();
+   const close=await p.locator('#guided-tours-dialog .guide-close').boundingBox();
+   assert.ok(close&&close.y>=0&&close.y+close.height<=640,'Close stays reachable when guides scroll');
+   await p.locator('#guided-tours-dialog .guide-group').last().locator('summary').click();
+  }
+  await p.setViewportSize({width:360,height:800});
+  await p.locator('#guided-tours-dialog .guide-row').first().locator('button').click();
+  await visible(p,'#guided-tours-dialog .guide-close');
+  await click(p,'#guided-tours-dialog .guide-close');
+  assert.equal(await p.locator('#guided-tours-dialog').evaluate(n=>n.open),false);
   assert.deepEqual(await snapshot(p),beforeNav,"Tour browsing does not mutate plan data");
   await click(p,'#screen-more [data-tab="settings"]');await click(p,'[data-settings-category="help"]');
   await click(p,'#screen-settings [data-tab="help"]');await visible(p,"#screen-help");
@@ -158,6 +173,15 @@ async function bibleOnly(browser){
   assert.equal(await p.locator('[data-rhythm="step"][data-value="2"]').getAttribute("aria-pressed"),"true");
   assert.equal(await p.locator('[data-rhythm="save-article"][data-value="study-bibles"]').textContent(),"Remove saved resource");
   assert.deepEqual(await snapshot(p),beforeNav,"Guided study bookmarks do not change account records");
+  await click(p,'[data-rhythm="pause"]');
+  await openBible(p,'.main-nav [data-tab="bible"]');
+  await chapter(p,'Romans',8);
+  await click(p,'#bible-study-shortcut');await visible(p,'#screen-study');
+  await p.waitForFunction(()=>StewardStudyRhythm.last()?.ref==='Romans 8');
+  await click(p,'[data-rhythm="read"][data-value="Romans 8"]');
+  await visible(p,'#bible-return-button');assert.match(await p.locator('#bible-return-button').textContent(),/Personal study/);
+  await click(p,'#bible-return-button');await visible(p,'#screen-study');
+  assert.deepEqual(await snapshot(p),beforeNav,'Bible-study round trip does not modify plan records');
   await click(p,'[data-rhythm="pause"]');
   await click(p,'[data-study="open"][data-view="catechism"]');await visible(p,"#personal-catechism-answer");
   await click(p,'[data-study="question"][data-number="2"]');assert.equal((await snapshot(p)).discipleship.personalCatechism.current,2);
@@ -445,15 +469,26 @@ async function booksMobile(browser){
       const saved=window.StewardBridge.updateBooks(all=>all.push({
         id:"book-mobile-reading",title:"The Long Book Title for Mobile Reading",
         author:"Test Author",type:"epub",edition:"",totalPages:null,toc:"",
-        daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:"2026-12-18",
+        daysPerWeek:5,readingDays:[1,2,3,4,5],startDate:"2026-12-17",
         plan:{title:"Real EPUB reading plan",outlineId:"outline-v1-1234abcd",sessions},
-        planVersion:1,completed:{"session-1":"2026-12-18T04:00:00Z"},
+        planVersion:1,completed:{"session-1":"2026-12-17T04:00:00Z"},
         sessionProgress:{"session-2":{percent:50,page:null,epubIndex:null,unitIndex:2,scrollFraction:.5}},
         history:[],currentPage:0,note:"Saved private test note",updatedAt:"2026-12-18T04:00:00Z"
       }));
       return saved;
     });
     assert.equal(plan,true,"Synthetic test book added without external account");
+    await click(p,'[data-action="first-steps-dismiss"]');
+    // Friday's second session is due because the plan started Thursday.
+    assert.equal(await p.evaluate(()=>StewardBookSchedule.dueSession(StewardBridge.snapshot().books.find(b=>b.id==="book-mobile-reading"),StewardBridge.dayKey())?.session.id),"session-2");
+    await visible(p,'.today-book-listen');
+    const beforeListen=(await snapshot(p)).books.find(b=>b.id==="book-mobile-reading").completed;
+    await p.evaluate(()=>{window.__todayListen=null;const original=window.StewardBookFiles;window.__todayBookFiles=original;window.StewardBookFiles={...original,readBook:(book,session,opts)=>{window.__todayListen={book,session,listen:opts?.listen===true};}};});
+    await click(p,'.today-book-listen');
+    await p.waitForFunction(()=>window.__todayListen?.listen===true);
+    assert.deepEqual(await p.evaluate(()=>window.__todayListen),{book:'book-mobile-reading',session:'session-2',listen:true});
+    await p.evaluate(()=>{window.StewardBookFiles=window.__todayBookFiles;delete window.__todayBookFiles;delete window.__todayListen;});
+    assert.deepEqual((await snapshot(p)).books.find(b=>b.id==="book-mobile-reading").completed,beforeListen,'Listen does not complete a reading');
     await click(p,'.main-nav [data-tab="books"]');
     await visible(p,"#screen-books .books-overall-meter");
     assert.equal(await p.locator(".books-overall-meter").getAttribute("aria-valuenow"),"21",

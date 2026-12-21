@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v65";
+  const SHELL_CACHE = "steward-shell-v66";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -650,6 +650,8 @@
     if(optionsPanel)optionsPanel.hidden=true;
     if(bookmarkPanel)bookmarkPanel.hidden=true;
     if(jumpRow)jumpRow.hidden=!independentReading;
+    const studyShortcut=document.getElementById('bible-study-shortcut');
+    if(studyShortcut)studyShortcut.hidden=!independentReading||!bridge.isSetupReady?.();
     if(jumpInput)jumpInput.value="";
     dialog.querySelector('[data-bible-action="reading-options"]')?.setAttribute("aria-expanded","false");
     setFocusMode(false);
@@ -1008,6 +1010,12 @@
     if(event.type!=="click")return;
     const a=target.closest("[data-bible-action]")?.dataset.bibleAction;
     if(!a)return;
+    if(a==="study-current"){
+      if(!independentReading||!bridge.isSetupReady?.())return;
+      rememberVerse();flushReaderNotes();
+      window.StewardPersonalStudy?.openRhythm?.(chapterRef(),"personal");
+      return;
+    }
     if(a==="notes"){
       const wanted=Boolean(notePane?.hidden);
       showReaderNotes(wanted);

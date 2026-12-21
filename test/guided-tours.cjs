@@ -1,7 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const {guides,clean,eligible,offer}=require('../guided-tours.js');
+const {guides,groups,clean,eligible,offer}=require('../guided-tours.js');
 assert.equal(new Set(guides.map(g=>g.id)).size,15);
+assert.equal(groups.length,4);
+assert.deepEqual(groups.flatMap(g=>g.ids).sort(),guides.map(g=>g.id).sort(),'Every guide occurs exactly once in the grouped catalog');
 assert.equal(clean(null,true).auto,true);assert.equal(clean(null,false).auto,false);
 const p=clean({auto:true,seen:{bible:'explored',books:'skipped',unknown:'explored',today:'invalid'}});
 assert.deepEqual(p.seen,{bible:'explored',books:'skipped'});

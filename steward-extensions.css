@@ -12,3 +12,31 @@ dialog.steward-extension-dialog::backdrop{background:rgba(0,0,0,.45)}
 #detailed-feedback-admin{margin-top:1rem;border-top:1px solid var(--line,#777);padding-top:1rem;overflow-wrap:anywhere}
 #private-extras label{display:block;margin:.5rem 0}
 #listening-mini[hidden],#private-extras[hidden],#detailed-feedback-admin[hidden]{display:none!important}
+
+/* Quiet everyday navigation, including narrow cover displays and large text. */
+#screen-today:has(.first-steps) #worship-today-summary,#screen-today:has(.first-steps) #work-window-banner{display:none!important}
+.today-book-card:has(.today-book-listen){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.today-book-card:has(.today-book-listen)>div{grid-column:1/-1}
+.today-book-card:has(.today-book-listen)>.btn{width:100%;min-width:0;min-height:44px;white-space:normal}
+.setup-quick-start{display:grid;gap:.4rem;margin-block:.8rem}
+.setup-quick-start .data-actions{display:flex;flex-wrap:wrap;gap:.4rem}
+.setup-quick-start .btn,.bible-reference-actions .text-action{min-height:44px;white-space:normal}
+.bible-reference-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.3rem .6rem;min-width:0}
+dialog#guided-tours-dialog{padding:0;max-height:min(85vh,85dvh);overflow:auto;overscroll-behavior:contain}
+.guide-dialog-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.7rem .9rem;background:var(--paper,Canvas);border-bottom:1px solid var(--line,#888)}
+.guide-dialog-header h2{margin:0;min-width:0;overflow-wrap:anywhere;font-size:1.15rem}
+.guide-dialog-header .guide-close{flex:0 0 auto;min-height:44px}
+.guide-dialog-body{padding:.8rem .9rem;overflow-wrap:anywhere}
+.guide-dialog-body .guide-preference{display:flex;align-items:center;gap:.5rem;min-height:44px}
+.guide-groups{display:grid;gap:.5rem;margin-block:.6rem}
+.guide-group{border:1px solid var(--line,#888);border-radius:.7rem;padding:0 .7rem}
+.guide-group>summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600;overflow-wrap:anywhere}
+.guide-group>summary small{display:block;font-weight:400;font-size:.78rem;color:var(--muted,GrayText)}
+.guide-rows{padding-bottom:.3rem}
+.guide-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.35rem 0;border-top:1px solid var(--line,#888)}
+.guide-row>div{min-width:0;flex:1}
+.guide-row strong,.guide-row small{display:block;overflow-wrap:anywhere}
+.guide-row .btn{min-height:44px;max-width:45%;white-space:normal;flex:0 0 auto}
+.guide-dialog-body .data-actions{display:flex;flex-wrap:wrap;gap:.3rem}
+.guide-group>summary:focus-visible,.guide-close:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media(max-width:340px){.guide-row{align-items:flex-start}.guide-dialog-header,.guide-dialog-body{padding-inline:.6rem}}

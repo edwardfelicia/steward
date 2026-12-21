@@ -20,6 +20,12 @@ const guides=[
  ['feedback','Send feedback','more',['Use More → Send feedback to describe what worked or what needs improvement.','Review what you share. Do not include personal spiritual records, credentials or private file contents.']]
 ].map(([id,title,tab,steps])=>Object.freeze({id,title,tab,steps:Object.freeze(steps)}));
 const ids=new Set(guides.map(g=>g.id));
+const groups=Object.freeze([
+ Object.freeze({title:'Start here',ids:Object.freeze(['today','bible','private','prayer'])}),
+ Object.freeze({title:'Read, listen and study',ids:Object.freeze(['audio','books','study'])}),
+ Object.freeze({title:'Home and responsibilities',ids:Object.freeze(['family','presence','later'])}),
+ Object.freeze({title:'Settings, devices and help',ids:Object.freeze(['sync','drive','settings','updates','feedback'])})
+]);
 function clean(raw,fresh=false){
  const value=raw&&typeof raw==='object'?raw:{};
  const seen={};for(const id of ids)if(['explored','skipped'].includes(value.seen?.[id]))seen[id]=value.seen[id];
@@ -38,12 +44,12 @@ function eligible(id,state){
 function offer(p,id,{ready=true,sunday=false,publicView=false,busy=false,allowed=true}={}){
  return !!(p.auto&&!p.seen[id]&&ids.has(id)&&ready&&!sunday&&!publicView&&!busy&&allowed);
 }
-const api={guides,clean,eligible,offer};
+const api={guides,groups,clean,eligible,offer};
 if(typeof module==='object'&&module.exports){module.exports=api;return;}
 const doc=root.document,bridge=root.StewardBridge,entry=doc?.getElementById('guided-tours-open');
 if(!entry||!bridge)return;
 let raw;try{raw=JSON.parse(localStorage.getItem(KEY)||'null');}catch{}
-let prefs=clean(raw,!bridge.isSetupReady()),banner=null,current=null,step=0;
+let prefs=clean(raw,!bridge.isSetupReady()),banner=null,current=null,step=0,selectedGroup=0;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(prefs));}catch{}};
 save();
 const $=id=>doc.getElementById(id);
@@ -57,19 +63,39 @@ function mark(id,value){prefs.seen[id]=value;save();clearBanner();}
 function off(){prefs.auto=false;save();clearBanner();}
 function openModal(){if(publicView()||!bridge.isSetupReady()||doc.querySelector('dialog[open]:not(#guided-tours-dialog)'))return false;if(!modal.open)modal.showModal();clearBanner();return true;}
 function can(g){return eligible(g.id,bridge.snapshot());}
+function showGuideView(titleText,body){
+ const header=make('header',undefined,'guide-dialog-header'),title=make('h2',titleText);
+ title.id='guided-tours-title';title.tabIndex=-1;
+ const close=btn('Close',()=>modal.close(),'btn secondary guide-close');
+ close.setAttribute('aria-label','Close guided tours');
+ header.append(title,close);modal.replaceChildren(header,body);
+ modal.scrollTop=0;title.focus({preventScroll:true});
+}
 function catalog(){
  if(!openModal())return;current=null;
- const title=make('h2','Guided tours');title.id='guided-tours-title';
- const label=make('label');const toggle=make('input');toggle.type='checkbox';toggle.checked=prefs.auto;
+ const body=make('div',undefined,'guide-dialog-body');
+ const label=make('label',undefined,'guide-preference'),toggle=make('input');toggle.type='checkbox';toggle.checked=prefs.auto;
  toggle.addEventListener('change',()=>{prefs.auto=toggle.checked;save();if(!prefs.auto)clearBanner();});
  label.append(toggle,doc.createTextNode(' Offer a short guide when I first visit a feature'));
- const list=make('div',undefined,'steward-extension-list');
- for(const g of guides){const row=make('div',undefined,'steward-extension-row'),copy=make('div');
- copy.append(make('strong',g.title),make('p',!can(g)?'Optional feature is off — preview available':prefs.seen[g.id]==='explored'?'Explored':prefs.seen[g.id]==='skipped'?'Skipped':'Not explored','field-hint'));
- row.append(copy,btn(prefs.seen[g.id]==='explored'?'Replay':'Start guide',()=>start(g.id)));list.append(row);}
+ const list=make('div',undefined,'guide-groups');
+ groups.forEach((group,index)=>{
+  const section=make('details',undefined,'guide-group');section.open=index===selectedGroup;
+  const summary=make('summary',group.title);summary.append(make('small',group.ids.length+' guides'));
+  const rows=make('div',undefined,'guide-rows');
+  for(const id of group.ids){const g=guides.find(x=>x.id===id),row=make('div',undefined,'guide-row'),copy=make('div');
+   copy.append(make('strong',g.title));
+   const status=!can(g)?'Optional · preview':prefs.seen[g.id]==='explored'?'Explored':prefs.seen[g.id]==='skipped'?'Skipped':'';
+   if(status)copy.append(make('small',status,'field-hint'));
+   const action=btn(!can(g)?'Preview':prefs.seen[g.id]==='explored'?'Replay':'Start',()=>{selectedGroup=index;start(g.id);});
+   action.setAttribute('aria-label',(action.textContent)+' '+g.title);
+   row.append(copy,action);rows.append(row);
+  }
+  section.append(summary,rows);list.append(section);
+ });
  const actions=make('div',undefined,'data-actions');
- actions.append(btn('Reset guides',()=>{if(root.confirm('Reset guide choices on this device? Your plans, records and feature preferences will not change.')){prefs=clean({auto:prefs.auto});save();catalog();}}),btn('Close',()=>modal.close(),'btn primary'));
- modal.replaceChildren(title,make('p','Explore at your own pace. Nothing here changes your reading or worship progress.'),label,list,actions);
+ actions.append(btn('Reset guides',()=>{if(root.confirm('Reset guide choices on this device? Your plans, records and feature preferences will not change.')){prefs=clean({auto:prefs.auto});save();catalog();}}));
+ body.append(make('p','Choose a guide only when you need it. Your reading and worship progress will not change.'),label,list,actions);
+ showGuideView('Guided tours',body);
 }
 function navigate(g){
  if(!can(g)){root.StewardBridge.notice('This optional feature is off. Review your setup if you want to enable it.');return;}
@@ -88,7 +114,7 @@ function start(id){
 }
 function render(){
  const g=current;if(!g)return catalog();
- const title=make('h2',g.title);title.id='guided-tours-title';
+ const body=make('div',undefined,'guide-dialog-body');
  const actions=make('div',undefined,'data-actions');
  if(step>0)actions.append(btn('Back',()=>{step--;render();}));
  if(step<g.steps.length-1)actions.append(btn('Next',()=>{step++;render();},'btn primary'));
@@ -97,7 +123,8 @@ function render(){
   actions.append(btn('Finish guide',()=>{mark(g.id,'explored');catalog();}));
  }
  actions.append(btn('Skip this guide',()=>{mark(g.id,'skipped');catalog();}),btn('Skip all guides',()=>{off();modal.close();}),btn('All guides',catalog));
- modal.replaceChildren(title,make('p','Step '+(step+1)+' of '+g.steps.length,'field-hint'),make('p',g.steps[step]),...(!can(g)?[make('p','This feature is optional and currently off. The preview will not enable it.','field-hint')]:[]),actions);
+ body.append(make('p','Step '+(step+1)+' of '+g.steps.length,'field-hint'),make('p',g.steps[step]),...(!can(g)?[make('p','This feature is optional and currently off. The preview will not enable it.','field-hint')]:[]),actions);
+ showGuideView(g.title,body);
 }
 function visit(tab,explicit){
  clearBanner();
