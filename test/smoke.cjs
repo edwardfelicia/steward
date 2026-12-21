@@ -48,3 +48,9 @@ const sw=fs.readFileSync('sw.js','utf8');
 for(const name of requiredScripts.concat(['assets/lbcf-1689.json','assets/baptist-catechism-1695.json']))
  assert(sw.includes(name),'Not available in offline shell: '+name);
 console.log('Steward smoke checks passed:',planCount,'Mark passages,',lbcf.items.length,'LBCF chapters,',cat.items.length,'catechism questions');
+
+// Import and backup guidance uses neutral personal-file wording.
+for(const file of ['index.html','bible-reader.js','books-files.js','local-reader.js','reader-saved-ui.js','guided-tours.js','personal-study.js','activity.js']){
+ const source=fs.readFileSync(file,'utf8');
+ assert.doesNotMatch(source,/\blawfully?\b|\blawful\b/i,file+' should use neutral personal-copy wording');
+}
