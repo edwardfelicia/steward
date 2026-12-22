@@ -33,7 +33,7 @@ function inspectAudioLink(location,ref){
  if(u.origin!=="https://audio.esv.org")return {diagnostic:u.hostname.endsWith(".esv.org")?"AUDIO_LINK_OTHER_ESV_HOST":"AUDIO_LINK_OTHER_HOST"};
  if(u.username||u.password)return {diagnostic:"AUDIO_LINK_CREDENTIALS"};
  if(u.search||u.hash)return {diagnostic:"AUDIO_LINK_QUERY_OR_FRAGMENT"};
- const m=/^\/[a-zA-Z0-9_-]{1,32}\/(\d{8})-(\d{8})\.mp3$/.exec(u.pathname);
+ const m=/^\/(?:[a-zA-Z0-9_-]{1,64}\/){1,8}(\d{8})-(\d{8})\.mp3$/.exec(u.pathname);
  if(!m){
   const shape=u.pathname.match(/(\d{8})-(\d{8})\.mp3$/);
   return {diagnostic:shape?"AUDIO_LINK_PATH_SHAPE":u.pathname.toLowerCase().endsWith(".mp3")?"AUDIO_LINK_FILENAME_SHAPE":"AUDIO_LINK_NOT_MP3"};
@@ -96,7 +96,7 @@ export class ESVBudget{
 export async function handle(request,env,fetcher=fetch){
  const url=new URL(request.url),origin=request.headers.get("Origin")||"";
  const ready=typeof env.ESV_API_KEY==="string"&&!!env.ESV_API_KEY.trim()&&!!env.ESV_BUDGET&&env.ESV_API_ENABLED==="true";
- if(url.pathname==="/health"&&request.method==="GET"&&!url.search)return json({service:"steward-esv-api",protocol:1,ready,revision:"audio-diagnostic-v1"},ready?200:503,origin);
+ if(url.pathname==="/health"&&request.method==="GET"&&!url.search)return json({service:"steward-esv-api",protocol:1,ready,revision:"audio-path-v2"},ready?200:503,origin);
  if(origin!==ORIGIN)return json({error:"ORIGIN_NOT_ALLOWED"},403);
  if(!["/v1/text","/v1/audio"].includes(url.pathname))return json({error:"NOT_FOUND"},404,origin);
  if(request.method!=="GET")return json({error:"METHOD_NOT_ALLOWED"},405,origin);
