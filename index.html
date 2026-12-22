@@ -559,6 +559,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button class="btn secondary" type="button" data-bible-action="prev" aria-label="Previous chapter">← Previous</button>
         <button class="btn secondary" type="button" data-bible-action="next" aria-label="Next chapter">Next →</button>
       </div>
+      <button id="bible-esv-online" type="button" class="btn secondary" data-bible-action="esv-online" hidden>Read &amp; listen online</button>
       <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
     </div>
         </div>
@@ -661,7 +662,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v1.2.1</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v1.3.0</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Update now</button><button type="button" class="btn text" id="release-later" hidden>Remind me later</button></div>
           <p class="ds-hint">Install an update to change the version used on normal refreshes. Steward pauses resumable background work for you; saved checkpoints remain.</p>
         </section>
@@ -815,7 +816,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="67" data-display-version="1.2.1" title="View app version and release history">Steward · v1.2.1</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="68" data-display-version="1.3.0" title="View app version and release history">Steward · v1.3.0</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
 
   <dialog id="release-install-dialog" class="modal" aria-labelledby="release-install-title">
@@ -2340,6 +2341,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./reader-audio.js" defer></script>
   <script src="./reader-saved-ui.js" defer></script>
   <script src="./reader-tools.js" defer></script>
+  <script src="./esv-online.js" defer></script>
   <script src="./bible-reader.js" defer></script>
   <script src="./discipleship-prayer.js" defer></script>
   <script src="./hymn-library.js" defer></script>

@@ -272,6 +272,7 @@
       if(action==='voices'){audio.refreshVoices();voices(true);return;}
       if(action==='reset'){audio.stop();audio.setPreferences({...audio.defaults});return;}
       if(action==='selection'){
+        if(!source)return;
         const selection=window.getSelection?.();
         const inReader=selection?.rangeCount&&content.contains(selection.anchorNode)&&content.contains(selection.focusNode);
         const text=(inReader?selection.toString().trim():'')||selectedText;
@@ -392,7 +393,7 @@
     }
     function openSettings(section=activeSettings){
       const selection=window.getSelection?.();
-      if(selection?.rangeCount&&content.contains(selection.anchorNode)&&content.contains(selection.focusNode))selectedText=selection.toString().trim().slice(0,20001);
+      if(source&&selection?.rangeCount&&content.contains(selection.anchorNode)&&content.contains(selection.focusNode))selectedText=selection.toString().trim().slice(0,20001);
       selectSettings(section);
       if(!sheet.open){sheet.showModal();gear?.setAttribute('aria-expanded','true');}
     }
