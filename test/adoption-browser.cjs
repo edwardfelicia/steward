@@ -553,11 +553,13 @@ async function officialEsv(browser){
    const audio=u.pathname.endsWith("/audio");
    await route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"},body:JSON.stringify({reference:q,canonical:"John 11:35",start:43011035,end:43011035,...(audio?{audioUrl:"https://audio.esv.org/hw/43011035-43011035.mp3"}:{text:"[35] Synthetic ESV fixture. (ESV)"})})});
   });
-  // Complete setup before changing the saved translation; the signed-out
-  // onboarding reader intentionally has a restricted navigation surface.
+  // Translation is intentionally in the compact reader settings sheet.
   await finish(p);
   await openBible(p,'.main-nav [data-tab="bible"]');
+  await click(p,'[data-bible-action="reading-options"]');
+  await visible(p,"#reader-bible-settings");
   await p.locator("#bible-reader-translation").selectOption("ESV");
+  await p.locator("#reader-bible-settings").waitFor({state:"hidden"});
   await p.evaluate(()=>window.StewardBible.open("John 11:35"));
   await visible(p,"#screen-bible");
   await visible(p,'#bible-text [data-bible-action="esv-online"]');
@@ -573,7 +575,10 @@ async function officialEsv(browser){
   assert.equal(await p.evaluate(()=>Object.values(localStorage).some(s=>String(s).includes("Synthetic ESV fixture"))),false);
   await fits(p,"Online ESV at folded width");
   await click(p,"#bible-esv-online");await visible(p,'#bible-text [data-bible-action="esv-online"]');assert.equal(await p.locator(".esv-audio").count(),0);
-  await p.locator("#bible-reader-translation").selectOption("BSB");await visible(p,"#bible-verse-1");
+  await click(p,'[data-bible-action="reading-options"]');
+  await visible(p,"#reader-bible-settings");
+  await p.locator("#bible-reader-translation").selectOption("BSB");
+  await p.locator("#reader-bible-settings").waitFor({state:"hidden"});await visible(p,"#bible-verse-1");
   assert.equal(await p.locator('#reader-bible-audio [data-ra="play"]').isVisible(),true);
   assert.deepEqual(errors,[]);console.log("PASS: official ESV opt-in, matching recording, no generated narration and return to offline reader.");
  }finally{await context.close();}

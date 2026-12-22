@@ -1,0 +1,49 @@
+name: ESV connection acceptance
+on:
+  push:
+    branches: ['feat/esv-official-api']
+    paths: ['.github/workflows/esv-connection.yml']
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check dedicated live ESV Worker
+        run: |
+          node --input-type=module <<'JS'
+          const endpoint="https://steward-esv-api.edwardjohnfelicia.workers.dev";
+          let stage="health";
+          try {
+            const opts={redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)};
+            const health=await fetch(endpoint+"/health",opts);
+            console.log("Health HTTP status:",health.status);
+            if(!health.ok)throw Error("Health unavailable");
+            const status=await health.json();
+            if(status?.service!=="steward-esv-api"||status?.protocol!==1||status?.ready!==true)throw Error("Not ready");
+            console.log("Worker readiness: PASS");
+            // Only verify status and reference metadata. Never print, persist,
+            // upload, or send publisher text or recordings to a model.
+            stage="text";
+            const headers={Origin:"https://edwardfelicia.github.io"};
+            const ref="John 11:35",q=encodeURIComponent(ref);
+            const t=await fetch(endpoint+"/v1/text?q="+q,{...opts,headers,signal:AbortSignal.timeout(15000)});
+            console.log("Text HTTP status:",t.status);
+            if(!t.ok)throw Error("Text unavailable");
+            const data=await t.json();
+            if(t.headers.get("access-control-allow-origin")!==headers.Origin||!t.headers.get("cache-control")?.includes("no-store")||data.reference!==ref||data.start!==43011035||data.end!==43011035||typeof data.text!=="string"||!data.text.length)throw Error("Text metadata mismatch");
+            console.log("Text metadata: PASS");
+            stage="audio";
+            const a=await fetch(endpoint+"/v1/audio?q="+q,{...opts,headers,signal:AbortSignal.timeout(15000)});
+            console.log("Audio HTTP status:",a.status);
+            if(!a.ok)throw Error("Audio unavailable");
+            const recording=await a.json();
+            if(a.headers.get("access-control-allow-origin")!==headers.Origin||recording.reference!==ref||recording.start!==data.start||recording.end!==data.end||new URL(recording.audioUrl).origin!=="https://audio.esv.org")throw Error("Audio metadata mismatch");
+            console.log("Matching official audio metadata: PASS");
+          } catch {
+            // Do not echo raw upstream response, errors or content.
+            console.error("ESV connection acceptance failed at:",stage);
+            process.exitCode=1;
+          }
+          JS
