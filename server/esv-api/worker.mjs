@@ -25,19 +25,29 @@ export function validRange(ref,start,end){
  return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&end>=start&&Math.floor(start/1000)===ref.chapterId&&Math.floor(end/1000)===ref.chapterId&&start%1000>=1&&end%1000<=176&&end-start+1<=ref.limit&&
   (ref.first===null||(start%1000===ref.first&&end%1000===ref.last));
 }
-export function audioResult(location,ref){
- let u;try{u=new URL(location);}catch{return null;}
- if(u.origin!=="https://audio.esv.org"||u.username||u.password||u.search||u.hash)return null;
+// Diagnostics are fixed enums only: never include provider bodies, raw URLs,
+// query values, headers, Scripture, or credentials.
+function inspectAudioLink(location,ref){
+ let u;try{u=new URL(location);}catch{return {diagnostic:"AUDIO_LINK_NOT_ABSOLUTE"};}
+ if(u.protocol!=="https:")return {diagnostic:"AUDIO_LINK_NOT_HTTPS"};
+ if(u.origin!=="https://audio.esv.org")return {diagnostic:u.hostname.endsWith(".esv.org")?"AUDIO_LINK_OTHER_ESV_HOST":"AUDIO_LINK_OTHER_HOST"};
+ if(u.username||u.password)return {diagnostic:"AUDIO_LINK_CREDENTIALS"};
+ if(u.search||u.hash)return {diagnostic:"AUDIO_LINK_QUERY_OR_FRAGMENT"};
  const m=/^\/[a-zA-Z0-9_-]{1,32}\/(\d{8})-(\d{8})\.mp3$/.exec(u.pathname);
- if(!m)return null;
- const start=Number(m[1]),end=Number(m[2]);if(!validRange(ref,start,end))return null;
- return {audioUrl:u.href,start,end};
+ if(!m){
+  const shape=u.pathname.match(/(\d{8})-(\d{8})\.mp3$/);
+  return {diagnostic:shape?"AUDIO_LINK_PATH_SHAPE":u.pathname.toLowerCase().endsWith(".mp3")?"AUDIO_LINK_FILENAME_SHAPE":"AUDIO_LINK_NOT_MP3"};
+ }
+ const start=Number(m[1]),end=Number(m[2]);
+ if(!validRange(ref,start,end))return {diagnostic:"AUDIO_LINK_REFERENCE_MISMATCH"};
+ return {audio:{audioUrl:u.href,start,end}};
 }
+export function audioResult(location,ref){return inspectAudioLink(location,ref).audio||null;}
 // Crossway's documented HTML response contains an official passage audio link.
 // Extract only its validated URL; never serve or render publisher HTML.
-export function htmlAudioResult(passage,ref,start,end){
- if(typeof passage!=="string"||!validRange(ref,start,end))return null;
- const links=[];
+export function inspectHtmlAudio(passage,ref,start,end){
+ if(typeof passage!=="string"||!validRange(ref,start,end))return {diagnostic:"AUDIO_PASSAGE_MISMATCH"};
+ const links=[];let otherValid=false;
  for(const match of passage.matchAll(/<a\b([^<>]{1,4096})>/gi)){
   const attrs=new Map();let duplicate=false;
   for(const attr of match[1].matchAll(/(?:^|\s)([a-zA-Z][a-zA-Z0-9_-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)){
@@ -45,13 +55,20 @@ export function htmlAudioResult(passage,ref,start,end){
    if(attrs.has(name)){duplicate=true;break;}
    attrs.set(name,attr[2]??attr[3]);
   }
-  if(duplicate||!attrs.get("class")?.split(/\s+/).includes("mp3link"))continue;
-  const audio=audioResult(attrs.get("href"),ref);
-  if(!audio||audio.start!==start||audio.end!==end)return null;
-  links.push(audio);
+  if(!attrs.get("class")?.split(/\s+/).includes("mp3link")){
+   if(!duplicate&&audioResult(attrs.get("href"),ref))otherValid=true;
+   continue;
+  }
+  if(duplicate)return {diagnostic:"AUDIO_LINK_DUPLICATE_ATTRIBUTE"};
+  const found=inspectAudioLink(attrs.get("href"),ref);
+  if(!found.audio)return found;
+  if(found.audio.start!==start||found.audio.end!==end)return {diagnostic:"AUDIO_LINK_PASSAGE_MISMATCH"};
+  links.push(found.audio);
  }
- return links.length===1?links[0]:null;
+ if(links.length===1)return {audio:links[0]};
+ return {diagnostic:links.length>1?"AUDIO_LINK_MULTIPLE":otherValid?"AUDIO_LINK_OTHER_CLASS":"AUDIO_LINK_MISSING"};
 }
+export function htmlAudioResult(passage,ref,start,end){return inspectHtmlAudio(passage,ref,start,end).audio||null;}
 // Conservative rolling windows: include one extra minute bucket to account for
 // boundaries. Retain only numeric minute/count pairs, never references or IPs.
 export function reserve(previous,now){
@@ -79,7 +96,7 @@ export class ESVBudget{
 export async function handle(request,env,fetcher=fetch){
  const url=new URL(request.url),origin=request.headers.get("Origin")||"";
  const ready=typeof env.ESV_API_KEY==="string"&&!!env.ESV_API_KEY.trim()&&!!env.ESV_BUDGET&&env.ESV_API_ENABLED==="true";
- if(url.pathname==="/health"&&request.method==="GET"&&!url.search)return json({service:"steward-esv-api",protocol:1,ready},ready?200:503,origin);
+ if(url.pathname==="/health"&&request.method==="GET"&&!url.search)return json({service:"steward-esv-api",protocol:1,ready,revision:"audio-diagnostic-v1"},ready?200:503,origin);
  if(origin!==ORIGIN)return json({error:"ORIGIN_NOT_ALLOWED"},403);
  if(!["/v1/text","/v1/audio"].includes(url.pathname))return json({error:"NOT_FOUND"},404,origin);
  if(request.method!=="GET")return json({error:"METHOD_NOT_ALLOWED"},405,origin);
@@ -103,20 +120,22 @@ export async function handle(request,env,fetcher=fetch){
   const response=await fetcher(upstream.href,{method:"GET",headers:{Authorization:"Token "+env.ESV_API_KEY,Accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(12000)});
   if(response.status===429)return json({error:"REQUEST_LIMIT"},429,origin,{"Retry-After":"60"});
   const unavailable=isText?"TEXT_UNAVAILABLE":"AUDIO_UNAVAILABLE";
-  if(!response.ok||!response.headers.get("Content-Type")?.toLowerCase().includes("application/json"))return json({error:unavailable},502,origin);
+  const failure=diagnostic=>json(isText?{error:unavailable}:{error:unavailable,diagnostic},502,origin);
+  if(!response.ok)return failure("AUDIO_UPSTREAM_HTTP_"+response.status);
+  if(!response.headers.get("Content-Type")?.toLowerCase().includes("application/json"))return failure("AUDIO_UPSTREAM_NOT_JSON");
   const length=Number(response.headers.get("Content-Length")||0);
-  if(length>262144)return json({error:unavailable},502,origin);
+  if(length>262144)return failure("AUDIO_UPSTREAM_OVERSIZE");
   // Bound the response even when the upstream omits Content-Length.
-  const reader=response.body?.getReader();if(!reader)return json({error:unavailable},502,origin);
+  const reader=response.body?.getReader();if(!reader)return failure("AUDIO_UPSTREAM_EMPTY");
   let size=0,parts=[];
-  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>262144){await reader.cancel();return json({error:unavailable},502,origin);}parts.push(value);}
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>262144){await reader.cancel();return failure("AUDIO_UPSTREAM_OVERSIZE");}parts.push(value);}
   const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
   const data=JSON.parse(new TextDecoder().decode(bytes)),range=data?.parsed?.[0],passage=data?.passages?.[0];
-  if(!Array.isArray(data?.parsed)||data.parsed.length!==1||!Array.isArray(range)||range.length!==2||!validRange(ref,range[0],range[1])||!Array.isArray(data.passages)||data.passages.length!==1||typeof passage!=="string"||!passage.trim()||typeof data.canonical!=="string"||data.canonical.length>100)return json({error:"PASSAGE_MISMATCH"},502,origin);
+  if(!Array.isArray(data?.parsed)||data.parsed.length!==1||!Array.isArray(range)||range.length!==2||!validRange(ref,range[0],range[1])||!Array.isArray(data.passages)||data.passages.length!==1||typeof passage!=="string"||!passage.trim()||typeof data.canonical!=="string"||data.canonical.length>100)return isText?json({error:"PASSAGE_MISMATCH"},502,origin):failure("AUDIO_PASSAGE_MISMATCH");
   if(!isText){
-   const audio=htmlAudioResult(passage,ref,range[0],range[1]);
-   if(!audio)return json({error:"AUDIO_UNAVAILABLE"},502,origin);
-   return json({reference:ref.reference,...audio},200,origin);
+   const found=inspectHtmlAudio(passage,ref,range[0],range[1]);
+   if(!found.audio)return failure(found.diagnostic);
+   return json({reference:ref.reference,...found.audio},200,origin);
   }
   return json({reference:ref.reference,canonical:data.canonical,start:range[0],end:range[1],text:passage},200,origin);
  }catch{return json({error:"ESV_UNAVAILABLE"},503,origin);}

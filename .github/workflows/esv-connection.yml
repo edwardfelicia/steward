@@ -21,7 +21,7 @@ jobs:
             console.log("Health HTTP status:",health.status);
             if(!health.ok)throw Error("Health unavailable");
             const status=await health.json();
-            if(status?.service!=="steward-esv-api"||status?.protocol!==1||status?.ready!==true)throw Error("Not ready");
+            if(status?.service!=="steward-esv-api"||status?.protocol!==1||status?.ready!==true||status?.revision!=="audio-diagnostic-v1")throw Error("Not ready for this diagnostic revision");
             console.log("Worker readiness: PASS");
             // Only verify status and reference metadata. Never print, persist,
             // upload, or send publisher text or recordings to a model.
@@ -37,7 +37,13 @@ jobs:
             stage="audio";
             const a=await fetch(endpoint+"/v1/audio?q="+q,{...opts,headers,signal:AbortSignal.timeout(15000)});
             console.log("Audio HTTP status:",a.status);
-            if(!a.ok)throw Error("Audio unavailable");
+            if(!a.ok){
+              try{
+                const failure=await a.json(),code=failure?.diagnostic;
+                if(typeof code==="string"&&/^AUDIO_(?:UPSTREAM_(?:HTTP_[1-5]\d\d|NOT_JSON|OVERSIZE|EMPTY)|PASSAGE_MISMATCH|LINK_(?:NOT_ABSOLUTE|NOT_HTTPS|OTHER_ESV_HOST|OTHER_HOST|CREDENTIALS|QUERY_OR_FRAGMENT|PATH_SHAPE|FILENAME_SHAPE|NOT_MP3|REFERENCE_MISMATCH|PASSAGE_MISMATCH|DUPLICATE_ATTRIBUTE|MULTIPLE|OTHER_CLASS|MISSING))$/.test(code))console.log("Audio diagnostic:",code);
+              }catch{}
+              throw Error("Audio unavailable");
+            }
             const recording=await a.json();
             if(a.headers.get("access-control-allow-origin")!==headers.Origin||recording.reference!==ref||recording.start!==data.start||recording.end!==data.end||new URL(recording.audioUrl).origin!=="https://audio.esv.org")throw Error("Audio metadata mismatch");
             console.log("Matching official audio metadata: PASS");
