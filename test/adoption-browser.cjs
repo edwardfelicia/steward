@@ -553,9 +553,13 @@ async function officialEsv(browser){
    const audio=u.pathname.endsWith("/audio");
    await route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"},body:JSON.stringify({reference:q,canonical:"John 11:35",start:43011035,end:43011035,...(audio?{audioUrl:"https://audio.esv.org/hw/43011035-43011035.mp3"}:{text:"[35] Synthetic ESV fixture. (ESV)"})})});
   });
+  // Complete setup before changing the saved translation; the signed-out
+  // onboarding reader intentionally has a restricted navigation surface.
+  await finish(p);
+  await openBible(p,'.main-nav [data-tab="bible"]');
+  await p.locator("#bible-reader-translation").selectOption("ESV");
   await p.evaluate(()=>window.StewardBible.open("John 11:35"));
   await visible(p,"#screen-bible");
-  await p.locator("#bible-reader-translation").selectOption("ESV");
   await visible(p,'#bible-text [data-bible-action="esv-online"]');
   assert.equal(requests.length,0,"Opening a personal ESV option does not transmit passage references");
   await click(p,'#bible-text [data-bible-action="esv-online"]');
