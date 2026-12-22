@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v66";
+  const SHELL_CACHE = "steward-shell-v67";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -513,7 +513,7 @@
    <li>Open <a href="https://www.crossway.org/customer/library/detail/esv-classic-reference-bible-ebook/" target="_blank" rel="noopener noreferrer">your Crossway library</a> and download the <strong>EPUB</strong> edition.</li>
    <li>Return to Steward and choose <strong>Import my copy</strong> in the reader or <strong>Import EPUB/PDF/JSON</strong> in Bible translation settings.</li>
  </ol>
- <p>When automatic navigation is ready, Quick Bible and scheduled Private/Family Scripture readings open directly to the assigned verses. Use only a lawfully obtained personal copy; other EPUB editions may use the general reader.</p>
+ <p>When automatic navigation is ready, Quick Bible and scheduled Private/Family Scripture readings open directly to the assigned verses. Import your personal EPUB; other EPUB editions may use the general reader.</p>
  <p class="bible-footnote">If you already backed up this Bible to your private Drive, download that copy instead.</p>
  </details>`;
   }
@@ -532,7 +532,7 @@
         "This public-domain translation is not installed. BSB is available as a fallback.":
         file?.navigation?.format==="crossway-esv-verses-v1"?"Your ESV EPUB is locally indexed by chapter and verse. Open any Scripture plan passage to navigate directly there.":
         file?`Your ${escapeHtml(file.kind.toUpperCase())} can be read offline in Steward's general book reader. This edition is not yet verse-mapped.`:
-        "This translation is not included for offline reading. You can read it online, import a lawfully obtained copy, or switch to the offline BSB."}</p>
+        "This translation is not included for offline reading. You can read it online, import your own copy, or switch to the offline BSB."}</p>
       ${record?'<p>Partial structured JSON import: this chapter is not included.</p>':''}
       <div class="worship-actions">
         <a class="worship-link" href="${escapeHtml(externalLink(code,current.selection))}" target="_blank" rel="noopener noreferrer">Read online ↗</a>

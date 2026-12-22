@@ -148,7 +148,7 @@
   function renderControls(book){
     return `<details class="books-detail-toggle books-file-details" id="books-file-details">
       <summary>${book.type==="physical"?"Optional digital copy":"Your offline book file"} · manage</summary>
-      <p class="books-hint">Attach a lawfully acquired, DRM-free EPUB or PDF for offline reading. Files stay local by default. Optional private Google Drive backups use your existing encrypted sync key, not Firebase Storage.</p>
+      <p class="books-hint">Attach your DRM-free EPUB or PDF for offline reading. Files stay local by default. Optional private Google Drive backups use your existing encrypted sync key, not Firebase Storage.</p>
       <div class="worship-actions">
         <label class="btn secondary books-file-button">Choose EPUB or PDF
           <input id="books-digital-upload" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" data-id="${esc(book.id)}">
@@ -340,7 +340,7 @@
       }
       else if(action==="drive-retry")drive.retryBooks();
       else if(action==="drive-backup"){
-        if(!window.confirm('Back up and verify this exact EPUB/PDF using your unlocked private-sync key and personal Drive? Only use a lawful private copy. The original stays local.'))return;
+        if(!window.confirm('Back up and verify this exact EPUB/PDF using your unlocked private-sync key and personal Drive? Your backup is private. The original stays local.'))return;
         await drive.backupBook(id);notice('Encrypted book backup verified. Allow the reading plan to sync before opening it on another device.');
       }else if(action==="drive-download"){
         if(await get(id)){notice('A device copy already exists. It was not replaced.');return;}

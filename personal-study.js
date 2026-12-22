@@ -74,7 +74,7 @@ function invitationText(draft){
    "Read: "+reading,
    draft.meeting?"Meet: "+draft.meeting:"",
    draft.question?"Discussion question: "+draft.question:"",
-   "Bring your own lawful copy of the book. We can discuss together at our own pace.",
+   "Bring your own copy of the book. We can discuss together at our own pace.",
    "Steward (optional personal reading companion): https://edwardfelicia.github.io/steward/"].filter(Boolean).join("\n");
 }
 function bookDiscussion(){

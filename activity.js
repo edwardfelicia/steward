@@ -211,7 +211,7 @@ $('storage-retry').onclick=()=>{window.StewardDriveArchive.retryBooks();window.S
 function approveLibrary(entries,enableAuto){
  return new Promise(resolve=>{
   const dialog=node('dialog',undefined,'reader-cleanup-dialog library-review-dialog'),heading=node('h2','Review your library backup');
-  const message=node('p',entries.length+' attached file(s), '+mib(entries.reduce((sum,r)=>sum+r.size,0))+'. Confirm all are your lawful personal copies. Older device-only files are included. '+(enableAuto?'New signed-in books and imported Bibles will also back up automatically. ':'')+'A reviewed local Bible edition may replace its linked edition, but old cloud copies and local files are kept.');
+  const message=node('p',entries.length+' attached file(s), '+mib(entries.reduce((sum,r)=>sum+r.size,0))+'. Confirm these are your personal copies. Older device-only files are included. '+(enableAuto?'New signed-in books and imported Bibles will also back up automatically. ':'')+'A reviewed local Bible edition may replace its linked edition, but old cloud copies and local files are kept.');
   const list=node('ul');for(const r of entries)list.append(node('li',r.label+' · '+mib(r.size)+(r.legacy?' · older attachment':'')));
   if(!entries.length)list.append(node('li','No existing attached files. You can still enable future automatic backups.'));
   const net=metered(),meter=node('p',net?'Detected mobile data or data-saving mode. Continue this backup using the current connection?':'');
@@ -251,7 +251,7 @@ $('storage-books').onchange=async e=>{
  else{try{window.StewardDriveArchive.setLibraryAuto(false);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();}
 };
 for(const [id,method,what] of [['storage-audio','setAuto','saved narration']])$(id).onchange=e=>{
- if(e.target.checked&&!window.confirm('Automatically encrypt and archive your lawful '+what+' to private Drive? Existing local files stay. Your Drive quota is used.')){e.target.checked=false;return;}
+ if(e.target.checked&&!window.confirm('Automatically encrypt and archive your personal '+what+' to private Drive? Existing local files stay. Your Drive quota is used.')){e.target.checked=false;return;}
  try{window.StewardDriveArchive[method](e.target.checked);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();
 };
 $('storage-unmetered').onchange=e=>{write(METER,e.target.checked);window.StewardDriveArchive?.retryBooks();window.StewardDriveArchive?.retry();schedule();};

@@ -220,7 +220,7 @@
       const name=decoder.decode(bytes.slice(p+46,p+46+nameLen)).replace(/\\/g,"/");
       if(!name.startsWith("/")&&!name.split("/").includes("..")&&name.length<400&&
           !name.endsWith("/")&&!entries.has(name)){
-        if(flags&1)throw Error("This EPUB is encrypted. Import a lawful DRM-free edition.");
+        if(flags&1)throw Error("This EPUB is encrypted. Import a DRM-free edition.");
         if(![0,8].includes(method))throw Error("Unsupported EPUB compression format.");
         if(raw>6_000_000)throw Error("An EPUB chapter exceeds the 6 MB safety limit.");
         sizeTotal+=raw;
@@ -701,7 +701,7 @@
       await showChapter(0);
     }catch(error){
       document.getElementById("local-reader-body").innerHTML=
-        '<p class="books-warning">'+esc(error.message)+'</p><p>Use a lawful DRM-free EPUB. Steward does not bypass publisher restrictions.</p>';
+        '<p class="books-warning">'+esc(error.message)+'</p><p>Use a DRM-free EPUB. Steward does not bypass publisher restrictions.</p>';
     }
   }
   function canonicalAudioId(local,index){

@@ -148,7 +148,7 @@ function mount({controls,kind,getSource}){
   const file=e.target.files?.[0];e.target.value='';if(!file||!doc)return;
   const wantedDoc=doc,n=++revision;busy=true;controlsState();message('Checking the narration file and matching it to this reading...');
   try{
-   const r=await store.importFile(file,wantedDoc,m=>window.confirm('Import '+voiceName(m.voice)+' narration ('+size(m.bytes)+') for this exact reading? It is saved on this device and will select this voice. If you enabled automatic Drive archives, it may also be encrypted and uploaded. Only import audio you may lawfully use.'),()=>revision===n);
+   const r=await store.importFile(file,wantedDoc,m=>window.confirm('Import '+voiceName(m.voice)+' narration ('+size(m.bytes)+') for this exact reading? It is saved on this device and will select this voice. If you enabled automatic Drive archives, it may also be encrypted and uploaded. Import audio for your personal use.'),()=>revision===n);
    if(revision!==n)return;busy=false;
    if(r){audio.stop();audio.setPreferences({voice:'kokoro:'+r.voice+'|'+(r.voice[0]==='a'?'en-US':'en-GB')});refresh();message('Imported. Audio ready; no natural-voice model download is needed to play this saved reading.');}
    else message('Import cancelled. Existing audio and progress are unchanged.');
@@ -171,7 +171,7 @@ function mount({controls,kind,getSource}){
   if(action==='cancel'){cancel();audio.pause('Save preparation cancelled. No recording was saved.');message('Save cancelled. Completed temporary audio may still be used in this reading.');controlsState();return;}
   if(action==='save'){
    if(!doc||!voice||busy)return;
-   if(!window.confirm('Prepare and save this displayed reading as audio on this device? It can contain copyrighted source content. Use only your lawful copy, keep it private, and use a trusted device. Up to 64 MiB per reading. It stays local unless you enabled automatic private Drive archives.'))return;
+   if(!window.confirm('Prepare and save this displayed reading as audio on this device? It can contain copyrighted source content. Use your personal copy, keep it private, and use a trusted device. Up to 64 MiB per reading. It stays local unless you enabled automatic private Drive archives.'))return;
    const source=getSource(),n=++revision;
    pending={revision:n,key:doc.key,id:doc.id,voice,voiceKey:audio.snapshot().voice.key};busy=true;
    controlsState();message('Preparing narration to save. Keep this reading open. You can cancel.');
@@ -181,7 +181,7 @@ function mount({controls,kind,getSource}){
   }
   if(action==='export'){
    if(!record||!doc||busy)return;
-   if(!window.confirm('Export this narration as a private .steward-audio file? It contains audible book/Bible content. Transfer only for your lawful personal use; this action does not send it anywhere.'))return;
+   if(!window.confirm('Export this narration as a private .steward-audio file? It contains audible book/Bible content. Transfer only for your personal use; this action does not send it anywhere.'))return;
    const n=++revision;busy=true;controlsState();message('Preparing your saved narration file...');
    try{const file=await store.exportFile(doc,voice);if(revision!==n)return;
     const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download='steward-'+voice+'-'+record.source.slice(0,12)+'.steward-audio';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
