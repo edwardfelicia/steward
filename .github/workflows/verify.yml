@@ -37,6 +37,8 @@ jobs:
           node test/reader-focus.cjs
           node test/epub-auto-plan.cjs
           node test/esv-epub.cjs
+          node --test server/esv-api/worker.test.mjs
+          node test/esv-online.cjs
           node test/discipleship.cjs
           node test/worship-workflow.cjs
           node test/private-worship-render.cjs

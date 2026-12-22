@@ -243,3 +243,12 @@
 .bible-reading-options{max-height:190px;overflow:auto;flex-shrink:0}
 .bible-jump-row{display:flex;align-items:flex-end;gap:8px;flex-basis:100%}
 .bible-jump-row input{width:100%;min-width:0;min-height:44px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+
+/* Official ESV audio has its own native controls and no generated-audio source. */
+#bible-dialog.esv-official-mode #reader-bible-audio .reader-audio-bar,
+#bible-dialog.esv-official-mode #reader-bible-audio .reader-audio-status,
+#bible-dialog.esv-official-mode #reader-bible-audio .reader-audio-progress{display:none!important;}
+.esv-passage-text{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--reading-font,Georgia,serif);font-size:var(--reading-size,19px);line-height:var(--reading-line,1.8);}
+.esv-official-player{display:grid;gap:8px;padding:12px;margin-bottom:18px;border:1px solid var(--line);border-radius:12px;background:var(--soft-2);}
+.esv-official-player .esv-audio{width:100%;max-width:100%;}
+.esv-passage-paging{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;}
