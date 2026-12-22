@@ -33,6 +33,25 @@ export function audioResult(location,ref){
  const start=Number(m[1]),end=Number(m[2]);if(!validRange(ref,start,end))return null;
  return {audioUrl:u.href,start,end};
 }
+// Crossway's documented HTML response contains an official passage audio link.
+// Extract only its validated URL; never serve or render publisher HTML.
+export function htmlAudioResult(passage,ref,start,end){
+ if(typeof passage!=="string"||!validRange(ref,start,end))return null;
+ const links=[];
+ for(const match of passage.matchAll(/<a\b([^<>]{1,4096})>/gi)){
+  const attrs=new Map();let duplicate=false;
+  for(const attr of match[1].matchAll(/(?:^|\s)([a-zA-Z][a-zA-Z0-9_-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)){
+   const name=attr[1].toLowerCase();
+   if(attrs.has(name)){duplicate=true;break;}
+   attrs.set(name,attr[2]??attr[3]);
+  }
+  if(duplicate||!attrs.get("class")?.split(/\s+/).includes("mp3link"))continue;
+  const audio=audioResult(attrs.get("href"),ref);
+  if(!audio||audio.start!==start||audio.end!==end)return null;
+  links.push(audio);
+ }
+ return links.length===1?links[0]:null;
+}
 // Conservative rolling windows: include one extra minute bucket to account for
 // boundaries. Retain only numeric minute/count pairs, never references or IPs.
 export function reserve(previous,now){
@@ -73,29 +92,32 @@ export async function handle(request,env,fetcher=fetch){
   if(budget.status===429)return json({error:"REQUEST_LIMIT"},429,origin,{"Retry-After":"60"});
   if(budget.status!==204)return json({error:"ESV_UNAVAILABLE"},503,origin);
   const isText=url.pathname==="/v1/text";
-  const upstream=new URL("https://api.esv.org/v3/passage/"+(isText?"text":"audio")+"/");
+  const upstream=new URL("https://api.esv.org/v3/passage/"+(isText?"text":"html")+"/");
   upstream.searchParams.set("q",ref.reference);
   if(isText){
    for(const [k,v] of Object.entries({"include-passage-references":"false","include-verse-numbers":"true","include-first-verse-numbers":"true","include-footnotes":"false","include-footnote-body":"false","include-headings":"false","include-short-copyright":"false","include-copyright":"true"}))upstream.searchParams.set(k,v);
+  }else{
+   for(const [k,v] of Object.entries({"include-passage-references":"true","include-audio-link":"true","attach-audio-link-to":"passage","include-headings":"false","include-footnotes":"false","include-footnote-body":"false","include-crossrefs":"false","include-short-copyright":"true","include-copyright":"false"}))upstream.searchParams.set(k,v);
   }
   // Never follow redirects with the Authorization header.
-  const response=await fetcher(upstream.href,{method:"GET",headers:{Authorization:"Token "+env.ESV_API_KEY,Accept:isText?"application/json":"audio/mpeg"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(12000)});
+  const response=await fetcher(upstream.href,{method:"GET",headers:{Authorization:"Token "+env.ESV_API_KEY,Accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(12000)});
   if(response.status===429)return json({error:"REQUEST_LIMIT"},429,origin,{"Retry-After":"60"});
-  if(!isText){
-   const audio=[301,302,303,307,308].includes(response.status)?audioResult(response.headers.get("Location"),ref):null;
-   if(!audio)return json({error:"AUDIO_UNAVAILABLE"},502,origin);
-   return json({reference:ref.reference,...audio},200,origin);
-  }
-  if(!response.ok||!response.headers.get("Content-Type")?.toLowerCase().includes("application/json"))return json({error:"TEXT_UNAVAILABLE"},502,origin);
+  const unavailable=isText?"TEXT_UNAVAILABLE":"AUDIO_UNAVAILABLE";
+  if(!response.ok||!response.headers.get("Content-Type")?.toLowerCase().includes("application/json"))return json({error:unavailable},502,origin);
   const length=Number(response.headers.get("Content-Length")||0);
-  if(length>262144)return json({error:"TEXT_UNAVAILABLE"},502,origin);
+  if(length>262144)return json({error:unavailable},502,origin);
   // Bound the response even when the upstream omits Content-Length.
-  const reader=response.body?.getReader();if(!reader)return json({error:"TEXT_UNAVAILABLE"},502,origin);
+  const reader=response.body?.getReader();if(!reader)return json({error:unavailable},502,origin);
   let size=0,parts=[];
-  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>262144){await reader.cancel();return json({error:"TEXT_UNAVAILABLE"},502,origin);}parts.push(value);}
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>262144){await reader.cancel();return json({error:unavailable},502,origin);}parts.push(value);}
   const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
   const data=JSON.parse(new TextDecoder().decode(bytes)),range=data?.parsed?.[0],passage=data?.passages?.[0];
   if(!Array.isArray(data?.parsed)||data.parsed.length!==1||!Array.isArray(range)||range.length!==2||!validRange(ref,range[0],range[1])||!Array.isArray(data.passages)||data.passages.length!==1||typeof passage!=="string"||!passage.trim()||typeof data.canonical!=="string"||data.canonical.length>100)return json({error:"PASSAGE_MISMATCH"},502,origin);
+  if(!isText){
+   const audio=htmlAudioResult(passage,ref,range[0],range[1]);
+   if(!audio)return json({error:"AUDIO_UNAVAILABLE"},502,origin);
+   return json({reference:ref.reference,...audio},200,origin);
+  }
   return json({reference:ref.reference,canonical:data.canonical,start:range[0],end:range[1],text:passage},200,origin);
  }catch{return json({error:"ESV_UNAVAILABLE"},503,origin);}
 }
