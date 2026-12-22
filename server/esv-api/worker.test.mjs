@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {parseReference,validRange,audioResult,reserve,ESVBudget,handle} from "./worker.mjs";
+import {parseReference,validRange,audioResult,htmlAudioResult,reserve,ESVBudget,handle} from "./worker.mjs";
 const ref=parseReference("John 11:35");assert.equal(ref.chapterId,43011);
 assert.ok(validRange(ref,43011035,43011035));
 assert.equal(validRange(ref,43011034,43011035),false);
@@ -7,6 +7,15 @@ for(const q of ["John 0","John 22","John 1-3","John 1:1; Genesis 1","John 1:1-17
 assert.ok(parseReference("Psalms 119"));assert.ok(parseReference("2 John 1:1-6"));
 assert.ok(audioResult("https://audio.esv.org/hw/43011035-43011035.mp3",ref));
 for(const location of ["https://evil.test/hw/43011035-43011035.mp3","https://audio.esv.org.evil.test/hw/43011035-43011035.mp3","https://audio.esv.org/hw/43011036-43011036.mp3","https://audio.esv.org/hw/43011035-43011035.mp3?token=secret","http://audio.esv.org/hw/43011035-43011035.mp3"])assert.equal(audioResult(location,ref),null);
+const audioLink='<h2 class="extra_text">Synthetic heading <small><a class="mp3link" href="https://audio.esv.org/hw/43011035-43011035.mp3" type="audio/mpeg">Listen</a></small></h2>';
+assert.equal(htmlAudioResult(audioLink,ref,43011035,43011035)?.audioUrl,"https://audio.esv.org/hw/43011035-43011035.mp3");
+assert.equal(htmlAudioResult(audioLink.replace('class="mp3link"','class="other"'),ref,43011035,43011035),null);
+assert.equal(htmlAudioResult(audioLink.replace('audio.esv.org','evil.test'),ref,43011035,43011035),null);
+assert.equal(htmlAudioResult(audioLink.replace('43011035-43011035','43011035-43011036'),ref,43011035,43011035),null);
+assert.equal(htmlAudioResult(audioLink+audioLink,ref,43011035,43011035),null);
+assert.equal(htmlAudioResult(audioLink,ref,43011034,43011035),null);
+const chapterRef=parseReference("John 11");
+assert.equal(htmlAudioResult(audioLink,chapterRef,43011001,43011057),null);
 let state;const now=1800000000000;
 for(let i=0;i<45;i++){state=reserve(state,now);assert.ok(state);}
 assert.equal(reserve(state,now),null);assert.equal(reserve(state,now+60000),null);assert.ok(reserve(state,now+120000));assert.equal(reserve(state,now-60000),null);
@@ -18,7 +27,10 @@ const env={ESV_API_KEY:"synthetic-secret",ESV_API_ENABLED:"true",ESV_BUDGET:{idF
 const req=(path,origin="https://edwardfelicia.github.io")=>new Request("https://worker.test"+path,{headers:{Origin:origin}});
 const fake=async(url,opts)=>{
  calls++;assert.equal(new URL(url).origin,"https://api.esv.org");assert.equal(opts.headers.Authorization,"Token synthetic-secret");assert.equal(opts.redirect,"manual");assert.equal(opts.cache,"no-store");
- if(url.includes("/audio/"))return new Response(null,{status:302,headers:{Location:"https://audio.esv.org/hw/43011035-43011035.mp3"}});
+ if(url.includes("/html/")){
+  assert.equal(opts.headers.Accept,"application/json");assert.equal(new URL(url).searchParams.get("include-audio-link"),"true");assert.equal(new URL(url).searchParams.get("attach-audio-link-to"),"passage");
+  return Response.json({canonical:"John 11:35",parsed:[[43011035,43011035]],passages:[audioLink]});
+ }
  assert.equal(new URL(url).searchParams.get("include-copyright"),"true");
  return Response.json({canonical:"John 11:35",parsed:[[43011035,43011035]],passages:["[35] Synthetic fixture (ESV)"]});
 };
@@ -32,10 +44,14 @@ const text=await handle(req("/v1/text?q=John+11:35"),env,fake);
 assert.equal(text.status,200);assert.match(text.headers.get("Cache-Control"),/no-store/);assert.equal(text.headers.get("Access-Control-Allow-Origin"),"https://edwardfelicia.github.io");
 assert.equal((await text.json()).text,"[35] Synthetic fixture (ESV)");
 const audio=await handle(req("/v1/audio?q=John+11:35"),env,fake);
-assert.equal(audio.status,200);assert.equal((await audio.json()).audioUrl,"https://audio.esv.org/hw/43011035-43011035.mp3");
+assert.equal(audio.status,200);assert.deepEqual(await audio.json(),{reference:"John 11:35",audioUrl:"https://audio.esv.org/hw/43011035-43011035.mp3",start:43011035,end:43011035});
 assert.equal(calls,2);assert.equal(budget,2);
 const reject=await handle(req("/v1/audio?q=John+11:35"),env,async()=>new Response(null,{status:302,headers:{Location:"https://evil.test/secret"}}));
 assert.equal(reject.status,502);
+const invalidLink=await handle(req("/v1/audio?q=John+11:35"),env,async()=>Response.json({canonical:"John 11:35",parsed:[[43011035,43011035]],passages:[audioLink.replace("audio.esv.org","evil.test")]}));
+assert.equal(invalidLink.status,502);
+const mismatchedMeta=await handle(req("/v1/audio?q=John+11:35"),env,async()=>Response.json({canonical:"Other",parsed:[[43011036,43011036]],passages:[audioLink]}));
+assert.equal(mismatchedMeta.status,502);
 const mismatch=await handle(req("/v1/text?q=John+11:35"),env,async()=>Response.json({canonical:"Other",parsed:[[43011036,43011036]],passages:["Synthetic"]}));
 assert.equal(mismatch.status,502);
 const denied=await handle(req("/v1/text?q=John+11:35"),{...env,ESV_BUDGET:{idFromName:n=>n,get:()=>({fetch:async()=>new Response(null,{status:429})})}},fake);
