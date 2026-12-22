@@ -551,7 +551,7 @@ async function officialEsv(browser){
   await context.route(gateway+"/v1/**",async route=>{
    const u=new URL(route.request().url()),q=u.searchParams.get("q");requests.push({path:u.pathname,q});
    const audio=u.pathname.endsWith("/audio");
-   await route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"},body:JSON.stringify({reference:q,canonical:"John 11:35",start:43011035,end:43011035,...(audio?{audioUrl:"https://audio.esv.org/hw/43011035-43011035.mp3"}:{text:"[35] Synthetic ESV fixture. (ESV)"})})});
+   await route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"},body:JSON.stringify({reference:q,canonical:"John 11:35",start:43011035,end:43011035,...(audio?{audioUrl:"https://audio.esv.org/nested/hw/43011035-43011035.mp3"}:{text:"[35] Synthetic ESV fixture. (ESV)"})})});
   });
   // Translation is intentionally in the compact reader settings sheet.
   await finish(p);
@@ -570,7 +570,7 @@ async function officialEsv(browser){
   assert.equal(await p.locator('#reader-bible-audio [data-ra="selection"]').isEnabled(),false);
   await click(p,'.esv-official-player button');
   await p.locator(".esv-audio").waitFor({state:"attached"});
-  assert.equal(await p.locator(".esv-audio").getAttribute("src"),"https://audio.esv.org/hw/43011035-43011035.mp3");
+  assert.equal(await p.locator(".esv-audio").getAttribute("src"),"https://audio.esv.org/nested/hw/43011035-43011035.mp3");
   assert.deepEqual(requests,[{path:"/v1/text",q:"John 11:35"},{path:"/v1/audio",q:"John 11:35"}]);
   assert.equal(await p.evaluate(()=>Object.values(localStorage).some(s=>String(s).includes("Synthetic ESV fixture"))),false);
   await fits(p,"Online ESV at folded width");

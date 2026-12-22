@@ -15,7 +15,7 @@
  function sameBounds(a,b){return a.reference===b.reference&&a.start===b.start&&a.end===b.end;}
  function audioUrl(value,start,end){
   try{
-   const u=new URL(value),m=/^\/[a-zA-Z0-9_-]{1,32}\/(\d{8})-(\d{8})\.mp3$/.exec(u.pathname);
+   const u=new URL(value),m=/^\/(?:[a-zA-Z0-9_-]{1,64}\/){1,8}(\d{8})-(\d{8})\.mp3$/.exec(u.pathname);
    if(u.origin==="https://audio.esv.org"&&!u.username&&!u.password&&!u.search&&!u.hash&&m&&Number(m[1])===start&&Number(m[2])===end)return u.href;
   }catch{}
   return null;

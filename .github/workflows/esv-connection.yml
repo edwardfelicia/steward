@@ -21,7 +21,7 @@ jobs:
             console.log("Health HTTP status:",health.status);
             if(!health.ok)throw Error("Health unavailable");
             const status=await health.json();
-            if(status?.service!=="steward-esv-api"||status?.protocol!==1||status?.ready!==true||status?.revision!=="audio-diagnostic-v1")throw Error("Not ready for this diagnostic revision");
+            if(status?.service!=="steward-esv-api"||status?.protocol!==1||status?.ready!==true||status?.revision!=="audio-path-v2")throw Error("Not ready for this diagnostic revision");
             console.log("Worker readiness: PASS");
             // Only verify status and reference metadata. Never print, persist,
             // upload, or send publisher text or recordings to a model.
@@ -45,8 +45,17 @@ jobs:
               throw Error("Audio unavailable");
             }
             const recording=await a.json();
-            if(a.headers.get("access-control-allow-origin")!==headers.Origin||recording.reference!==ref||recording.start!==data.start||recording.end!==data.end||new URL(recording.audioUrl).origin!=="https://audio.esv.org")throw Error("Audio metadata mismatch");
+            const audio=new URL(recording.audioUrl),match=/^\/(?:[a-zA-Z0-9_-]{1,64}\/){1,8}(\d{8})-(\d{8})\.mp3$/.exec(audio.pathname);
+            if(a.headers.get("access-control-allow-origin")!==headers.Origin||recording.reference!==ref||recording.start!==data.start||recording.end!==data.end||audio.origin!=="https://audio.esv.org"||audio.username||audio.password||audio.search||audio.hash||!match||Number(match[1])!==data.start||Number(match[2])!==data.end)throw Error("Audio metadata mismatch");
             console.log("Matching official audio metadata: PASS");
+            // Verify actual media response without recording or retaining the body.
+            stage="media";
+            const media=await fetch(audio.href,{...opts,headers:{Range:"bytes=0-1023"},signal:AbortSignal.timeout(15000)});
+            console.log("Media HTTP status:",media.status);
+            const valid=(media.status===200||media.status===206)&&/^audio\/(?:mpeg|mp3)(?:;|$)/i.test(media.headers.get("Content-Type")||"");
+            await media.body?.cancel();
+            if(!valid)throw Error("Official media unavailable");
+            console.log("Official MP3 response: PASS");
           } catch {
             // Do not echo raw upstream response, errors or content.
             console.error("ESV connection acceptance failed at:",stage);
