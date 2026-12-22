@@ -557,7 +557,7 @@
   function setEsvButton(code){
     const b=document.getElementById("bible-esv-online");
     if(b){b.hidden=code!=="ESV"||!window.StewardESV;b.textContent=esvOnline?"Use my offline ESV":"Read & listen online";b.dataset.bibleAction=esvOnline?"esv-offline":"esv-online";}
-    dialog.classList.toggle("esv-official-mode",esvOnline&&code==="ESV");
+    dialog.classList?.toggle("esv-official-mode",esvOnline&&code==="ESV");
   }
   async function renderOfficialEsv(ticket){
     const api=window.StewardESV;
@@ -604,7 +604,9 @@
       if(plan.next!==null){const b=action("Next verses","esv-part");b.dataset.offset=String(plan.next);paging.append(b);}
       const attribution=node("div","bible-attribution");
       const link=node("a","worship-link","ESV.org");link.href="https://www.esv.org/";link.target="_blank";link.rel="noopener noreferrer";
-      attribution.append(node("p","","Official English Standard Version text and recordings, supplied by Crossway."),link);
+      const copyright=node("details","esv-copyright");
+      copyright.append(node("summary","","ESV copyright and usage"),node("p","","Scripture quotations marked ESV are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. The ESV text may not be quoted in any publication made available to the public by a Creative Commons license. The ESV may not be translated into any other language."),node("p","","Users may not copy or download more than 500 verses of the ESV Bible or more than one half of any book of the ESV Bible."));
+      attribution.append(node("p","","Official English Standard Version text and recordings, supplied by Crossway."),link,copyright);
       textHost.replaceChildren(header,player,text,paging,attribution);
       statusHost.textContent="ESV · Online reading and official audio";
       // No call to setContent, no extracted speech blocks and no cache.
