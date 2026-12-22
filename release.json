@@ -10,7 +10,9 @@
       "changes": [
         "Use straightforward personal-copy and file-format language for Bible, book and saved-audio imports, help and private backups. Existing DRM checks, confirmation prompts, encryption and public-library permissions are unchanged."
       ],
-      "prs": []
+      "prs": [
+        72
+      ]
     },
     {
       "version": 66,
@@ -763,5 +765,5 @@
       ]
     }
   ],
-  "displayVersion": "1.2.0"
+  "displayVersion": "1.2.1"
 }
