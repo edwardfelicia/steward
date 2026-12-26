@@ -30,7 +30,8 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v68";
+  const SHELL_CACHE = "steward-shell-v69";
+  const WEB_CACHE = "steward-web-bible-v1";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";
   let readerTools=null;
@@ -870,82 +871,81 @@
     renderSettings();if(readerActive)render();
     bridge.notice?.(code+" structured Bible saved on this device ("+books.length+" books).");
   }
-  async function verifyOffline() {
+  const offlineJobs={BSB:{running:false,message:"",failed:false},WEB:{running:false,message:"",failed:false}};
+  function webPath(path){return typeof path==="string"&&/^assets\/bibles\/webu-[a-zA-Z0-9_-]+\.json$/.test(path);}
+  function offlineState(code){
+    const job=offlineJobs[code],button=$(code==="BSB"?"bible-save-offline":"bible-install-web"),line=$(code==="BSB"?"bible-offline-status":"bible-web-status");
+    if(button){button.disabled=job.running;button.textContent=job.running?"Saving offline…":(job.failed?"Retry ":"Save ")+(code==="BSB"?"BSB offline":"WEB Updated offline");}
+    if(line&&job.message)line.textContent=job.message;
+    if(code==="WEB"&&job.running&&$("bible-remove-web"))$("bible-remove-web").disabled=true;
+  }
+  async function hasFiles(cacheName,paths){
     if(!window.caches)return false;
+    const cache=await window.caches.open(cacheName);
+    const found=await Promise.all(paths.map(x=>cache.match(url(x))));
+    return found.every(r=>r?.ok);
+  }
+  async function bsbFiles(){
     const m=await loadManifest();
-    const paths=["assets/bibles/manifest.json",...new Set(m.books.map(b=>b.file))];
-    const found=await Promise.all(paths.map(x=>window.caches.match(url(x))));
-    return found.every(Boolean);
+    return ["assets/bibles/manifest.json",...new Set(m.books.map(b=>b.file))];
   }
-  async function ensureOffline() {
-    const button=$("bible-save-offline");
-    if(button)button.disabled=true;
-    const line=$("bible-offline-status");
-    try {
-      if(!window.caches)throw new Error("Offline caching isn't supported in this browser.");
-      const m=await loadManifest();
-      const files=["assets/bibles/manifest.json",...new Set(m.books.map(b=>b.file))];
-      const cache=await window.caches.open(SHELL_CACHE);
-      for(let i=0;i<files.length;i++){
-        const target=url(files[i]);
-        if(line)line.textContent="Saving BSB for offline reading… "+(i+1)+"/"+files.length;
-        if(await cache.match(target))continue;
-        const response=await fetch(target);
-        if(!response.ok)throw new Error("Could not download "+files[i]);
-        await cache.put(target,response);
-      }
-      if(!await verifyOffline())throw new Error("Offline download could not be verified.");
-      if(line)line.textContent="✓ Entire BSB ready offline on this device (66 books).";
-    }catch(e){
-      if(line)line.textContent="Offline download incomplete: "+e.message;
-    }finally{
-      if(button)button.disabled=false;
-      renderSettings();
-    }
+  async function verifyOffline(){return hasFiles(SHELL_CACHE,await bsbFiles());}
+  async function webFiles(){
+    const index=await loadWebManifest(),files=["assets/bibles/webu-manifest.json",...new Set(index.books.map(b=>b.file))];
+    if(!files.every(webPath))throw Error("WEB Updated file index is invalid.");
+    return files;
   }
-  async function webFiles() {
-    const index=await loadWebManifest();
-    return ["assets/bibles/webu-manifest.json",...new Set(index.books.map(b=>b.file))];
-  }
-  async function verifyWebOffline() {
-    if(!window.caches)return false;
-    const files=await webFiles();
-    const results=await Promise.all(files.map(file=>window.caches.match(url(file))));
-    return results.every(Boolean);
-  }
-  async function installWebOffline() {
-    const button=$("bible-install-web"),line=$("bible-web-status");
-    if(button)button.disabled=true;
+  async function verifyWebOffline(){return hasFiles(WEB_CACHE,await webFiles());}
+  async function savePublicOffline(code){
+    const job=offlineJobs[code];if(job.running)return;
+    job.running=true;job.failed=false;job.message="Checking "+code+" offline files…";offlineState(code);
+    const task=window.StewardActivity?.start("Downloading "+code+" offline Bible","activity");
+    const okText=code==="BSB"?"✓ Entire BSB ready offline on this device (66 books).":"✓ WEB Updated ready offline (66 books).";
     try{
-      if(!window.caches)throw new Error("Offline cache unavailable in this browser.");
-      const files=await webFiles();
-      const cache=await window.caches.open(SHELL_CACHE);
+      if(!window.caches)throw Error("Offline caching is not supported in this browser.");
+      const files=await (code==="BSB"?bsbFiles():webFiles()),cache=await window.caches.open(code==="BSB"?SHELL_CACHE:WEB_CACHE);
       for(let i=0;i<files.length;i++){
-        const target=url(files[i]);
-        if(line)line.textContent="Downloading WEB Updated "+(i+1)+"/"+files.length+"…";
-        if(await cache.match(target))continue;
-        const response=await fetch(target);
-        if(!response.ok)throw new Error("Could not download "+files[i]+".");
+        job.message="Saving "+code+" offline: "+(i+1)+"/"+files.length+" files…";offlineState(code);
+        window.StewardActivity?.progress(task,Math.round(i/files.length*95));
+        const target=url(files[i]),hit=await cache.match(target);
+        if(hit?.ok)continue;
+        const response=await fetch(target,{signal:AbortSignal.timeout(60000)});
+        if(!response.ok)throw Error("A Bible file could not download (HTTP "+response.status+").");
         await cache.put(target,response);
       }
-      if(!await verifyWebOffline())throw new Error("WEB offline files could not be verified.");
-      if(line)line.textContent="✓ WEB Updated ready offline (66 books).";
-      bridge.notice?.("WEB Updated saved offline.");
+      if(!await hasFiles(code==="BSB"?SHELL_CACHE:WEB_CACHE,files))throw Error("Offline files could not be verified.");
+      job.message=okText;window.StewardActivity?.progress(task,100);
+      window.StewardActivity?.finish(task,code+" offline Bible ready","All expected public Bible files are available on this device.","activity");
     }catch(e){
-      if(line)line.textContent="WEB offline download incomplete: "+e.message;
-      bridge.notice?.("WEB Updated download: "+e.message);
+      const reason=e.name==="QuotaExceededError"?"Browser storage is full.":e.name==="TimeoutError"?"Connection stalled.":e instanceof TypeError?"Network connection failed.":e.message;
+      job.failed=true;job.message="Offline download incomplete: "+reason+" Completed files are kept. Retry when connected.";
+      window.StewardActivity?.finish(task,code+" download needs attention","Open Bible translation settings to retry. Completed files are kept.","activity");
     }finally{
-      if(button)button.disabled=false;
-      renderSettings();
-      if(readerActive&&preference()==="WEB")render();
+      job.running=false;renderSettings();
+      if(code==="WEB"&&readerActive&&preference()==="WEB")render();
     }
   }
-  async function removeWebOffline() {
-    if(!window.confirm("Remove WEB Updated offline files from this device? BSB remains installed."))return;
-    const files=await webFiles();
-    const cache=await window.caches.open(SHELL_CACHE);
-    for(const path of files){await cache.delete(url(path));chunkCache.delete(path);}
-    renderSettings();bridge.notice?.("WEB Updated offline pack removed.");
+  async function ensureOffline(){return savePublicOffline("BSB");}
+  async function installWebOffline(){return savePublicOffline("WEB");}
+  async function removeWebOffline(){
+    if(offlineJobs.WEB.running||!window.confirm("Remove WEB Updated offline files from this device? BSB remains installed."))return;
+    try{
+      if(!window.caches)throw Error("Offline caching is not supported.");
+      // Remove only public WEB entries, including legacy copies, so an old
+      // shell can never make removed files appear installed again.
+      for(const name of await window.caches.keys()){
+        if(name!==WEB_CACHE&&!/^steward-shell-v\d+$/.test(name))continue;
+        const cache=await window.caches.open(name);
+        for(const request of await cache.keys()){
+          const u=new URL(request.url),root=new URL("./",document.baseURI);
+          if(u.origin===root.origin&&u.pathname.startsWith(root.pathname)&&webPath(u.pathname.slice(root.pathname.length)))await cache.delete(request);
+        }
+      }
+      for(const path of chunkCache.keys())if(webPath(path))chunkCache.delete(path);
+      webManifestPromise=undefined;
+      offlineJobs.WEB.message="WEB Updated offline pack removed.";offlineJobs.WEB.failed=false;
+      renderSettings();bridge.notice?.("WEB Updated offline pack removed.");
+    }catch(e){offlineJobs.WEB.message="WEB removal incomplete: "+e.message;renderSettings();}
   }
 
   function selectHtml(id) {
@@ -996,24 +996,25 @@
         <a href="https://www.thomasnelsonbibles.com/" target="_blank" rel="noopener noreferrer">NKJV</a>.
         Buying a file does not guarantee it is exportable or app-importable.</p>`;
     if (scrollPosition !== null) window.scrollTo({ top: scrollPosition, behavior: "instant" });
+    offlineState("BSB");offlineState("WEB");
     verifyOffline().then(yes=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-offline-status");
-      if(line)line.textContent=yes?"✓ Complete 66-book BSB available offline.":
+      if(line&&!offlineJobs.BSB.message)line.textContent=yes?"✓ Complete 66-book BSB available offline.":
         "Tap Save BSB offline while connected to download missing volumes.";
     }).catch(()=>{
       if(id!==offlineStatusTicket)return;
-      const line=$("bible-offline-status");if(line)line.textContent="Offline availability not yet verified.";
+      const line=$("bible-offline-status");if(line&&!offlineJobs.BSB.message)line.textContent="Offline availability not yet verified.";
     });
     verifyWebOffline().then(yes=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-web-status");
-      if(line)line.textContent=yes?"✓ Complete 66-book WEB Updated ready offline.":
+      if(line&&!offlineJobs.WEB.message)line.textContent=yes?"✓ Complete 66-book WEB Updated ready offline.":
         "Not fully installed. Tap Save WEB Updated offline while connected.";
-      const remove=$("bible-remove-web");if(remove)remove.hidden=!yes;
+      const remove=$("bible-remove-web");if(remove){remove.hidden=!yes&&!offlineJobs.WEB.failed;remove.disabled=offlineJobs.WEB.running;}
     }).catch(e=>{
       if(id!==offlineStatusTicket)return;
-      const line=$("bible-web-status");if(line)line.textContent="WEB pack not yet available: "+e.message;
+      const line=$("bible-web-status");if(line&&!offlineJobs.WEB.message)line.textContent="WEB pack not yet available: "+e.message;
     });
     if(!PUBLIC.has(code)){
       const token=accountToken();

@@ -34,7 +34,25 @@ async function waitSaved(page){await page.waitForFunction(()=>window.StewardSave
 try{
  const a=await setup(),p=a.page;await bible(p);const before=await p.evaluate(()=>JSON.stringify(StewardBridge.snapshot()));
  assert.equal(await p.evaluate(()=>StewardSavedAudio.list().length),0,'no automatic storage');
- await gear(p);await p.locator('#reader-bible-audio [data-saved="save"]').click();await waitSaved(p);
+ await gear(p);
+ await p.evaluate(()=>{window.__renderDelay=600;});
+ const saveButton=p.locator('#reader-bible-audio [data-saved="save"]'),savedStatus=p.locator('#reader-bible-audio [data-saved-status]');
+ await saveButton.click();
+ await p.waitForFunction(()=>StewardReaderAudio.snapshot().state==='preparing');
+ await p.locator('#reader-bible-audio [data-saved-progress]').waitFor({state:'visible'});
+ await p.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden;});
+ await p.waitForFunction(()=>/paused or interrupted/i.test(document.querySelector('#reader-bible-audio [data-saved-status]').textContent));
+ assert.equal(await saveButton.isEnabled(),true,'background interruption must not leave Save disabled');
+ assert.equal(await p.evaluate(()=>StewardSavedAudio.list().length),0);
+ await p.evaluate(()=>{window.__renderDelay=20;});
+ await saveButton.click();await waitSaved(p);
+ await p.waitForFunction(()=>/Saved and verified on this device/.test(document.querySelector('#reader-bible-audio [data-saved-status]').textContent));
+ assert.equal(await p.locator('#reader-bible-audio [data-saved-progress]').inputValue(),'100');
+ assert.match(await p.locator('#reader-bible-audio [data-saved-detail]').textContent(),/stored.*verified audio/);
+ const savedRenders=await p.evaluate(()=>__renders);
+ await saveButton.click();
+ await p.waitForFunction(()=>/Saved and verified on this device/.test(document.querySelector('#reader-bible-audio [data-saved-status]').textContent)&&!document.querySelector('#reader-bible-audio [data-saved="save"]').disabled);
+ assert.equal(await p.evaluate(()=>__renders),savedRenders,'verify existing narration without another synthesis');
  assert.equal(await p.evaluate(()=>StewardReaderAudio.snapshot().state),'ready','saving never autoplays');
  assert.equal(await p.evaluate(()=>JSON.stringify(StewardBridge.snapshot())),before,'saving cannot mark read');
  const first=await p.evaluate(()=>StewardSavedAudio.list()[0]);assert.equal(first.voice,'am_michael');assert.ok(first.bytes>44);
@@ -70,7 +88,7 @@ try{
  await p.screenshot({path:'test-output/saved-bible-voice-360.png',fullPage:true});
  await p.locator('#reader-bible-audio [data-transfer-narration] > summary').click();
  const downloadPromise=p.waitForEvent('download');await p.locator('#reader-bible-audio [data-saved="export"]').click();const download=await downloadPromise;
- const downloaded=await download.path(),file=fs.readFileSync(downloaded);assert.equal(file.subarray(0,8).toString(),'STWAUD1\n');
+ const downloaded=await download.path(),file=fs.readFileSync(downloaded);assert.equal(file.subarray(0,8).toString(),'STWAUD1\n');assert.match(await p.locator('#reader-bible-audio [data-saved-status]').textContent(),/Download requested/);
  const length=file.readUInt32LE(8),manifest=JSON.parse(file.subarray(12,12+length));assert.ok(!JSON.stringify(manifest).includes('beginning'),'no source text in manifest');assert.ok(!('owner'in manifest),'no account identifiers in transfer');
  const b=await setup(true),q=b.page;await bible(q);await gear(q);
  await q.locator('#reader-bible-audio [data-saved-file]').setInputFiles({name:'original.steward-audio',mimeType:'application/octet-stream',buffer:file});await waitSaved(q);

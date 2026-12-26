@@ -4,7 +4,7 @@ const {chromium}=require('playwright'),http=require('node:http'),fs=require('nod
 const original=fs.readFileSync('sw.js','utf8'),releaseUI=fs.readFileSync("release-info.js","utf8");let version=45;
 const server=http.createServer((req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;res.setHeader('Cache-Control','no-store');
- if(path==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(original.replace(/const CACHE_NAME = "steward-shell-v\d+";/,'const CACHE_NAME = "steward-shell-v'+version+'";').replace(/const RELEASE=\d+,/,'const RELEASE='+version+',').replace(/const PRELOAD = \[[\s\S]*?\];/,'const PRELOAD = ["./","./index.html","./release.json","./dummy.js","./release-info.js"];').replace(' const request=event.request;if(request.method!=="GET")return;',' const request=event.request;if(request.method!=="GET")return; if(new URL(request.url).searchParams.has("fixture-network"))return;'));return;}
+ if(path==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(original.replace(/const CACHE_NAME = "steward-shell-v\d+";/,'const CACHE_NAME = "steward-shell-v'+version+'";').replace(/const RELEASE=\d+,/,'const RELEASE='+version+',').replace('WEB_CACHE_RELEASE=69','WEB_CACHE_RELEASE=46').replace(/const PRELOAD = \[[\s\S]*?\];/,'const PRELOAD = ["./","./index.html","./release.json","./dummy.js","./release-info.js"];').replace(' const request=event.request;if(request.method!=="GET")return;',' const request=event.request;if(request.method!=="GET")return; if(new URL(request.url).searchParams.has("fixture-network"))return;'));return;}
  if(path==='/release.json'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({version,history:[{version,date:"2026-12-19",title:"Synthetic update",changes:["Test staged install"],prs:[]}]}));return;}
  if(path==='/release-info.js'){res.setHeader('Content-Type','text/javascript');res.end(releaseUI);return;}
  if(path==='/dummy.js'){res.setHeader('Content-Type','text/javascript');res.end('window.dummyVersion='+version+';');return;}
@@ -17,6 +17,7 @@ const server=http.createServer((req,res)=>{
  async function request(p,v){return p.evaluate(async v=>{const r=await navigator.serviceWorker.getRegistration(),w=r.waiting||r.active;return new Promise((resolve,reject)=>{const ch=new MessageChannel(),t=setTimeout(()=>reject(Error('worker did not answer')),10000);ch.port1.onmessage=e=>{clearTimeout(t);ch.port1.close();resolve(e.data);};w.postMessage({type:'STEWARD_APPLY_RELEASE',version:v},[ch.port2]);});},v);}
  try{
   let p=await ctx.newPage();await p.goto(url);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);await assertVersion(p,45);
+  await p.evaluate(async()=>{const cache=await caches.open('steward-shell-v45');await cache.put(new URL('./assets/bibles/webu-01.json',location.href),new Response('synthetic-public-web',{headers:{'Content-Type':'application/json'}}));});
   version=46;await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();});
   await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting);
   assert.equal(await p.evaluate(async()=> (await (await fetch('./release.json?latest=1')).json()).version),46);
@@ -60,6 +61,8 @@ const server=http.createServer((req,res)=>{
   await p.locator('#release-install-reload').click();await assertVersion(p,46);
   await p.reload();await assertVersion(p,46);
   await ctx.setOffline(true);await p.reload();await assertVersion(p,46);
+  assert.equal(await p.evaluate(async()=>await (await fetch('./assets/bibles/webu-01.json')).text()),'synthetic-public-web','old WEB cache migrated to the new release');
+  assert.equal(await p.evaluate(async()=>await (await (await caches.open('steward-web-bible-v1')).match(new URL('./assets/bibles/webu-01.json',location.href))).text()),'synthetic-public-web','WEB data lives outside the versioned shell');
   // Desktop web follows the stable release without an Update now choice.
   const web=await browser.newContext();
   try{
