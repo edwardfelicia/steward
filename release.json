@@ -1,6 +1,21 @@
 {
-  "version": 68,
+  "version": 69,
   "history": [
+    {
+      "version": 69,
+      "displayVersion": "1.3.1",
+      "date": "2026-12-26",
+      "title": "Reliable narration saves and offline downloads",
+      "priority": "normal",
+      "changes": [
+        "See narration preparation progress, stored size, storage checks and a clear retry after an interrupted save. Verify saved audio by reading it back; follow tasks in Activity.",
+        "Keep downloaded public WEB Bible files through app updates, report incomplete downloads, and reuse verified natural voice files with clearer failure and retry messages. Cancelling a voice repair before confirmation keeps installed voices.",
+        "Export messages distinguish a browser download request from a confirmed file save. Official ESV remains online-only; personal files and private Drive archives stay separate."
+      ],
+      "prs": [
+        74
+      ]
+    },
     {
       "version": 68,
       "displayVersion": "1.3.0",
@@ -779,5 +794,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.0"
+  "displayVersion": "1.3.1"
 }
