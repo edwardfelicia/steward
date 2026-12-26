@@ -71,8 +71,9 @@ function driveNotice(){
 function voiceNotice(){
  const d=window.StewardNeuralSpeech?.status?.();if(!d)return;
  if(previousVoice?.installing&&!d.installing){
-  if(d.installed)post('voices-ready:'+Date.now(),'Natural voices downloaded','The verified voice pack is ready for local narration.','activity');
-  else post('voices-paused:'+Date.now(),'Voice download stopped','Open Playback to retry when ready.','activity',false,true);
+  if(d.downloadOutcome==='ready')post('voices-ready:'+Date.now(),'Natural voices downloaded','The verified voice pack is ready for local narration.','activity');
+  else if(d.downloadOutcome==='error')post('voices-paused:'+Date.now(),'Voice download needs attention',d.notice||'Open Playback to retry when ready.','activity',false,true);
+  else if(d.downloadOutcome==='cancelled'&&!d.installed)post('voices-paused:'+Date.now(),'Voice download stopped','Open Playback to retry; completed verified files are kept.','activity',false,true);
  }
  previousVoice=d;schedule();
 }
@@ -170,7 +171,7 @@ function render(){
  if(d?.active)entries.push({label:'Archiving saved narration to Drive'});
  if(d?.bookBusy)entries.push({label:'Checking or archiving book files'});if(d?.receiving)entries.push({label:'Syncing books and saved audio'});
  if(d?.connecting)entries.push({label:'Checking Drive connection'});
- if(v?.installing)entries.push({label:'Downloading natural voices',progress:v.progress});
+ if(v?.installing)entries.push({label:v.totalBytes?'Downloading natural voices · '+(v.downloadedBytes/1000000).toFixed(1)+' / '+(v.totalBytes/1000000).toFixed(1)+' MB':'Checking natural voice files',progress:v.progress});
  if(d?.connected&&window.StewardActivity?.metered())entries.push({label:'Automatic uploads deferred on detected metered network'});
  for(const t of entries){const row=node('div',undefined,'activity-item'),label=node('div',t.label);if(t.progress!=null){const bar=node('progress');bar.max=100;bar.value=t.progress;label.append(bar);}row.append(label);live.append(row);}
  $('activity-live-status').textContent=entries.length?'Transfers and tasks may pause when your browser suspends.':'No active transfers. Preparation tasks are shown below.';

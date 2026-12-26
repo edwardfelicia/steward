@@ -1000,6 +1000,7 @@
     verifyOffline().then(yes=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-offline-status");
+      if(!yes&&!offlineJobs.BSB.running&&offlineJobs.BSB.message.startsWith("✓"))offlineJobs.BSB.message="";
       if(line&&!offlineJobs.BSB.message)line.textContent=yes?"✓ Complete 66-book BSB available offline.":
         "Tap Save BSB offline while connected to download missing volumes.";
     }).catch(()=>{
@@ -1009,6 +1010,7 @@
     verifyWebOffline().then(yes=>{
       if(id!==offlineStatusTicket)return;
       const line=$("bible-web-status");
+      if(!yes&&!offlineJobs.WEB.running&&offlineJobs.WEB.message.startsWith("✓"))offlineJobs.WEB.message="";
       if(line&&!offlineJobs.WEB.message)line.textContent=yes?"✓ Complete 66-book WEB Updated ready offline.":
         "Not fully installed. Tap Save WEB Updated offline while connected.";
       const remove=$("bible-remove-web");if(remove){remove.hidden=!yes&&!offlineJobs.WEB.failed;remove.disabled=offlineJobs.WEB.running;}

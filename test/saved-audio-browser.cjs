@@ -36,7 +36,7 @@ try{
  assert.equal(await p.evaluate(()=>StewardSavedAudio.list().length),0,'no automatic storage');
  await gear(p);
  await p.evaluate(()=>{window.__renderDelay=600;});
- const saveButton=p.locator('#reader-bible-audio [data-saved="save"]'),savedStatus=p.locator('#reader-bible-audio [data-saved-status]');
+ const saveButton=p.locator('#reader-bible-audio [data-saved="save"]');
  await saveButton.click();
  await p.waitForFunction(()=>StewardReaderAudio.snapshot().state==='preparing');
  await p.locator('#reader-bible-audio [data-saved-progress]').waitFor({state:'visible'});
@@ -47,7 +47,7 @@ try{
  await p.evaluate(()=>{window.__renderDelay=20;});
  await saveButton.click();await waitSaved(p);
  await p.waitForFunction(()=>/Saved and verified on this device/.test(document.querySelector('#reader-bible-audio [data-saved-status]').textContent));
- assert.equal(await p.locator('#reader-bible-audio [data-saved-progress]').inputValue(),'100');
+ assert.equal(await p.locator('#reader-bible-audio [data-saved-progress]').evaluate(el=>el.value),100);
  assert.match(await p.locator('#reader-bible-audio [data-saved-detail]').textContent(),/stored.*verified audio/);
  const savedRenders=await p.evaluate(()=>__renders);
  await saveButton.click();

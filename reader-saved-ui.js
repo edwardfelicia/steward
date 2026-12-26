@@ -21,7 +21,7 @@ function mount({controls,kind,getSource}){
  controls.querySelector('.reader-audio-bar').after(badge);
  const $=s=>host.querySelector(s),button=k=>$('[data-saved="'+k+'"]');
  let revision=0,lookupRun=0,record=null,cloudMatch=null,doc=null,voice='',pending=null,busy=false,ownerEpoch=store.status().epoch;
- let oldVoice=audio.snapshot().voice?.key||'',writing=false,startingSave=false,visibleCount=30,statusPinned=false;
+ let oldVoice=audio.snapshot().voice?.key||'',writing=false,startingSave=false,visibleCount=30,statusPinned=false,saveFailed=false,verifiedId='';
  let wholeVoice='',wholeBook='',wholeEpoch=-1,wholeOptions='';
  const message=text=>{if($('[data-saved-status]').textContent!==text)$('[data-saved-status]').textContent=text;};
  function detail(text){const el=$('[data-saved-detail]');el.hidden=!text;if(el.textContent!==text)el.textContent=text;}
@@ -37,10 +37,12 @@ function mount({controls,kind,getSource}){
  }
  function endSave(request,error,bytes){
   if(pending!==request)return;
-  pending=null;busy=writing=false;statusPinned=true;
+  pending=null;busy=writing=false;statusPinned=true;saveFailed=!!error;
   const progress=$('[data-saved-progress]');progress.hidden=!!error;progress.value=error?0:100;
   if(error){
-   message((error.message||String(error))+' Tap Retry save when ready.');
+   const reason=error.message||String(error);
+   if(/damaged|missing|invalid narration|does not match/i.test(reason)&&record){verifiedId='';message(reason+' Remove only this damaged recording from Saved audio on this device, then retry.');}
+   else message(reason+' Tap Retry save when ready.');
    detail('Earlier recordings are kept. Unfinished audio may still be available in this reading.');
    window.StewardActivity?.finish(request.task,'Narration save needs attention','Open the same reading and retry from Saved audio. Existing recordings are kept.','activity');
   }else{
@@ -76,12 +78,12 @@ function mount({controls,kind,getSource}){
   driveView();
   const ready=store.status().available;
   button('save').disabled=busy||!doc||!voice||!ready;
-  button('save').textContent=busy&&pending?(writing?'Verifying save…':pending.phase==='checking'?'Checking storage…':'Preparing narration…'):statusPinned&&!record?'Retry save':record?'Verify saved narration':'Prepare & save on this device';
+  button('save').textContent=busy&&pending?(writing?'Verifying save…':pending.phase==='checking'?'Checking storage…':'Preparing narration…'):saveFailed?'Retry save':record?'Verify saved narration':'Prepare & save on this device';
   button('import').disabled=busy||!doc||!ready;
   button('export').disabled=busy||!record||!ready;
   button('cancel').hidden=!pending||writing;
   $('[data-saved-voice-help]').hidden=!doc||!!voice;
-  badge.hidden=!record&&!cloudMatch;badge.textContent=record?'Audio ready - '+voiceName(record.voice):cloudMatch?'Drive audio available - '+voiceName(voice):'';
+  badge.hidden=!record&&!cloudMatch;badge.textContent=record?(verifiedId===record.id?'Audio verified - ':'Saved audio - ')+voiceName(record.voice):cloudMatch?'Drive audio available - '+voiceName(voice):'';
   wholeUI();
  }
  function wholeUI(){
@@ -144,7 +146,7 @@ function mount({controls,kind,getSource}){
   const next=currentDoc(),key=audio.snapshot().voice?.key||'';
   // Same-reading UI refreshes must not cancel a save or hide its progress.
   if(pending&&next?.key===pending.key&&key===pending.voiceKey&&store.status().epoch===ownerEpoch){doc=next;controlsState();return;}
-  cancel();statusPinned=false;detail('');doc=next;voice=key.startsWith('kokoro:')?key.split('|')[0].slice(7):'';oldVoice=key;
+  cancel();statusPinned=saveFailed=false;verifiedId='';detail('');doc=next;voice=key.startsWith('kokoro:')?key.split('|')[0].slice(7):'';oldVoice=key;
   message(!doc?'Open Bible text or an EPUB portion to save or import its narration.':!store.status().available?'Saved audio storage is unavailable until this account finishes starting.':!voice?'Saving requires a natural voice. Choose or download one in Playback, or import a matching narration file.':'Save a reading, import a matching file, or listen to an available Drive archive. Ordinary unsaved listening remains temporary.');
   library();void lookup();
  }
@@ -154,12 +156,12 @@ function mount({controls,kind,getSource}){
   if(!prepared||prepared.doc.key!==request.key||prepared.voice!==request.voice){endSave(request,Error('Preparation did not produce a complete matching recording.'));return;}
   writing=true;request.phase='writing';message('Saving narration and checking stored audio…');saveProgress(request,96,'All sections prepared · writing and verifying local storage');controlsState();
   try{
-   await store.save(prepared,()=>pending===request&&revision===request.revision);
+   const saved=await store.save(prepared,()=>pending===request&&revision===request.revision);
    if(pending!==request)return;
    const verified=await store.load(request.doc,request.voice);
    if(pending!==request)return;
    if(!verified||!verified.bytes)throw Error('The recording was written but could not be verified. Check saved audio storage.');
-   endSave(request,null,verified.bytes);
+   verifiedId=saved.id;endSave(request,null,verified.bytes);
   }catch(e){endSave(request,e);}
  }
  function observe(s){
@@ -187,7 +189,7 @@ function mount({controls,kind,getSource}){
   if(e.target.matches('[data-saved-limit]')){try{store.setLimit(Number(e.target.value));message('Storage limit updated. Existing recordings are never deleted automatically.');}catch(err){message(err.message);}return;}
   if(!e.target.matches('[data-saved-file]'))return;
   const file=e.target.files?.[0];e.target.value='';if(!file||!doc)return;
-  const wantedDoc=doc,n=++revision;busy=true;controlsState();message('Checking the narration file and matching it to this reading...');
+  const wantedDoc=doc,n=++revision;busy=true;statusPinned=saveFailed=false;$('[data-saved-progress]').hidden=true;detail('');controlsState();message('Checking the narration file and matching it to this reading...');
   try{
    const r=await store.importFile(file,wantedDoc,m=>window.confirm('Import '+voiceName(m.voice)+' narration ('+size(m.bytes)+') for this exact reading? It is saved on this device and will select this voice. If you enabled automatic Drive archives, it may also be encrypted and uploaded. Import audio for your personal use.'),()=>revision===n);
    if(revision!==n)return;busy=false;
@@ -198,7 +200,7 @@ function mount({controls,kind,getSource}){
  host.addEventListener('click',async e=>{
   const del=e.target.closest('[data-saved-delete]');
   if(del){const r=store.list().find(x=>x.id===del.dataset.savedDelete);if(r&&window.confirm('Delete saved narration for '+r.label+'? Your original book, notes and reading progress stay. Automatic receiving of audio for this book pauses on this device.')){
-   try{if(r.context?.bookId)await window.StewardLocalReader?.pauseBookQueue?.(r.context.bookId);await store.remove(r.id);message('Saved audio removed. Original files and progress are unchanged.');}catch(err){message(err.message);}}return;}
+   try{if(r.context?.bookId)await window.StewardLocalReader?.pauseBookQueue?.(r.context.bookId);await store.remove(r.id);if(verifiedId===r.id)verifiedId='';statusPinned=true;saveFailed=false;$('[data-saved-progress]').hidden=true;detail('');message('Saved audio removed. Original files and progress are unchanged.');}catch(err){message(err.message);}}return;}
   const action=e.target.closest('[data-saved]')?.dataset.saved;
   if(action==='more'){visibleCount+=30;library();return;}
   if(action==='refresh'){await store.refresh();refresh();return;}
@@ -209,13 +211,13 @@ function mount({controls,kind,getSource}){
   if(action==='whole-minimize'){window.StewardLocalReader.close();return;}
   if(action==='delete-book'){if(doc?.catalog?.bookId)manageBook(doc.catalog.bookId);return;}
   if(action==='import'){$('[data-saved-file]').click();return;}
-  if(action==='cancel'){if(writing)return;cancel('Narration save cancelled','Completed temporary audio may still be available in this reading.');audio.pause('Save preparation cancelled.');statusPinned=true;message('Save cancelled. Tap Retry save to reuse any temporary audio in this reading.');detail('Existing saved audio was kept.');controlsState();return;}
+  if(action==='cancel'){if(writing)return;cancel('Narration save cancelled','Completed temporary audio may still be available in this reading.');audio.pause('Save preparation cancelled.');statusPinned=saveFailed=true;message('Save cancelled. Tap Retry save to reuse any temporary audio in this reading.');detail('Existing saved audio was kept.');controlsState();return;}
   if(action==='save'){
    if(!doc||!voice||busy)return;
-   if(!window.confirm('Prepare and save this displayed reading as audio on this device? It can contain copyrighted source content. Use your personal copy, keep it private, and use a trusted device. Up to 64 MiB per reading. It stays local unless you enabled automatic private Drive archives.'))return;
+   if(!record&&!window.confirm('Prepare and save this displayed reading as audio on this device? It can contain copyrighted source content. Use your personal copy, keep it private, and use a trusted device. Up to 64 MiB per reading. It stays local unless you enabled automatic private Drive archives.'))return;
    const source=getSource(),n=++revision;
    const request={revision:n,key:doc.key,id:doc.id,doc,voice,voiceKey:audio.snapshot().voice.key,phase:'checking',task:window.StewardActivity?.start('Saving narration for offline listening','activity')};
-   pending=request;busy=true;statusPinned=false;
+   pending=request;busy=true;statusPinned=saveFailed=false;
    controlsState();message('Checking available storage and existing narration…');saveProgress(request,0,'Checking exact reading and selected voice');
    // This permission is advisory. Denial never prevents ordinary best-effort storage.
    try{navigator.storage?.persist?.().catch(()=>{});}catch{}
@@ -224,13 +226,13 @@ function mount({controls,kind,getSource}){
     if(pending!==request)return;
     const existing=await store.load(request.doc,request.voice);
     if(pending!==request)return;
-    if(existing){endSave(request,null,existing.bytes);return;}
+    if(existing){const meta=await store.lookup(request.doc,request.voice);if(pending!==request)return;verifiedId=meta?.id||'';endSave(request,null,existing.bytes);return;}
     const available=await store.space();
     if(pending!==request)return;
     if(available.available<48)throw Error('Saved audio storage is full. Increase the limit or free storage in Saved audio on this device.');
     const estimated=Math.min(64*1048576,Math.max(48,request.doc.words.length*16000));
     if(available.available<estimated&&!window.confirm('Approximately '+size(estimated)+' may be needed for this reading; '+size(available.available)+' is available. Try anyway? Existing saved audio will be kept.')){
-     cancel();statusPinned=true;message('Save not started. Free storage or choose a shorter reading.');detail(size(available.available)+' available');controlsState();return;
+     cancel();statusPinned=saveFailed=true;message('Save not started. Free storage or choose a shorter reading.');detail(size(available.available)+' available');controlsState();return;
     }
     request.phase='preparing';
     message('Preparing narration to save. Keep this reading open. You can cancel.');
@@ -242,7 +244,7 @@ function mount({controls,kind,getSource}){
   if(action==='export'){
    if(!record||!doc||busy)return;
    if(!window.confirm('Export this narration as a private .steward-audio file? It contains audible book/Bible content. Transfer only for your personal use; this action does not send it anywhere.'))return;
-   const n=++revision;busy=true;controlsState();message('Preparing your saved narration file...');
+   const n=++revision;busy=true;$('[data-saved-progress]').hidden=true;detail('');controlsState();message('Preparing your saved narration file...');
    try{const file=await store.exportFile(doc,voice);if(revision!==n)return;
     const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download='steward-'+voice+'-'+record.source.slice(0,12)+'.steward-audio';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     busy=false;statusPinned=true;message('Download requested. Check your browser Downloads or Files for the .steward-audio file.');detail(size(file.size)+' export package · the browser controls the final download location.');

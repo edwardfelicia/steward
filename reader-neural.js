@@ -5,7 +5,7 @@ const CACHE='steward-natural-voices-v1',KEY='steward.natural-voices.v1';
 const ROOT=new URL('./',document.baseURI),MANIFEST=new URL('vendor/kokoro/manifest.json',ROOT).href;
 const VOICES='af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis'.split(' ');
 const supported=Boolean(window.Worker&&window.Audio&&window.WebAssembly&&window.crypto?.subtle&&window.caches);
-let installed=false,installing=false,notice='',progress=0,aborter=null,worker=null,audio=null,objectURL=null,serial=0,current=null;
+let installed=false,installing=false,notice='',progress=0,downloadOutcome='',downloadedBytes=0,totalBytes=0,aborter=null,worker=null,audio=null,objectURL=null,serial=0,current=null;
 const ui=new Set();
 const stored=()=>{try{return localStorage.getItem(KEY)==='installed';}catch{return false;}};
 const save=value=>{try{value?localStorage.setItem(KEY,'installed'):localStorage.removeItem(KEY);}catch{}};
@@ -125,7 +125,7 @@ function speak(u){
 const hex=data=>Array.from(new Uint8Array(data),b=>b.toString(16).padStart(2,'0')).join('');
 async function install(){
   if(installing||!supported)return;
-  installing=true;progress=0;notice='Checking natural voice files…';aborter=new AbortController();update();
+  installing=true;progress=downloadedBytes=totalBytes=0;downloadOutcome='checking';notice='Checking natural voice files…';aborter=new AbortController();update();
   const controller=aborter;let timer=null,timedOut=false,accepted=false;
   const clear=()=>{clearTimeout(timer);timer=null;};
   const arm=()=>{clear();timer=setTimeout(()=>{timedOut=true;controller.abort();},45000);};
@@ -145,11 +145,11 @@ async function install(){
       seen.add(url.href);files.push({f,url});
     }
     const total=files.reduce((n,x)=>n+x.f.bytes,0);
-    if(total!==manifest.bytes||total>200000000)throw failure('The voice package size does not match its index.');
-    if(!window.confirm('Download or verify the natural voice pack ('+Math.ceil(total/1000000)+' MB)? Use Wi-Fi. Verified files already on this device are reused. Public model files come from Hugging Face; your book text is not uploaded.')){notice=installed?'Existing natural voices kept. Download not started.':'Download not started.';return;}
-    accepted=true;window.StewardLocalReader?.suspendQueue?.();installed=false;previewCache.clear();save(false);update();
+    if(total!==manifest.bytes||total>200000000)throw failure('The voice package size does not match its index.');totalBytes=total;
+    if(!window.confirm('Download or verify the natural voice pack ('+Math.ceil(total/1000000)+' MB)? Use Wi-Fi. Verified files already on this device are reused. Public model files come from Hugging Face; your book text is not uploaded.')){downloadOutcome='cancelled';notice=installed?'Existing natural voices kept. Download not started.':'Download not started.';return;}
+    accepted=true;downloadOutcome='downloading';window.StewardLocalReader?.suspendQueue?.();installed=false;previewCache.clear();save(false);update();
     const cache=await caches.open(CACHE);let done=0;
-    const display=(n)=>{const pct=Math.min(99,Math.round(n/total*100));const next='Downloading and verifying natural voices: '+pct+'% · '+(n/1000000).toFixed(1)+' / '+(total/1000000).toFixed(1)+' MB';
+    const display=(n)=>{downloadedBytes=n;const pct=Math.min(99,Math.round(n/total*100));const next='Downloading and verifying natural voices: '+pct+'% · '+(n/1000000).toFixed(1)+' / '+(total/1000000).toFixed(1)+' MB';
       if(progress!==pct||notice!==next){progress=pct;notice=next;update();}
     };
     for(const {f,url} of files){
@@ -178,11 +178,11 @@ async function install(){
     }
     stopped();
     await cache.put(MANIFEST,new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/json'}}));
-    installed=true;save(true);progress=100;notice='Natural voices installed and verified. Michael (American English) is the recommended default.';
+    installed=true;save(true);progress=100;downloadOutcome='ready';notice='Natural voices installed and verified. Michael (American English) is the recommended default.';
     // Installation never replaces an explicitly chosen voice. Automatic selects Michael.
   }catch(error){
     const why=timedOut?'Connection stalled during a voice download.':error.name==='AbortError'?'Download cancelled.':error.name==='QuotaExceededError'?'Browser storage is full.':error instanceof TypeError?'Network connection failed.':error.message||'Voice download could not finish.';
-    notice=why+' '+(accepted?'Verified files already downloaded are kept. Retry when ready.':'Existing installed voices have not been changed.');
+    downloadOutcome=error.name==='AbortError'&&!timedOut?'cancelled':'error';notice=why+' '+(accepted?'Verified files already downloaded are kept. Retry when ready.':'Existing installed voices have not been changed.');
   }finally{clear();installing=false;aborter=null;update();}
 }
 async function remove(){
@@ -207,5 +207,5 @@ function mount(controls){
 if(supported&&stored())(async()=>{try{const cache=await caches.open(CACHE),r=await cache.match(MANIFEST);if(r){const m=await r.json();let complete=m.version===1;for(const f of m.files||[]){if(!await cache.match(new URL(f.url,ROOT).href)){complete=false;break;}}installed=complete;}}
   catch{}finally{if(!installed)save(false);update();}})();
 window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,previewVoices,speak,render,renderPreview,previewText:PREVIEW_TEXT,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
-  cancelDownload:()=>aborter?.abort(),status:()=>({installed,installing,progress,notice})});
+  cancelDownload:()=>aborter?.abort(),status:()=>({installed,installing,progress,notice,downloadOutcome,downloadedBytes,totalBytes})});
 })();
