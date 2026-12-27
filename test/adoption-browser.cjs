@@ -263,6 +263,20 @@ async function bibleOnly(browser){
   await p.locator("#bible-default-translation").selectOption(priorBible);
   await click(p,'[data-settings-menu]');await click(p,'[data-settings-category="sync"]');
   await visible(p,"#screen-storage");await visible(p,"#cloud-panel");
+  await p.evaluate(()=>{
+   let granted=false;window.__storageRequests=0;
+   Object.defineProperty(navigator,'storage',{configurable:true,value:{estimate:async()=>({usage:120*1048576,quota:200*1048576}),persisted:async()=>granted,persist:async()=>{window.__storageRequests++;granted=window.__storageRequests===2;return granted;}}});
+  });
+  await click(p,"#storage-check-capacity");
+  await p.waitForFunction(()=>document.getElementById("storage-capacity-status").textContent.includes("80.0 MiB"));
+  assert.match(await p.locator("#storage-capacity-status").textContent(),/Large downloads may not fit/);
+  assert.equal(await p.evaluate(()=>window.__storageRequests),0,"reading storage status does not request persistence");
+  await click(p,"#storage-protect");
+  await p.waitForFunction(()=>document.getElementById("storage-protection-status").textContent.includes("did not grant"));
+  await click(p,"#storage-protect");
+  await p.waitForFunction(()=>document.getElementById("storage-protection-status").textContent.includes("protection is on"));
+  assert.equal(await p.evaluate(()=>window.__storageRequests),2);
+  await fits(p,"Storage controls on folded phone");
   assert.equal(await p.locator('[data-settings-category="books-audio"]').count(),0);
   await click(p,'[data-settings-menu]');await click(p,'[data-settings-category="help"]');
   await click(p,'#screen-settings [data-tab="updates"]');

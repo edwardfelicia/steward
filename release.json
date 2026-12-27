@@ -1,6 +1,21 @@
 {
-  "version": 73,
+  "version": 74,
   "history": [
+    {
+      "version": 74,
+      "displayVersion": "1.3.6",
+      "date": "2026-12-27",
+      "title": "Storage awareness and safer voice-pack repair",
+      "priority": "normal",
+      "changes": [
+        "Check approximate browser storage capacity and ask for optional storage protection. It can reduce automatic eviction, but is not a backup and may be denied by the browser.",
+        "Keep healthy installed natural voices available while checking their files. Interrupting verification does not automatically mark the pack uninstalled.",
+        "If a missing or invalid voice file is found, stop advertising an incomplete pack, keep verified files, and reuse them when the repair is retried."
+      ],
+      "prs": [
+        79
+      ]
+    },
     {
       "version": 73,
       "displayVersion": "1.3.5",
@@ -854,5 +869,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.5"
+  "displayVersion": "1.3.6"
 }
