@@ -388,7 +388,9 @@
 
   const accountDialog=$("account-plan-recovery"),accountStatus=$("account-plan-recovery-status");
   function blockAccount(detail){
-    accountBlocked=true;initialized=false;clearRetry(true);
+    accountBlocked=true;initialized=false;vaultKey=null;vaultMode="checking";clearRetry(true);
+    if(unsubscribe){unsubscribe();unsubscribe=null;}
+    window.__stewardNarrationOwner=undefined;window.dispatchEvent?.(new Event("steward:narration-owner"));
     window.StewardPairing?.disconnect?.();
     void window.StewardPrivacy?.connect?.(null);
     window.StewardReaderAudio?.reset?.({forget:true,hideMediaTitles:true});
@@ -436,7 +438,7 @@
   });
 
   signOutButton.addEventListener('click', async () => {
-    if (!firebaseAuth || !firebaseSignOut || !user || deleting || uploading || vaultBusy) return;
+    if (!firebaseAuth || !firebaseSignOut || !user || deleting || uploading || vaultBusy||accountBlocked) return;
     const keepDevice=vaultMode==="choice"&&baseRevision==="missing",uid=user.uid,session=authSerial;
     if (bridge.hasUnsavedPlan?.()||(pending&&!keepDevice)) {
       window.alert('Some changes have not reached the cloud. Reconnect and wait for sync before signing out.');
