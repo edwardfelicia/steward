@@ -117,7 +117,45 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popover.hidden){e.
 window.addEventListener('resize',positionPopover);window.addEventListener('scroll',positionPopover,{passive:true});
 function placeQueue(){const panel=$('narration-queue'),holder=$('activity-queue');if(!panel||!holder)return;const open=!$('screen-activity').hidden;if(open&&panel.parentNode!==holder){holder.append(panel);panel.open=true;}else if(!open&&panel.parentNode===holder){document.body.append(panel);panel.open=false;}}
 const mib=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
+// Browser quota estimates are approximate and cover this website, not the
+// whole phone. No account identifiers, filenames or storage data leave it.
+let capacityBusy=false,capacityCheckedAt=0,protectionBusy=false,protectionRequested=false;
+async function checkCapacity(force=false){
+ const status=$('storage-capacity-status'),protection=$('storage-protection-status'),check=$('storage-check-capacity'),protect=$('storage-protect');
+ if(!status||capacityBusy||protectionBusy||(!force&&capacityCheckedAt&&Date.now()-capacityCheckedAt<30000))return;
+ capacityBusy=true;if(check)check.disabled=true;if(protect)protect.disabled=true;
+ try{
+  let estimate=null;try{estimate=await navigator.storage?.estimate?.();}catch{}
+  const usage=estimate?.usage,quota=estimate?.quota;
+  if(Number.isFinite(usage)&&Number.isFinite(quota)&&usage>=0&&quota>0){
+   const remaining=Math.max(0,quota-usage);
+   status.textContent='About '+mib(remaining)+' available to Steward in this browser ('+mib(usage)+' used of '+mib(quota)+'). '+(remaining<150*1048576?'Large downloads may not fit. ':'')+'This is an estimate, not the phone’s total free storage.';
+  }else status.textContent='This browser does not provide a reliable storage estimate. Check device storage before large downloads.';
+  let persisted=null;try{persisted=await navigator.storage?.persisted?.();}catch{}
+  if(protect)protect.hidden=persisted===true||typeof navigator.storage?.persist!=='function';
+  if(protection){
+   if(persisted===true)protection.textContent='Browser storage protection is on. It reduces automatic eviction, but cannot prevent manual removal. Keep private backups.';
+   else if(!protectionRequested)protection.textContent=typeof navigator.storage?.persist==='function'?'You can ask the browser to protect local files from automatic eviction. This is optional, free and not a backup.':'Storage protection is unavailable here. Keep private backups and check important offline copies.';
+  }
+ }finally{
+  capacityCheckedAt=Date.now();capacityBusy=false;
+  if(check)check.disabled=false;if(protect)protect.disabled=false;
+ }
+}
+async function requestStorageProtection(){
+ const status=$('storage-protection-status'),button=$('storage-protect');
+ if(protectionBusy||capacityBusy||typeof navigator.storage?.persist!=='function')return;
+ protectionBusy=true;protectionRequested=true;if(button)button.disabled=true;
+ try{
+  const granted=await navigator.storage.persist();
+  if(status)status.textContent=granted?'The browser accepted storage protection. Keep private backups; manual removal is still possible.':'The browser did not grant storage protection. Existing files are kept; maintain private backups.';
+ }catch{if(status)status.textContent='Storage protection could not be requested. Existing files are unchanged; keep private backups.';}
+ finally{protectionBusy=false;if(button)button.disabled=false;await checkCapacity(true);}
+}
+$('storage-check-capacity')?.addEventListener('click',()=>void checkCapacity(true));
+$('storage-protect')?.addEventListener('click',()=>void requestStorageProtection());
 function renderStorage(){
+ void checkCapacity();
  const d=window.StewardDriveArchive?.status?.(),s=window.StewardSavedAudio?.status?.();
  if(!d)return;
  $('storage-drive-status').textContent=d.connecting||d.recovering?'Connecting…':d.connected?(d.paused||d.bookPaused?'Needs attention':d.receiving||d.active||d.bookBusy?'Syncing…':'Connected'):d.previouslyVerified?'Needs attention — reconnect Drive':'Not connected';

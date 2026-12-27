@@ -123,10 +123,23 @@ function speak(u){
   }).catch(()=>{if(token===serial)u.onerror?.({error:'synthesis-failed'});});
 }
 const hex=data=>Array.from(new Uint8Array(data),b=>b.toString(16).padStart(2,'0')).join('');
+function validateManifest(manifest){
+ if(manifest?.version!==1||!Array.isArray(manifest.files)||!manifest.files.length||manifest.files.length>80)throw Error('The voice file index is invalid.');
+ const files=[],seen=new Set();
+ for(const f of manifest.files){
+  const url=new URL(f.url,ROOT),local=url.origin===ROOT.origin&&url.pathname.startsWith(new URL('vendor/kokoro/',ROOT).pathname);
+  const model=url.origin==='https://huggingface.co'&&url.pathname.startsWith('/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/468588286ebb2dd77c25b9771e5d165896538cce/');
+  if((!local&&!model)||url.search||url.hash||url.username||url.password||seen.has(url.href)||!Number.isSafeInteger(f.bytes)||f.bytes<1||f.bytes>100000000||!/^[a-f0-9]{64}$/.test(f.sha256))throw Error('The voice file index is invalid.');
+  seen.add(url.href);files.push({f,url});
+ }
+ const total=files.reduce((n,x)=>n+x.f.bytes,0);
+ if(total!==manifest.bytes||total>200000000)throw Error('The voice package size does not match its index.');
+ return {files,total};
+}
 async function install(){
   if(installing||!supported)return;
   installing=true;progress=downloadedBytes=totalBytes=0;downloadOutcome='checking';notice='Checking natural voice files…';aborter=new AbortController();update();
-  const controller=aborter;let timer=null,timedOut=false,accepted=false;
+  const controller=aborter;let timer=null,timedOut=false,accepted=false,incomplete=false;
   const clear=()=>{clearTimeout(timer);timer=null;};
   const arm=()=>{clear();timer=setTimeout(()=>{timedOut=true;controller.abort();},45000);};
   const stopped=()=>controller.signal.throwIfAborted();
@@ -136,31 +149,33 @@ async function install(){
     const response=await fetch(MANIFEST,{cache:'no-cache',signal:controller.signal,credentials:'omit'});
     if(!response.ok)throw failure('Voice index unavailable (HTTP '+response.status+').');
     const manifest=await response.json();clear();stopped();
-    if(manifest.version!==1||!Array.isArray(manifest.files)||!manifest.files.length||manifest.files.length>80)throw failure('The voice file index is invalid.');
-    const files=[],seen=new Set();
-    for(const f of manifest.files){
-      const url=new URL(f.url,ROOT),local=url.origin===ROOT.origin&&url.pathname.startsWith(new URL('vendor/kokoro/',ROOT).pathname);
-      const model=url.origin==='https://huggingface.co'&&url.pathname.startsWith('/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/468588286ebb2dd77c25b9771e5d165896538cce/');
-      if((!local&&!model)||url.search||url.hash||url.username||url.password||seen.has(url.href)||!Number.isSafeInteger(f.bytes)||f.bytes<1||f.bytes>100000000||!/^[a-f0-9]{64}$/.test(f.sha256))throw failure('The voice file index is invalid.');
-      seen.add(url.href);files.push({f,url});
-    }
-    const total=files.reduce((n,x)=>n+x.f.bytes,0);
-    if(total!==manifest.bytes||total>200000000)throw failure('The voice package size does not match its index.');totalBytes=total;
+    const {files,total}=validateManifest(manifest);totalBytes=total;
     if(!window.confirm('Download or verify the natural voice pack ('+Math.ceil(total/1000000)+' MB)? Use Wi-Fi. Verified files already on this device are reused. Public model files come from Hugging Face; your book text is not uploaded.')){downloadOutcome='cancelled';notice=installed?'Existing natural voices kept. Download not started.':'Download not started.';return;}
-    accepted=true;downloadOutcome='downloading';window.StewardLocalReader?.suspendQueue?.();installed=false;previewCache.clear();save(false);update();
+    accepted=true;downloadOutcome='downloading';update();
     const cache=await caches.open(CACHE);let done=0;
+    // Verification of an otherwise available pack must not stop playback or
+    // clear its marker. Only a known missing or invalid file invalidates it.
+    async function markIncomplete(){
+      if(incomplete)return;incomplete=true;
+      if(installed){window.StewardLocalReader?.suspendQueue?.();dispose();}
+      installed=false;previewCache.clear();save(false);update();
+      await cache.delete(MANIFEST);
+    }
     const display=(n)=>{downloadedBytes=n;const pct=Math.min(99,Math.round(n/total*100));const next='Downloading and verifying natural voices: '+pct+'% · '+(n/1000000).toFixed(1)+' / '+(total/1000000).toFixed(1)+' MB';
       if(progress!==pct||notice!==next){progress=pct;notice=next;update();}
     };
     for(const {f,url} of files){
       stopped();
       let data=null;const previous=await cache.match(url.href);
-      if(previous){
+      if(previous?.ok){
         const candidate=await previous.arrayBuffer();
         if(candidate.byteLength===f.bytes&&hex(await crypto.subtle.digest('SHA-256',candidate))===f.sha256)data=candidate;
-        else await cache.delete(url.href); // Do not let the service worker serve a known corrupt cached file.
       }
+      stopped();
       if(!data){
+        await markIncomplete();
+        if(previous)await cache.delete(url.href); // Do not serve known invalid cached data.
+        stopped();
         let free=null;try{const e=await navigator.storage?.estimate?.();if(Number.isFinite(e?.quota)&&Number.isFinite(e?.usage))free=Math.max(0,e.quota-e.usage);}catch{}
         if(free!==null&&free<f.bytes)throw failure('Not enough browser storage for the next voice file. Free storage and retry.');
         display(done);arm();
@@ -182,11 +197,12 @@ async function install(){
     // Installation never replaces an explicitly chosen voice. Automatic selects Michael.
   }catch(error){
     const why=timedOut?'Connection stalled during a voice download.':error.name==='AbortError'?'Download cancelled.':error.name==='QuotaExceededError'?'Browser storage is full.':error instanceof TypeError?'Network connection failed.':error.message||'Voice download could not finish.';
-    downloadOutcome=error.name==='AbortError'&&!timedOut?'cancelled':'error';notice=why+' '+(accepted?'Verified files already downloaded are kept. Retry when ready.':'Existing installed voices have not been changed.');
+    downloadOutcome=error.name==='AbortError'&&!timedOut?'cancelled':'error';notice=why+' '+(incomplete||accepted&&!installed?'Verified files already downloaded are kept. Retry when ready.':accepted?'Existing pack was not changed; verification did not finish.':'Existing installed voices have not been changed.');
   }finally{clear();installing=false;aborter=null;update();}
 }
 async function remove(){
-  window.StewardLocalReader?.suspendQueue?.();aborter?.abort();dispose();previewCache.clear();installed=false;save(false);await caches.delete(CACHE);notice='Natural voice pack removed from this device.';window.StewardReaderAudio?.reset();window.StewardReaderAudio?.setPreferences({voice:''});update();
+  if(installing)return false;
+  window.StewardLocalReader?.suspendQueue?.();dispose();previewCache.clear();installed=false;save(false);await caches.delete(CACHE);notice='Natural voice pack removed from this device.';window.StewardReaderAudio?.reset();window.StewardReaderAudio?.setPreferences({voice:''});update();
 }
 function mount(controls){
   const target=controls.querySelector('.reader-settings-scroll');if(!target)return;
@@ -204,7 +220,7 @@ function mount(controls){
   };ui.add(render);render();
 }
 // A marker is not proof of a complete pack; verify cached entries before offering voices.
-if(supported&&stored())(async()=>{try{const cache=await caches.open(CACHE),r=await cache.match(MANIFEST);if(r){const m=await r.json();let complete=m.version===1;for(const f of m.files||[]){if(!await cache.match(new URL(f.url,ROOT).href)){complete=false;break;}}installed=complete;}}
+if(supported&&stored())(async()=>{try{const cache=await caches.open(CACHE),r=await cache.match(MANIFEST);if(r?.ok){const {files}=validateManifest(await r.json());let complete=true;for(const {url} of files){if(!(await cache.match(url.href))?.ok){complete=false;break;}}installed=complete;}}
   catch{}finally{if(!installed)save(false);update();}})();
 window.StewardNeuralSpeech=Object.freeze({supported,voices:voiceList,previewVoices,speak,render,renderPreview,previewText:PREVIEW_TEXT,warmup,createBatchRenderer,cancelGeneration:invalidate,cancel,dispose,install,remove,mount,wav,
   cancelDownload:()=>aborter?.abort(),status:()=>({installed,installing,progress,notice,downloadOutcome,downloadedBytes,totalBytes})});

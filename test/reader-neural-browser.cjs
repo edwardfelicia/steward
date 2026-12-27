@@ -39,6 +39,39 @@ const server=http.createServer((req,res)=>{if(new URL(req.url,'http://localhost'
   await page.locator('#reader-bible-audio [data-neural-install]').click();
   await page.waitForFunction(()=>!StewardNeuralSpeech.status().installing);
   assert.equal(await page.evaluate(()=>StewardNeuralSpeech.status().installed),true,'declining a repair must preserve the installed voice pack');
+  // Hold the first cache lookup in an accepted verification, then cancel.
+  // No model bytes or installed marker should be removed before a real defect.
+  const cancelled=await page.evaluate(async()=>{
+   const cache=await caches.open('steward-natural-voices-v1'),manifestURL=new URL('vendor/kokoro/manifest.json',document.baseURI).href;
+   const manifest=await (await cache.match(manifestURL)).json(),first=new URL(manifest.files[0].url,document.baseURI).href;
+   const original=Cache.prototype.match,confirm=window.confirm;
+   let entered,resume,held=false;const start=new Promise(r=>entered=r),gate=new Promise(r=>resume=r);
+   Cache.prototype.match=async function(url,...args){if(url===first&&!held){held=true;entered();await gate;}return original.call(this,url,...args);};
+   window.confirm=()=>true;
+   try{
+    const work=StewardNeuralSpeech.install();
+    if(!await Promise.race([start.then(()=>true),work.then(()=>false)]))throw Error('Repair did not enter cache verification');
+    const during=StewardNeuralSpeech.status().installed;
+    StewardNeuralSpeech.cancelDownload();resume();await work;
+    return {during,after:StewardNeuralSpeech.status().installed,outcome:StewardNeuralSpeech.status().downloadOutcome,marker:localStorage.getItem('steward.natural-voices.v1')};
+   }finally{resume();Cache.prototype.match=original;window.confirm=confirm;}
+  });
+  assert.deepEqual(cancelled,{during:true,after:true,outcome:'cancelled',marker:'installed'},'cancelled verification preserves healthy installed voices');
+  // Simulate one missing asset and a failed fetch. A known-incomplete pack
+  // must no longer be advertised; other verified bytes remain available.
+  const interrupted=await page.evaluate(async()=>{
+   const cache=await caches.open('steward-natural-voices-v1'),manifestURL=new URL('vendor/kokoro/manifest.json',document.baseURI).href;
+   const manifest=await (await cache.match(manifestURL)).json(),first=new URL(manifest.files[0].url,document.baseURI).href;
+   const original=Cache.prototype.match,fetcher=window.fetch,confirm=window.confirm;
+   Cache.prototype.match=async function(url,...args){return url===first?undefined:original.call(this,url,...args);};
+   window.fetch=(url,...args)=>url===first?Promise.reject(new TypeError('Synthetic offline repair')):fetcher.call(window,url,...args);
+   window.confirm=()=>true;
+   try{await StewardNeuralSpeech.install();return {installed:StewardNeuralSpeech.status().installed,outcome:StewardNeuralSpeech.status().downloadOutcome,marker:localStorage.getItem('steward.natural-voices.v1')};}
+   finally{Cache.prototype.match=original;window.fetch=fetcher;window.confirm=confirm;}
+  });
+  assert.deepEqual(interrupted,{installed:false,outcome:'error',marker:null},'known incomplete pack is not advertised after interrupted repair');
+  await page.evaluate(()=>StewardNeuralSpeech.install());
+  assert.equal(await page.evaluate(()=>StewardNeuralSpeech.status().installed),true,'retry reuses the verified cached files');
   assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Michael/);
   await page.locator('#reader-bible-settings [data-reader-settings-close]').click();
   const beforeState=await page.evaluate(()=>JSON.stringify(window.StewardBridge.snapshot()));
