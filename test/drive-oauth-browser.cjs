@@ -66,7 +66,7 @@ const server=http.createServer((req,res)=>{
    const mode=()=>p().state();
    const legacy=()=>({accessToken:'legacy-test-token',expiresAt:Date.now()+45*60000,ownerKey:'synthetic-owner-key',verified:true,valid,markVerified(){},rememberToken:async()=>true,...StewardDriveArchive.envelope(key,uid,valid)});
    const renewed=async options=>{const r=await p().connect(options);return {...r,ownerKey:'synthetic-owner-key',...StewardDriveArchive.envelope(key,uid,r.valid)};};
-   const remember=()=>valid()&&localStorage.getItem('synthetic-remember')==='1'&&(!mode()||['off','active'].includes(mode()));
+   const remember=()=>valid()&&StewardDriveOAuthSession.rememberAllowed(mode(),localStorage.getItem('synthetic-remember'),true);
    window.StewardDriveAuth={
     available:valid,previouslyVerified:valid,canRememberSession:valid,rememberSessionEnabled:remember,
     setRememberSession:v=>localStorage.setItem('synthetic-remember',v?'1':'0'),
@@ -103,12 +103,21 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(async now=>{window.__now=now;await StewardDriveArchive.refresh(true);},now);
   assert.equal(tokenCalls,previous+1,'Renew before the former access-token expiry');
   assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}).includes('renewable-test-')),false);
+  await page.evaluate(()=>localStorage.removeItem('synthetic-remember'));
   await page.reload();await initialize();
   await page.waitForFunction(()=>StewardDriveArchive.status().connected&&!StewardDriveArchive.status().connecting);
   assert.equal(await page.evaluate(()=>StewardDriveAuth.pilotState().mode),'active');assert.equal(consentCalls,0);
+  assert.equal(await page.evaluate(()=>StewardDriveArchive.status().authorizationKind),'renewable');
   await page.evaluate(()=>{window.__unlocked=false;window.dispatchEvent(new Event('steward:drive-auth'));});
   assert.equal(await page.evaluate(()=>StewardDriveArchive.status().connected),false);
-  await page.evaluate(()=>{window.__unlocked=true;return StewardDriveArchive.disconnect();});
+  await page.evaluate(()=>{window.__unlocked=true;window.dispatchEvent(new Event('steward:drive-auth'));});
+  await page.waitForFunction(()=>StewardDriveArchive.status().connected&&!StewardDriveArchive.status().connecting);
+  assert.equal(consentCalls,0,'Temporary private-sync interruption must recover without consent');
+  await page.evaluate(()=>StewardDriveArchive.holdForUpdate());
+  await page.reload();await initialize();
+  await page.waitForFunction(()=>StewardDriveArchive.status().connected&&!StewardDriveArchive.status().connecting);
+  assert.equal(consentCalls,0,'Update reload must restore verified renewable grant');
+  await page.evaluate(()=>StewardDriveArchive.disconnect());
   assert.equal(disconnectCalls,1);assert.equal(grant,false);
   assert.equal(await page.evaluate(()=>StewardDriveAuth.pilotState().mode),'off');
   assert.equal(probes,2);assert.ok([...files.values()].filter(f=>f.appProperties.stewardArchive==='steward-drive-probe-v1').every(f=>f.trashed));

@@ -24,6 +24,8 @@
   if (!bridge || !signInButton || !headerSignInButton || !inviteSignInButton ||
       !headerAccountButton || !headerAccountLabel || !invite ||
       !inviteDismissButton || !signOutButton) return;
+  // Never authenticate or sync an empty placeholder for an unreadable plan.
+  if(bridge.storageBlocked?.())return;
   const signInButtons = [signInButton, headerSignInButton, inviteSignInButton];
 
   const OWNER_KEY = 'steward.cloud.owner';
@@ -43,7 +45,17 @@
   let pending = false;
   let uploading = false;
   let changeSerial = 0;
-  let pendingTimer = null;
+  let pendingTimer = null, retryCount=0, accountBlocked=false, listenerFailed=false;
+  const RETRY_DELAYS=[2000,5000,15000,30000];
+  const retryable=e=>["unavailable","deadline-exceeded","aborted","internal","auth/network-request-failed"].includes(String(e?.code||"").replace(/^firestore\//,""));
+  function clearRetry(reset=false){clearTimeout(pendingTimer);pendingTimer=null;if(reset)retryCount=0;}
+  function scheduleRetry(e,session,operation){
+    if(!retryable(e)||!navigator.onLine||!user||accountBlocked||conflict||deleting||deletedAccount||retryCount>=RETRY_DELAYS.length)return false;
+    const uid=user.uid,delay=RETRY_DELAYS[retryCount++];
+    clearRetry();
+    pendingTimer=setTimeout(()=>{pendingTimer=null;if(current(uid,session)&&!accountBlocked&&!conflict&&navigator.onLine)operation();},delay);
+    return true;
+  }
   let baseRevision=null,conflict=null;
   let deleting=false,deletedAccount=false;
   const vault=window.StewardVault;
@@ -84,7 +96,7 @@
       }
     }
   }
-  const vaultEligible=()=>Boolean(user&&vaultCap&&vault?.available?.()&&!deleting&&!deletedAccount&&!vaultBusy&&!uploading&&!conflict&&navigator.onLine&&((vaultMode==="plain"&&initialized&&!pending)||(vaultMode==="choice"&&baseRevision==="missing")));
+  const vaultEligible=()=>Boolean(!bridge.hasUnsavedPlan?.()&&user&&vaultCap&&vault?.available?.()&&!deleting&&!deletedAccount&&!vaultBusy&&!uploading&&!conflict&&navigator.onLine&&((vaultMode==="plain"&&initialized&&!pending)||(vaultMode==="choice"&&baseRevision==="missing")));
   const inviteKey=(uid,mode)=>"steward.cloud.private.invite."+uid+"."+mode;
   function renderVaultInvite(){
     const banner=$("vault-invite");if(!banner)return;
@@ -135,7 +147,7 @@
     if(wasEncrypted(uid)||key)throw vaultError("vault-downgrade");
     return snap.exists()?snap.data()?.state:null;
   }
-  const current=(uid,serial)=>user?.uid===uid&&authSerial===serial&&!deleting&&!deletedAccount;
+  const current=(uid,serial)=>user?.uid===uid&&authSerial===serial&&!accountBlocked&&!deleting&&!deletedAccount&&(!firebaseAuth||firebaseAuth.currentUser?.uid===uid)&&(!bridge.storageOwnerMatches||bridge.storageOwnerMatches(uid));
 
   const revisionKey=uid=>'steward.cloud.revision.'+uid;
   function cloudRevision(snap){
@@ -192,16 +204,17 @@
     statusTitle.textContent = title;
     statusDetail.textContent = detail;
     indicator.textContent = badge || title;
-    if(retryButton){retryButton.hidden=!user||!pending||Boolean(conflict);retryButton.disabled=!navigator.onLine||uploading;}
+    if(retryButton){retryButton.hidden=!user||(!pending&&!listenerFailed)||Boolean(conflict)||accountBlocked;retryButton.disabled=!navigator.onLine||uploading;}
     renderVault();
     if (user) {
       headerAccountButton.dataset.tab=["locked","choice"].includes(vaultMode)?"privacy":"settings";
       headerAccountLabel.textContent = vaultMode==="choice"?'Set up sync':badge === 'Cloud synced' ? (vaultMode==="unlocked"?'Private sync':'Synced')
         : badge === 'Syncing…' || badge === 'Connecting' ? 'Syncing…'
-        : badge === 'Saved offline' || badge === 'Not synced' ? 'Offline'
+        : badge === 'Saved offline' ? 'Offline'
+        : badge === 'Not synced' ? 'Retry sync'
         : badge === 'Sync paused' ? 'Review sync' : 'My account';
       headerAccountButton.dataset.sync = badge === 'Cloud synced' ? 'synced'
-        : badge === 'Saved offline' || badge === 'Not synced' ? 'offline' : 'pending';
+        : badge === 'Saved offline' ? 'offline' : 'pending';
       headerAccountButton.setAttribute('aria-label',
         'Signed in as ' + (user.email || 'your Google account') + '. ' +
         (badge || title) + '. Open account and sync settings.');
@@ -241,7 +254,7 @@
   }
 
   function recordPending() {
-    if(deletedAccount)return;
+    if(deletedAccount||accountBlocked)return;
     if(!user){
       // Firebase may not have initialized yet on an offline device. Keep the
       // pending flag attached to the owner of the currently cached plan.
@@ -256,18 +269,25 @@
     if(vaultMode==="locked"){status("Encrypted sync locked","Your edits are saved on this device. Enter your recovery key in Privacy & data to sync.","Sync paused");return;}
     if(conflict){showConflict(conflict);return;}
     status('Saved on this device', navigator.onLine ? 'Sending your changes to the cloud…' : 'Offline. Your plan will sync when you reconnect.', navigator.onLine ? 'Syncing…' : 'Saved offline');
-    clearTimeout(pendingTimer);
+    clearRetry(true);
     pendingTimer = setTimeout(flush, 500);
   }
 
   async function flush() {
-    if (!user || !initialized || uploading || !pending || !navigator.onLine || conflict || deleting || deletedAccount) return;
+    if (!user || !initialized || uploading || !pending || !navigator.onLine || conflict || deleting || deletedAccount || accountBlocked) return;
+    clearRetry();
+    if(bridge.hasUnsavedPlan?.()){status("Device save needed","The current plan has not been saved on this device. Export a private backup or retry the device save before syncing.","Sync paused");return;}
     const currentUserId=user.uid,version=changeSerial,payload=bridge.snapshot(),ref=firestoreDoc;
     const expected=baseRevision,session=authSerial,key=vaultKey,mode=vaultMode;
     const nextRevision="r-"+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
     uploading=true;
+    let retryScheduled=false;
     status("Sending changes","Checking the current cloud copy before saving.","Syncing…");
     try {
+      // Keep larger histories on device when a single Firestore document
+      // would exceed its safe envelope. Never trim historical records to sync.
+      const bytes=new Blob([JSON.stringify(payload)]).size;
+      if(bytes>(mode==="unlocked"?700000:850000)){const e=Error("Plan exceeds cloud size limit.");e.code="plan-too-large";throw e;}
       const envelope=mode==="unlocked"?await vault.seal(key,currentUserId,nextRevision,payload):null;
       const result=await runTransaction(firestore,async tx=>{
         if(!current(currentUserId,session))throw Error("Account changed.");
@@ -281,6 +301,7 @@
       });
       if(!current(currentUserId,session))return;
       if(result.kind==="conflict"){showConflict(result);return;}
+      clearRetry(true);
       rememberRevision(result.revision);
       if(version===changeSerial){
         pending=false;
@@ -290,7 +311,12 @@
     }catch(e){
       if(current(currentUserId,session)){
         if(String(e?.code||"").startsWith("vault-"))pauseVault(e.code==="vault-downgrade"?"Encrypted cloud format changed unexpectedly. Your local data is untouched.":"Encrypted cloud plan needs your recovery key. Local edits are preserved.");
-        else{status("Saved on this device",mode==="unlocked"?"Encrypted sync could not finish. Your local plan is unchanged; reconnect or export a backup.":describeError(e),"Not synced");window.StewardPrivacy?.technical?.("failure");}
+        else{
+          retryScheduled=scheduleRetry(e,session,flush);
+          const detail=e?.code==="plan-too-large"?"This plan is too large for one cloud document. Keep a private backup; no historical records were trimmed or uploaded.":mode==="unlocked"?"Encrypted sync could not finish. Your local plan is unchanged.":describeError(e);
+          status("Saved on this device",detail+(retryScheduled?" Steward will retry automatically while open.":" Use Retry sync when ready."),navigator.onLine?"Not synced":"Saved offline");
+          window.StewardPrivacy?.technical?.("failure");
+        }
       }
       if(!String(e?.code||"").startsWith("vault-"))console.warn("Steward sync failed.");
     }finally{
@@ -299,16 +325,21 @@
         if(retryButton)retryButton.disabled=!navigator.onLine;
         renderVault();
         const recheck=deferredSnapshot;deferredSnapshot=false;
-        if(current(currentUserId,session)&&initialized&&!conflict&&recheck&&restartVault){
+        if(!retryScheduled&&current(currentUserId,session)&&initialized&&!conflict&&recheck&&restartVault){
           initialized=false;restartVault();
-        }else if(current(currentUserId,session)&&initialized&&pending&&navigator.onLine&&!conflict&&version!==changeSerial){
+        }else if(!retryScheduled&&current(currentUserId,session)&&initialized&&pending&&navigator.onLine&&!conflict&&version!==changeSerial){
           clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);
         }
       }
     }
   }
 
-  retryButton?.addEventListener("click",flush);
+  function retrySync(){
+    if(!user||accountBlocked||conflict||deleting||deletedAccount||!navigator.onLine)return;
+    clearRetry(true);
+    if(listenerFailed&&restartVault){listenerFailed=false;restartVault();}else flush();
+  }
+  retryButton?.addEventListener("click",retrySync);
   downloadRemote?.addEventListener("click",()=>exportState(conflict?.remote,"steward-cloud-conflict-"+Date.now()+".json"));
   useRemote?.addEventListener("click",async()=>{
     if(!user||!conflict?.remote||conflict.remote.version!==1)return;
@@ -347,13 +378,34 @@
   window.addEventListener('online', () => {
     if (user) {
       status('Back online', 'Checking for unsent changes…', 'Connecting');
-      if(conflict)showConflict(conflict);else if(pending)flush();
+      if(conflict)showConflict(conflict);else if(listenerFailed||pending)retrySync();
     }
   });
   window.addEventListener('offline', () => {
+    clearRetry();
     if(user&&conflict)showConflict(conflict);else if(user)status('Offline', 'Changes continue saving on this device and will sync after reconnecting.', 'Saved offline');
   });
 
+  const accountDialog=$("account-plan-recovery"),accountStatus=$("account-plan-recovery-status");
+  function blockAccount(detail){
+    accountBlocked=true;initialized=false;vaultKey=null;vaultMode="checking";clearRetry(true);
+    if(unsubscribe){unsubscribe();unsubscribe=null;}
+    window.__stewardNarrationOwner=undefined;window.dispatchEvent?.(new Event("steward:narration-owner"));
+    window.StewardPairing?.disconnect?.();
+    void window.StewardPrivacy?.connect?.(null);
+    window.StewardReaderAudio?.reset?.({forget:true,hideMediaTitles:true});
+    window.StewardLocalReader?.close?.({discard:true});window.StewardBible?.leavePage?.({discard:true});
+    status("Account change paused",detail,"Sync paused");
+    const line=$("account-plan-recovery-detail");if(line)line.textContent=detail;
+    if(accountDialog&&!accountDialog.open)accountDialog.showModal();
+  }
+  accountDialog?.addEventListener("cancel",event=>event.preventDefault());
+  $("account-plan-retry")?.addEventListener("click",()=>location.reload());
+  $("account-plan-signin")?.addEventListener("click",async()=>{
+    if(!firebaseAuth||!firebaseSignIn||!navigator.onLine)return;
+    if(accountStatus)accountStatus.textContent="Choose the Google account that owns the previous local plan.";
+    try{await firebaseSignIn(firebaseAuth,googleProvider);}catch{if(accountStatus)accountStatus.textContent="Sign-in was not completed. Try again or reopen Steward.";}
+  });
   async function beginGoogleSignIn() {
     if (!firebaseAuth || !firebaseSignIn) {
       status('Preparing Google sign-in', 'Please check your connection and try again.', 'Connecting');
@@ -386,9 +438,9 @@
   });
 
   signOutButton.addEventListener('click', async () => {
-    if (!firebaseAuth || !firebaseSignOut || !user || deleting || uploading || vaultBusy) return;
+    if (!firebaseAuth || !firebaseSignOut || !user || deleting || uploading || vaultBusy||accountBlocked) return;
     const keepDevice=vaultMode==="choice"&&baseRevision==="missing",uid=user.uid,session=authSerial;
-    if (pending&&!keepDevice) {
+    if (bridge.hasUnsavedPlan?.()||(pending&&!keepDevice)) {
       window.alert('Some changes have not reached the cloud. Reconnect and wait for sync before signing out.');
       return;
     }
@@ -398,13 +450,21 @@
       const forgotten=await forgetDevice(uid);
       if(!current(uid,session))return;
       if(forgotten)vaultRemembered=false;
-      if(pending&&!keepDevice){window.alert("New changes are waiting to sync. Sign-out was cancelled.");return;}
+      if(bridge.hasUnsavedPlan?.()||(pending&&!keepDevice)){window.alert("New changes are waiting to save or sync. Sign-out was cancelled.");return;}
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
       initialized=false;clearTimeout(pendingTimer);
       await firebaseSignOut(firebaseAuth);
       if(user&&user.uid!==uid)return;
-      try { localStorage.removeItem(OWNER_KEY);localStorage.removeItem(revisionKey(uid));if(keepDevice)localStorage.removeItem(pendingKey(uid)); } catch {}
-      if(!keepDevice)bridge.resetLocal();
+      if(!keepDevice&&bridge.resetLocal()!==true){
+        blockAccount("The local plan could not be removed safely. The previous ownership marker is retained. Sign back into your previous account before continuing.");
+        return;
+      }
+      try {
+        if(!bridge.changeStoredOwner(uid,null))throw Error("Ownership cleanup was not confirmed.");
+        localStorage.removeItem(revisionKey(uid));if(keepDevice)localStorage.removeItem(pendingKey(uid));
+      } catch {
+        blockAccount("The previous ownership marker could not be removed. Reopen Steward before continuing.");return;
+      }
       status('Signed out', (keepDevice?'Your plan remains on this device.':'Your cloud plan can be loaded again after signing in.')+(forgotten?'':' Could not confirm removal of the browser key. Export wanted records and clear site data on a shared device.'), 'Local only');
       showButtons(false);
     } catch (e) {
@@ -447,7 +507,7 @@
       const canRememberSession=()=>driveReady()&&vaultRemembered;
       const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthTransport&&(window.STEWARD_DRIVE_OAUTH_GENERAL_ENABLED===true||window.StewardDriveOAuthSession?.pilotRequested?.(pilotMode(user?.uid),window.location?.search||'')===true);
       const pilotMode=uid=>uid?window.StewardDriveOAuthSession?.mode(localStorage,uid)||null:null;
-      const rememberSessionEnabled=()=>{try{const mode=pilotMode(user?.uid);return canRememberSession()&&(!mode||mode==='off'||mode==='active'&&pilotEnabled())&&localStorage.getItem(rememberDriveKey(user.uid))==='1';}catch{return false;}};
+      const rememberSessionEnabled=()=>{try{if(!canRememberSession())return false;const mode=pilotMode(user?.uid),choice=localStorage.getItem(rememberDriveKey(user.uid));return window.StewardDriveOAuthSession?.rememberAllowed?.(mode,choice,pilotEnabled())??((!mode||mode==='off')&&choice==='1');}catch{return false;}};
       const setRememberSession=v=>{if(v&&!canRememberSession())throw Error('Remember private sync on this trusted device first.');if(!user)return;try{localStorage.setItem(rememberDriveKey(user.uid),v?'1':'0');}catch{throw Error('This browser could not save the preference.');}if(!v)clearDriveTabSession();};
       function driveContext(){
         if(!driveReady())throw Error('Unlock private sync first.');
@@ -493,16 +553,17 @@
           return driveContext().pilot().disconnect();
         },
         async resume(){
-          if(!rememberSessionEnabled()||!driveVerified())return null;
+          if(!rememberSessionEnabled())return null;
           const ctx=driveContext();
           if(pilotMode(ctx.uid)==='active')return ctx.renewable();
+          if(!driveVerified())return null;
           const cached=await ctx.device()?.read()||await ctx.tab()?.read();
           return cached&&ctx.valid()?ctx.session(cached.accessToken,cached.expiresAt,true):null;
         },
         async connect({renewable=false,finishOAuth=false,adoptOAuth=false}={}){
           const ctx=driveContext(),mode=pilotMode(ctx.uid);
           if(renewable||mode&&mode!=='off'){
-            if(!pilotEnabled()||!vaultRemembered)throw Error('Automatic Drive authorization requires the enabled rollout and remembered private sync. Disconnect automatic authorization before switching modes.');
+            if(!pilotEnabled()||!vaultRemembered)throw Error('Automatic Drive authorization requires the enabled pilot and remembered private sync. Disconnect the pilot before switching modes.');
             if(finishOAuth&&new URL(window.location.href).searchParams.get('drive-auth')!=='return')throw Error('Return from Google in the same tab first.');
             const result=await ctx.renewable({finish:finishOAuth,adopt:adoptOAuth});
             if(finishOAuth&&ctx.valid()){
@@ -545,9 +606,8 @@
           assertCurrent(uid);
           await account.getIdToken(true);
           assertCurrent(uid);
-          // A grant is account-scoped, even if this device never used renewal.
-          // Keep cleanup reachable during rollback. Pause sync before an
-          // ambiguous deletion-fence response; never continue to plan deletion.
+          // A grant is account-scoped, even if this device never used the pilot.
+          // Keep cleanup enabled during rollback until all pilot grants are removed.
           if(window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true||window.StewardDriveOAuthSession?.mode(localStorage,uid)){
             const transport=window.StewardDriveOAuthTransport;
             if(!transport)throw Error('Drive authorization cleanup is unavailable. Update Steward before removing the account.');
@@ -562,9 +622,25 @@
           const existing=await getDocFromServer(marker);
           assertCurrent(uid);
           if(!existing.exists()){
+            if(cap.data()?.feedbackRulesVersion===1){
+              // Fence new reports before the first withdrawal query.
+              const fence=storeApi.doc(firestore,'stewardFeedbackClosures',uid);
+              await runTransaction(firestore,async tx=>{
+                assertCurrent(uid);const snap=await tx.get(fence);
+                if(!snap.exists())tx.set(fence,{closedAt:serverTimestamp(),complete:false});
+              });
+              assertCurrent(uid);await withdrawAllFeedback(uid);assertCurrent(uid);
+              await runTransaction(firestore,async tx=>{
+                assertCurrent(uid);const snap=await tx.get(fence);
+                if(!snap.exists())throw Error('Feedback closure not confirmed.');
+                if(snap.data()?.complete!==true)tx.update(fence,{complete:true});
+              });
+              assertCurrent(uid);
+            }
             const batch=storeApi.writeBatch(firestore);
             batch.set(marker,{deletedAt:serverTimestamp()});
             batch.delete(ref);
+            if(cap.data()?.privateExtrasRulesVersion===1){batch.delete(storeApi.doc(firestore,'users',uid,'private','listening'));batch.delete(storeApi.doc(firestore,'users',uid,'coordination','narration'));}
             await batch.commit();
           }
           committed=true;assertCurrent(uid);
@@ -578,9 +654,11 @@
           await authApi.deleteUser(account);
           // Never clear a newly signed-in, different account's data.
           if(!firebaseAuth.currentUser||firebaseAuth.currentUser.uid===uid){
-            try{localStorage.removeItem(OWNER_KEY);localStorage.removeItem("steward.privacy.reporting.v1");}catch{}
-            bridge.resetLocal();
-            bridge.notice("Steward account and synced plan removed. Clear site data for local-only files.");
+            window.StewardStudyRhythm?.forget?.(uid);
+            if(bridge.resetLocal()===true&&bridge.changeStoredOwner(uid,null)){
+              try{localStorage.removeItem("steward.privacy.reporting.v1");}catch{}
+              bridge.notice("Steward account and synced plan removed. Clear site data for local-only files.");
+            }else blockAccount("Cloud account removed, but local plan or ownership cleanup was not verified. Reopen Steward and review local storage.");
           }
           return "deleted";
         }catch(e){
@@ -604,13 +682,35 @@
             // A failed or ambiguous operation must not resume writes automatically.
             initialized=false;clearTimeout(pendingTimer);
             if(unsubscribe){unsubscribe();unsubscribe=null;}
-            status("Deletion not confirmed","The plan or Drive deletion safeguard may be incomplete. Reopen Steward online and retry account removal in Privacy & data.","Sync paused");
+            status("Deletion not confirmed","The plan or Drive deletion safeguard may be incomplete. Reopen Steward online and retry account removal. Feedback may already be closed or withdrawn.","Sync paused");
           }
           return "unconfirmed";
         }finally{
           deleting=false;
           if(!frozen&&user?.uid===uid&&initialized&&pending&&!deletedAccount){clearTimeout(pendingTimer);pendingTimer=setTimeout(flush,150);}
         }
+      }
+      const feedbackRef=(uid,day)=>storeApi.doc(firestore,'stewardFeedback',uid+'-'+String(day));
+      const withdrawnFeedback={happened:'',expected:'',suggestion:'',aiConsent:false,status:'withdrawn'};
+      function feedbackRow(d){const v=d.data();return {ref:d.id,day:v.day,release:v.release,feature:v.feature,kind:v.kind,impact:v.impact,rating:v.rating,device:v.device,happened:v.happened,expected:v.expected,suggestion:v.suggestion,aiConsent:v.aiConsent,status:v.status};}
+      async function feedbackOwn(uid){
+        assertCurrent(uid);
+        const q=storeApi.query(storeApi.collection(firestore,'stewardFeedback'),storeApi.where('uid','==',uid),storeApi.limit(100));
+        const snap=await storeApi.getDocsFromServer(q);assertCurrent(uid);return snap.docs;
+      }
+      async function withdrawAllFeedback(uid){
+        assertCurrent(uid);
+        let after=null;
+        for(let page=0;page<20;page++){
+          const parts=[storeApi.where('uid','==',uid),storeApi.orderBy(storeApi.documentId()),storeApi.limit(100)];
+          if(after)parts.push(storeApi.startAfter(after));
+          const q=storeApi.query(storeApi.collection(firestore,'stewardFeedback'),...parts),snap=await storeApi.getDocsFromServer(q);
+          assertCurrent(uid);const batch=storeApi.writeBatch(firestore),rows=snap.docs.filter(d=>d.data().status!=='withdrawn');
+          for(const d of rows)batch.update(d.ref,withdrawnFeedback);
+          if(rows.length)await batch.commit();assertCurrent(uid);
+          if(snap.size<100)return;after=snap.docs.at(-1);
+        }
+        throw Error('Feedback withdrawal needs administrator assistance.');
       }
       function privacyConnection(uid){
         return {
@@ -630,6 +730,63 @@
             const snap=await storeApi.getDocsFromServer(q);assertCurrent(uid);
             return snap.docs.map(d=>d.data());
           },
+          async sendDetailed(row){
+            assertCurrent(uid);if(deleting||deletedAccount)throw Error('Feedback unavailable.');
+            const day=Math.floor(Date.now()/86400000);
+            await storeApi.setDoc(feedbackRef(uid,day),{...row,uid,day,status:'new',createdAt:serverTimestamp()});
+            assertCurrent(uid);return {day};
+          },
+          async loadOwnDetailed(){return (await feedbackOwn(uid)).map(feedbackRow).sort((a,b)=>b.day-a.day);},
+          async withdrawDetailed(day){assertCurrent(uid);await storeApi.updateDoc(feedbackRef(uid,day),withdrawnFeedback);assertCurrent(uid);},
+          async loadDetailedAdmin(){
+            assertCurrent(uid);const a=await getDocFromServer(adminRef(uid));assertCurrent(uid);if(a.data()?.enabled!==true)throw Error('Admin permission required.');
+            const q=storeApi.query(storeApi.collection(firestore,'stewardFeedback'),storeApi.orderBy('createdAt','desc'),storeApi.limit(100));
+            const snap=await storeApi.getDocsFromServer(q);assertCurrent(uid);return snap.docs.map(feedbackRow);
+          },
+          async setDetailedStatus(ref,status){
+            assertCurrent(uid);if(typeof ref!=='string'||!ref||ref.includes('/')||!['new','reviewed','planned','resolved','dismissed'].includes(status))throw Error('Invalid feedback status.');
+            await storeApi.updateDoc(storeApi.doc(firestore,'stewardFeedback',ref),{status});assertCurrent(uid);
+          },
+          async syncListeningBookmarks(){
+            assertCurrent(uid);const key=vaultKey,serial=authSerial,api=window.StewardReaderAudio;
+            const valid=()=>current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&vaultMode==='unlocked'&&vaultKey===key&&!deleting&&!deletedAccount;
+            if(!key||!valid()||!api?.bookmarkSnapshot)throw Error('Unlock encrypted private sync first.');
+            const ref=storeApi.doc(firestore,'users',uid,'private','listening'),purpose=uid+':listening-bookmarks';
+            const local=api.bookmarkSnapshot();
+            const merged=await runTransaction(firestore,async tx=>{
+              if(!valid())throw Error('Account or private sync changed.');
+              const snap=await tx.get(ref),remote=snap.exists()?await vault.open(key,purpose,snap.data()):{version:1,places:{}};
+              const places=api.mergeBookmarkSnapshots(local,remote.places);
+              const sealed=await vault.seal(key,purpose,'r-'+crypto.randomUUID(),{version:1,places});
+              if(!valid())throw Error('Account or private sync changed.');
+              tx.set(ref,{...sealed,updatedAt:serverTimestamp()});return places;
+            });
+            if(!valid())throw Error('Account or private sync changed.');api.applyBookmarks(merged);return Object.keys(merged).length;
+          },
+          async acquirePreparationLease(){
+            assertCurrent(uid);const key=vaultKey,serial=authSerial,drive=window.StewardDriveArchive;
+            const live=()=>current(uid,serial)&&firebaseAuth.currentUser?.uid===uid&&key&&vaultKey===key&&vaultMode==='unlocked'&&!deleting&&!deletedAccount&&drive?.status().connected&&drive?.status().auto&&drive?.status().receive;
+            if(!live())throw Error('Shared preparation needs unlocked private sync, Drive backup and receiving.');
+            const ref=storeApi.doc(firestore,'users',uid,'coordination','narration'),holder=crypto.randomUUID();let closed=false,deadline=0,busy=false,timer;
+            const valid=()=>!closed&&live()&&performance.now()<deadline;
+            const attempt=performance.now();
+            const acquired=await runTransaction(firestore,async tx=>{
+              if(!live())throw Error('Account changed.');
+              const snap=await tx.get(ref),row=snap.data();
+              if(row&&row.updatedAt?.toMillis()+125000>Date.now())return false;
+              tx.set(ref,{holder,updatedAt:serverTimestamp()});return true;
+            });
+            if(!acquired)return null;
+            deadline=attempt+90000;
+            const renew=async()=>{
+              if(busy||closed)return;if(!valid()){closed=true;clearInterval(timer);return;}busy=true;
+              const attempt=performance.now();
+              try{await runTransaction(firestore,async tx=>{const snap=await tx.get(ref);if(!valid()||snap.data()?.holder!==holder)throw Error('Lease changed.');tx.update(ref,{updatedAt:serverTimestamp()});});if(live()&&!closed)deadline=attempt+90000;else throw Error('Account changed.');}
+              catch{closed=true;clearInterval(timer);}finally{busy=false;}
+            };
+            timer=setInterval(()=>void renew(),30000);
+            return {valid,async release(confirmed=false){closed=true;clearInterval(timer);if(!confirmed||!live())return;try{await runTransaction(firestore,async tx=>{const snap=await tx.get(ref);if(live()&&snap.data()?.holder===holder)tx.delete(ref);});}catch{/* bounded lease expires */}}};
+          },
           deleteAccount:()=>deleteOwnAccount(uid)
         };
       }
@@ -639,13 +796,32 @@
         if (unsubscribe) { unsubscribe(); unsubscribe = null; }
         initialized = false;
         const previousUid=user?.uid;
-        window.StewardReaderAudio?.reset?.({forget:true});
+        let priorOwner=previousUid;try{priorOwner=priorOwner||localStorage.getItem(OWNER_KEY);}catch{}
+        // Stop stale audio on startup, but preserve the user's device-local
+        // title preference for the same account. Sign-out/switch hides it.
+        window.StewardReaderAudio?.reset?.({forget:true,hideMediaTitles:!nextUser||!!priorOwner&&priorOwner!==nextUser.uid});
         window.StewardLocalReader?.close?.({discard:true});
-        authSerial++;uploading=false;deferredSnapshot=false;
+        authSerial++;uploading=false;deferredSnapshot=false;clearRetry(true);listenerFailed=false;
         vaultKey=null;vaultMode="checking";vaultCap=false;vaultBusy=false;restartVault=null;clearGenerated();
         vaultRemembered=false;vaultRememberWarning="";autoKeyAttempted=false;regularSelected=false;configKnown=false;inviteDismissedMode="";
         if(previousUid&&previousUid!==nextUser?.uid)void forgetDevice(previousUid);
         if($("vault-key"))$("vault-key").value="";
+        // Do not publish the new account identity to private readers until
+        // the previous plan has been safely separated.
+        let owner=null;
+        try {
+          owner=localStorage.getItem(OWNER_KEY);
+          if(nextUser&&owner&&owner!==nextUser.uid){
+            if(localStorage.getItem(pendingKey(owner))==="1"||bridge.hasUnsavedPlan?.())throw Error("Previous plan has unsaved or unsynced changes.");
+            if(bridge.resetLocal()!==true)throw Error("Previous plan removal could not be verified.");
+          }
+          if(nextUser&&!bridge.changeStoredOwner(owner,nextUser.uid))throw Error("Account ownership could not be verified. Reopen Steward before continuing.");
+        }catch(e){
+          user=nextUser;
+          blockAccount(e.message||"Local account ownership could not be verified.");return;
+        }
+        if(accountBlocked&&!nextUser)return;
+        accountBlocked=false;if(accountDialog?.open)accountDialog.close();
         user = nextUser;
         window.__stewardNarrationOwner=nextUser?.uid||null;
         if(window.dispatchEvent)window.dispatchEvent(new Event('steward:narration-owner'));
@@ -660,10 +836,7 @@
           return;
         }
 
-        // A new account may never inherit another account's cached plan.
-        let owner = null;
-        try { owner = localStorage.getItem(OWNER_KEY); } catch {}
-        if (owner && owner !== nextUser.uid){void forgetDevice(owner);bridge.resetLocal();}
+        if(owner&&owner!==nextUser.uid)void forgetDevice(owner);
         let guestBackupNeeded=!owner;
         showButtons(true);
         status('Loading your plan', 'Checking for your saved cloud plan…', 'Connecting');
@@ -672,8 +845,6 @@
           pending=Boolean(localStorage.getItem(pendingKey(nextUser.uid))==="1"&&owner===nextUser.uid);
           baseRevision=owner===nextUser.uid?localStorage.getItem(revisionKey(nextUser.uid)):null;
         }catch{pending=false;baseRevision=null;}
-        try { localStorage.setItem(OWNER_KEY, nextUser.uid); } catch {}
-
         const session=authSerial;
         void window.StewardPrivacy?.connect?.(privacyConnection(nextUser.uid));
         const capPromise=loadVaultConfig().then(enabled=>{if(current(nextUser.uid,session)){vaultCap=enabled;configKnown=true;renderVault();}}).catch(()=>{});
@@ -728,6 +899,7 @@
               if(firstSnapshot&&!conflict&&vaultMode!=="locked")status(navigator.onLine?"Connecting to the cloud":"Offline","Waiting for the server; your local records stay available.",navigator.onLine?"Connecting":"Saved offline");
               return;
             }
+            listenerFailed=false;
             if(uploading){deferredSnapshot=true;return;}
             const encrypted=encryptedDoc(snap);
             if(encrypted&&!vaultKey){
@@ -782,14 +954,14 @@
                   bridge.notice("Your earlier local plan was saved as a readable browser backup.");
                 }
                 guestBackupNeeded=false;
-                if(!bridge.applyRemote(remote)){initialized=false;return;}
+                if(!bridge.applyRemote(remote)){initialized=false;status("Cloud restore paused","The current device plan was not safely replaced. Export a backup or reopen Steward before retrying.","Sync paused");return;}
                 rememberRevision(cloudRevision(snap));
                 status("Up to date",encrypted?"Encrypted cloud plan unlocked on this device.":"Your plan is available across your signed-in devices.","Cloud synced");
               }
               return;
             }
             if(remote?.version===1){
-              if(canonical(remote)!==canonical(bridge.snapshot())&&!bridge.applyRemote(remote))return;
+              if(canonical(remote)!==canonical(bridge.snapshot())&&!bridge.applyRemote(remote)){initialized=false;status("Cloud restore paused","The current device plan was not safely replaced. Export a backup or reopen Steward before retrying.","Sync paused");return;}
               rememberRevision(cloudRevision(snap));
               status("Up to date",encrypted?"Encrypted cloud plan is up to date.":"Your latest plan is here.","Cloud synced");
             }else{initialized=false;status("Cloud format problem","Your local records are unchanged.","Sync paused");}
@@ -798,8 +970,12 @@
             if(!active())return;
             if(uploading&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){deferredSnapshot=true;return;}
             queue=queue.then(()=>consume(snap)).catch(()=>{if(active()){initialized=false;status("Cloud sync paused","Could not safely load the cloud plan. Local records are unchanged.","Sync paused");}});
-          },()=>{
-            if(active()){initialized=false;status("Cloud sync paused","Cloud connection could not be verified.","Sync paused");}
+          },error=>{
+            if(active()){
+              initialized=false;listenerFailed=true;
+              const scheduled=scheduleRetry(error,session,subscribe);
+              status("Cloud connection not verified",describeError(error)+(scheduled?" Steward will retry while open.":" Use Retry sync when ready."),navigator.onLine?"Not synced":"Saved offline");
+            }
           });
         }
         restartVault=subscribe;

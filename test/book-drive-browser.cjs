@@ -112,6 +112,8 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await p.evaluate(()=>{document.querySelector('[data-tab="settings"]')?.click();document.querySelector('[data-settings-category="sync"]')?.click();document.getElementById('storage-backup-settings').open=true;StewardActivity.render();});
   const folderStatus=p.locator('#storage-folder-status'),folderLink=p.locator('#storage-folder-link');
   assert.equal(await p.locator('#storage-organize').count(),0,'Legacy organization is retired');
+  assert.equal(await p.locator('#storage-advanced').evaluate(n=>n.open),false,'Advanced backup controls are collapsed initially');
+  await p.locator('#storage-advanced>summary').click();
   await p.locator('#storage-find-folder').click();
   await p.waitForFunction(()=>document.getElementById('storage-folder-status').textContent.includes('Private Steward folder verified'));
   assert.equal(await folderLink.getAttribute('href'),'https://drive.google.com/drive/folders/'+folder.id);assert.deepEqual(row.parents,['synthetic-root-id'],'folder lookup must be read-only');
@@ -196,7 +198,8 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   await p.evaluate(()=>StewardDriveArchive.backupLibrary(()=>false,true));assert.equal(bibleUploads,0,'cancel must not adopt legacy Bible files');
   assert.equal(await p.evaluate(()=>StewardDriveArchive.status().bibleAuto),false);
   await p.evaluate(()=>document.querySelector('[data-tab="storage"]').click());
-  await p.locator('#storage-backup-settings>summary').click();
+  if(!await p.locator('#storage-backup-settings').evaluate(n=>n.open))await p.locator('#storage-backup-settings>summary').click();
+  if(!await p.locator('#storage-advanced').evaluate(n=>n.open))await p.locator('#storage-advanced>summary').click();
   // This is a consent-gated control: it must not stay checked until the review is approved.
   await p.locator('#storage-books').click();
   await p.locator('.library-review-dialog button').filter({hasText:'Enable & back up'}).waitFor({state:'visible'});
@@ -217,14 +220,14 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const fresh=await pageFor(),z=fresh.page;
   await z.evaluate(links=>StewardBridge.updateWorship(w=>{w.bibleArchives=links;w.options.translation='ESV';}),privateLinks);
   await z.evaluate(()=>StewardDriveArchive.connect());
-  await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));
+  await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));await z.locator('#bible-reader-sources > summary').click();await z.locator('#bible-esv-online').click();
   await z.waitForFunction(()=>document.querySelector('#bible-text')?.textContent.includes('Original private test verse.'));
   assert.equal(await z.evaluate(()=>StewardDriveArchive.status().bibleAuto),false,'restoring does not authorize automatic upload');
   await z.evaluate(()=>StewardBible.leavePage());
   await z.evaluate(()=>StewardDriveArchive.restoreBible('NASB','file'));
   assert.match(await z.evaluate(async()=> (await StewardBible.getPersonalFile('NASB')).blob.text()),/Private synthetic Bible PDF/);
   await z.evaluate(()=>StewardDriveArchive.disconnect());
-  await fresh.context.setOffline(true);await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));await z.waitForFunction(()=>document.querySelector('#bible-text')?.textContent.includes('Original private test verse.'));
+  await fresh.context.setOffline(true);await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));await z.locator('#bible-reader-sources > summary').click();await z.locator('#bible-esv-online').click();await z.waitForFunction(()=>document.querySelector('#bible-text')?.textContent.includes('Original private test verse.'));
   await fresh.context.setOffline(false);await fresh.context.close();
   const wrong=await pageFor(9),x=wrong.page;await x.evaluate(links=>StewardBridge.updateWorship(w=>{w.bibleArchives=links;}),privateLinks);await x.evaluate(()=>StewardDriveArchive.connect());
   await assert.rejects(()=>x.evaluate(()=>StewardDriveArchive.restoreBible('ESV','json')),/authentication failed/);

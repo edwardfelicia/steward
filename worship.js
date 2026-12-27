@@ -98,32 +98,9 @@
   }
 
   function copyPrompt(p, forFamily) {
-    return [
-      "SCRIPTURE STUDY AND FAMILY WORSHIP PREPARATION",
-      "Passage: " + p.search + " (I will read the selected Bible translation myself).",
-      "",
-      "Please help me study this passage carefully in its literary and historical context,",
-      "from a Reformed Baptist perspective consistent with the 1689 LBCF where applicable.",
-      "Do not retrieve, reproduce, paraphrase, or process copyrighted Bible text.",
-      "Use the reference only, general knowledge, and appropriately licensed sources.",
-      "",
-      "Write for a new Christian. Use plain language and define unfamiliar theological terms.",
-      "Follow confessional Reformed Baptist theology and the doctrines of grace (Calvinism), without forcing a doctrine into an unrelated passage.",
-      "Explain the historical and literary context, author’s main point, structure and common misreadings.",
-      "Give relevant Bible book/chapter/verse references and explain each connection; do not invent citations.",
-      "Where applicable, identify the exact chapter and paragraph of the 1689 London Baptist Confession and explain its relation to Scripture.",
-      "Scripture is the final authority; the confession is a subordinate summary. Distinguish explicit biblical teaching, inference and disputed interpretation.",
-      "Explain Christ and the gospel where warranted, practical applications, and a short suggested prayer.",
-      "",
-      "Give me three questions to test my understanding before teaching my family.",
-      "Then help me prepare a simple 7–10-minute family worship outline:",
-      "one main point, age-appropriate questions for a school-age child,",
-      "a toddler-friendly participation idea, a short family application, and a prayer.",
-      "",
-      forFamily ? "I am reviewing the passage for family worship now." :
-        "I am studying this passage ahead of teaching my family.",
-      "Please do not invent commentary quotations or make claims beyond the evidence."
-    ].join("\n");
+    // Use only the selected reference. No saved notes or Bible text are copied.
+    return window.StewardStudyRhythm?.prompt(p.search,forFamily?"family":"private") ||
+      ("Read "+p.search+" directly in context. Ask for checked Scripture, confession, catechism and article references, not ready-made answers. Do not invent sources.");
   }
 
   async function putClipboard(text) {
@@ -176,8 +153,9 @@
         <button type="button" class="btn secondary" data-worship-action="save-note" data-id="${escapeText(p.id)}">Save notes</button>
       </div>
       <details class="worship-detail" id="private-study-further">
-        <summary>Study further with AI · optional</summary>
-        <p class="worship-small-copy">A later step. The prompt includes the reference, not Bible text or your private notes.</p>
+        <summary>Guided Scripture study · optional</summary>
+        <p class="worship-small-copy">Read original sources, reflect in your own words and return when ready. AI is optional; the copied prompt includes only the reference, not Bible text or private notes.</p>
+        <button type="button" class="btn secondary" data-worship-action="guided-study" data-id="${escapeText(p.id)}">Open or continue study →</button>
         <button type="button" class="btn secondary" data-worship-action="copy-study" data-id="${escapeText(p.id)}">Copy study prompt</button>
       </details>
     </div>`;
@@ -278,7 +256,7 @@
       ${note ? `<div style="margin-top:19px"><span class="worship-eyebrow">MY PRIVATE PREPARATION</span>
         <div class="worship-private-note">${escapeText(note)}</div></div>` : ""}
       <div class="worship-actions">
-        <button class="btn text" type="button" data-worship-action="copy-family" data-id="${escapeText(p.id)}">Copy teaching-prep prompt →</button>
+        <button class="btn secondary" type="button" data-worship-action="guided-study" data-id="${escapeText(p.id)}">Study the sources before teaching →</button><button class="btn text" type="button" data-worship-action="copy-family" data-id="${escapeText(p.id)}">Copy reference-first teaching prompt →</button>
         ${opened ? `<button class="btn text" type="button" data-worship-action="close-passage">Back to next passage</button>` : ""}
       </div>
     </section>
@@ -445,6 +423,7 @@
     <div class="worship-actions">
       ${w.options.privateEnabled ? `<button type="button" class="btn secondary" data-worship-action="go-private">Personal worship →</button>` : ""}
       ${w.options.familyEnabled ? `<button type="button" class="btn secondary" data-worship-action="go-family">Family worship →</button>` : ""}
+      ${!shift&&window.StewardStudyRhythm?.last?.()?`<button type="button" class="btn text" data-worship-action="continue-study">Continue study →</button>`:""}
     </div></div>`;
     if (shift) summary.querySelector("p").textContent = "Your place is saved. Return to worship when you have a suitable opportunity.";
   }
@@ -590,10 +569,12 @@
     if(a==="open-passage"&&p) {flushNotes();opened=p;if(view==="private")privateMode="scripture";render();root.scrollIntoView({block:"start"});return;}
     if(a==="close-passage") {flushNotes();opened=null;render();return;}
     if(a==="review-private"&&p){ flushNotes();view="private";privateMode="scripture";opened=p;render();return; }
+    if(a==="guided-study"&&p){flushNotes();window.StewardPersonalStudy?.openRhythm?.(p.search,view==="family"?"family":"private");return;}
+    if(a==="continue-study"){flushNotes();window.StewardPersonalStudy?.openRhythm?.();return;}
     if((a==="copy-study"||a==="copy-family")&&p){
       flushNotes();
       const good=await putClipboard(copyPrompt(p,a==="copy-family"));
-      showToast(good?"Study prompt copied. Paste it where you want to study.":"Copy not available; please try a browser that permits copying.");
+      showToast(good?"Reference-first study prompt copied. Read the original sources before asking for explanations.":"Copy not available; please try a browser that permits copying.");
       return;
     }
     if(a==="save-note"&&p){

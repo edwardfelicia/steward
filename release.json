@@ -1,18 +1,198 @@
 {
-  "version": 62,
+  "version": 74,
   "history": [
+    {
+      "version": 74,
+      "displayVersion": "1.3.6",
+      "date": "2026-12-27",
+      "title": "Storage awareness and safer voice-pack repair",
+      "priority": "normal",
+      "changes": [
+        "Check approximate browser storage capacity and ask for optional storage protection. It can reduce automatic eviction, but is not a backup and may be denied by the browser.",
+        "Keep healthy installed natural voices available while checking their files. Interrupting verification does not automatically mark the pack uninstalled.",
+        "If a missing or invalid voice file is found, stop advertising an incomplete pack, keep verified files, and reuse them when the repair is retried."
+      ],
+      "prs": [
+        79
+      ]
+    },
+    {
+      "version": 73,
+      "displayVersion": "1.3.5",
+      "date": "2026-12-27",
+      "title": "Simpler reading and stronger everyday reliability",
+      "priority": "critical",
+      "changes": [
+        "Keep official ESV first, with personal Bible copies and additional editions in optional settings. Support reader text size, line spacing, foldable widths, official audio retry and bounded API requests.",
+        "Retain valid daily history without the former 400-day cutoff. Import plan backups up to 8 MB where storage permits. Pause oversized cloud writes rather than trim records; update other devices before syncing longer histories.",
+        "Distinguish offline status from cloud errors, retry temporary failures with bounded backoff, and preserve conflict review. Verify account ownership and local cleanup before account changes; refuse known stale-tab writes and keep unsynced records recoverable."
+      ],
+      "prs": [
+        78
+      ]
+    },
+    {
+      "version": 72,
+      "displayVersion": "1.3.4",
+      "date": "2026-12-27",
+      "title": "Official ESV reading by default",
+      "priority": "normal",
+      "changes": [
+        "Start new installations and guest reading with the official ESV online edition. Open requested passages directly without another opt-in step; retain existing saved translation choices.",
+        "Listen to the matching official recording on demand. Official API text stays transient and is not used for generated narration or bulk offline downloads.",
+        "Choose a personal ESV copy or temporary offline BSB when needed, without silently changing your saved ESV preference."
+      ],
+      "prs": [
+        77
+      ]
+    },
+    {
+      "version": 71,
+      "displayVersion": "1.3.3",
+      "date": "2026-12-27",
+      "title": "Safer plan backups and restoration",
+      "priority": "critical",
+      "changes": [
+        "Verify a local plan write before replacing the displayed records or reporting a backup import as successful. Preserve the previous displayed plan when storage fails.",
+        "If a local plan cannot be read, show protected recovery instead of writing a new empty plan. Offer the original stored record for private download when readable.",
+        "Pause cloud writes when local changes are not safely stored. Preview imported plan records, explain backup limits and distinguish a download request from a confirmed file save."
+      ],
+      "prs": [
+        76
+      ]
+    },
+    {
+      "version": 70,
+      "displayVersion": "1.3.2",
+      "date": "2026-12-27",
+      "title": "Safe recovery of missing application files",
+      "priority": "critical",
+      "changes": [
+        "Recover a damaged or incomplete offline application shell when the matching verified release is available, without clearing personal records.",
+        "Check required application files against a version-specific inventory and reject inconsistent deployment assets. Keep a healthy selected version and protect other open Steward windows.",
+        "When automatic recovery is unavailable, show a safe retry screen instead of the missing-files error. Keep independent public Bible downloads and private data separate."
+      ],
+      "prs": [
+        75
+      ]
+    },
+    {
+      "version": 69,
+      "displayVersion": "1.3.1",
+      "date": "2026-12-26",
+      "title": "Reliable narration saves and offline downloads",
+      "priority": "normal",
+      "changes": [
+        "See narration preparation progress, stored size, storage checks and a clear retry after an interrupted save. Verify saved audio by reading it back; follow tasks in Activity.",
+        "Keep downloaded public WEB Bible files through app updates, report incomplete downloads, and reuse verified natural voice files with clearer failure and retry messages. Cancelling a voice repair before confirmation keeps installed voices.",
+        "Export messages distinguish a browser download request from a confirmed file save. Official ESV remains online-only; personal files and private Drive archives stay separate."
+      ],
+      "prs": [
+        74
+      ]
+    },
+    {
+      "version": 68,
+      "displayVersion": "1.3.0",
+      "date": "2026-12-22",
+      "title": "Official ESV reading and listening",
+      "priority": "normal",
+      "changes": [
+        "Open official ESV online by passage and listen to the matching Crossway recording, without importing a Bible or generating audio.",
+        "Keep personal offline Bible copies, public-domain translations, encrypted Drive backups and reading checkmarks separate. Official ESV is online-only and not used as a generated narration source."
+      ],
+      "prs": [
+        73
+      ]
+    },
+    {
+      "version": 67,
+      "displayVersion": "1.2.1",
+      "date": "2026-12-21",
+      "title": "Simpler import instructions",
+      "priority": "normal",
+      "changes": [
+        "Use straightforward personal-copy and file-format language for Bible, book and saved-audio imports, help and private backups. Existing DRM checks, confirmation prompts, encryption and public-library permissions are unchanged."
+      ],
+      "prs": [
+        72
+      ]
+    },
+    {
+      "version": 66,
+      "displayVersion": "1.2.0",
+      "date": "2026-12-21",
+      "title": "A simpler everyday Steward",
+      "priority": "normal",
+      "changes": [
+        "Keep Scripture first on Today even when optional tools are enabled, and listen to the current scheduled EPUB directly.",
+        "Choose optional suggested setups, browse compact grouped guides with an accessible Close button, and move from an independent Bible chapter into Scripture study.",
+        "Simplify private Drive status and advanced backup controls; unify access to the voluntary feedback form and keep extra details optional.",
+        "Expand narrow-screen, reading/listening and Bible-study regression tests while preserving private records and existing permissions."
+      ],
+      "prs": [
+        71
+      ]
+    },
+    {
+      "version": 65,
+      "displayVersion": "1.1.2",
+      "date": "2026-12-21",
+      "title": "Keep unpublished Bible audio out of the way",
+      "priority": "normal",
+      "changes": [
+        "Remove third-party Bible recording links. The public Bible narration menu appears only when approved Steward-generated recordings are available.",
+        "Private Bible listening, audiobook preparation, saved narration and Google Drive backups are unchanged."
+      ],
+      "prs": []
+    },
+    {
+      "version": 64,
+      "displayVersion": "1.1.1",
+      "date": "2026-12-20",
+      "title": "Reading titles in playback notifications",
+      "priority": "normal",
+      "changes": [
+        "Optional reading titles in system playback notifications: show the book or planned session and Bible reference instead of the generic Steward reading label. Enable in Reader settings > Playback; generic metadata stays the default.",
+        "Retain ten-second backward and forward system controls, private audio data, and existing saved narration.",
+        "Restore an already verified automatic Google Drive grant after a restart or private-sync interruption, and distinguish automatic renewal from temporary 45-minute authorization. Existing consent, account isolation and explicit disconnect are preserved."
+      ],
+      "prs": [
+        69
+      ]
+    },
+    {
+      "version": 63,
+      "displayVersion": "1.1.0",
+      "date": "2026-12-20",
+      "title": "Guided discovery and listening improvements",
+      "priority": "normal",
+      "changes": [
+        "Discover features through optional guided tours, skip suggestions or revisit guides in More.",
+        "Keep prepared pocket narration playing outside the reader using a compact control panel, with optional rewind and saved-chapter continuation.",
+        "Support Android media-panel previous/next commands as ten-second rewind/forward alternatives without changing the current reading.",
+        "Prepare detailed feedback and admin exports, encrypted listening bookmarks and shared preparation coordination; these cloud features remain gated until matching rules and setup are verified.",
+        "Explore publisher-hosted Bible audio separately from private libraries. Steward-curated recordings require publication review.",
+        "Find concise Crossway ESV EPUB instructions from the Bible reader and settings only when no personal copy is stored on the device.",
+        "Follow a Scripture-first study rhythm in Personal Study and Worship. Read selected passages, original confession and catechism texts and checked general study articles; save references and revisit at your own pace. Optional AI prompts request verified sources rather than ready-made answers."
+      ],
+      "prs": [
+        68
+      ]
+    },
     {
       "version": 62,
       "displayVersion": "1.0.5",
       "date": "2026-12-20",
-      "title": "Prepare isolated automatic Drive authorization",
+      "title": "More reliable hands-free listening",
       "priority": "normal",
       "changes": [
-        "Prepare isolated authorization records for each eligible Google account, retaining the current owner's grant and existing private archives.",
-        "Strengthen account removal with a server-confirmed safeguard before cloud plan deletion. Keep ordinary Drive access and the current limited rollout; general automatic authorization is not activated by this foundation release."
+        "Use ten-second rewind and forward actions in supported system media controls, independent of the in-reader skip setting. Keep lock-screen metadata private.",
+        "Seek within the same prepared pocket audio track, retain pause and resume position, and recover from device interruptions without unnecessary regeneration.",
+        "Choose End of this passage or section in the sleep timer to stop without automatic continuation."
       ],
       "prs": [
-        67
+        65
       ]
     },
     {
@@ -689,5 +869,5 @@
       ]
     }
   ],
-  "displayVersion": "1.0.5"
+  "displayVersion": "1.3.6"
 }

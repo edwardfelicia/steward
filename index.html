@@ -398,6 +398,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     .install-invite-actions .btn { flex: 1; }
   }
   [hidden] { display: none !important; }
+  #account-plan-recovery::backdrop { background: var(--bg, #152018); opacity:1; }
   </style>
   <link rel="stylesheet" href="./worship.css" />
   <link rel="stylesheet" href="./bible-reader.css" />
@@ -406,6 +407,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <link rel="stylesheet" href="./discipleship.css" />
   <link rel="stylesheet" href="./hymn-library.css" />
   <link rel="stylesheet" href="./public-family.css" />
+  <link rel="stylesheet" href="./steward-extensions.css" />
   <link rel="stylesheet" href="./steward-simple.css" />
   <title>Steward — Make room for what matters</title>
   <link rel="stylesheet" href="./reader-tools.css">
@@ -443,6 +445,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     </header>
 
     <main id="app-main">
+      <section id="listening-mini" class="panel" hidden aria-label="Listening controls"><strong>Listening</strong><span id="mini-progress" role="status"></span><div class="extension-actions"><button class="btn secondary" id="mini-back" type="button" aria-label="Rewind ten seconds">−10s</button><button class="btn secondary" id="mini-play" type="button">Pause</button><button class="btn secondary" id="mini-forward" type="button" aria-label="Forward ten seconds">+10s</button><button class="btn secondary" id="mini-stop" type="button">Stop</button></div></section>
       <section id="screen-today" class="screen" aria-labelledby="today-title">
         <div class="hero">
           <div class="hero-copy">
@@ -479,8 +482,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <span class="cloud-invite-icon" aria-hidden="true">✓</span><div class="cloud-invite-copy"><strong id="vault-invite-title">Keep your cloud plan private.</strong><p id="vault-invite-detail">Set up once, then focus on Scripture and prayer.</p></div>
           <div class="cloud-invite-actions"><button type="button" id="vault-invite-open" data-tab="privacy" class="btn primary">Set up private sync</button><button type="button" id="vault-invite-dismiss" class="btn secondary">Not now</button></div>
         </aside>
-        <div id="work-window-banner" class="work-window-card" hidden></div>
         <section id="worship-today-summary" class="worship-today-link" aria-label="Continue private or family worship" hidden></section>
+        <div id="work-window-banner" class="work-window-card" hidden></div>
         <div id="today-content"></div>
       </section>
 
@@ -540,7 +543,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <div><label for="bible-reader-chapter">Chapter</label><select id="bible-reader-chapter" aria-label="Bible chapter"></select></div>
     </div>
     <p id="bible-reader-status" class="bible-reader-progress" role="status" aria-live="polite">Opening Scripture…</p>
-    <div class="bible-reference-bar"><p class="bible-reference-row" id="bible-reader-reference"></p><button type="button" class="text-action" id="bible-save-place" data-bible-action="bookmark" hidden>Save current verse</button></div>
+    <div class="bible-reference-bar"><p class="bible-reference-row" id="bible-reader-reference"></p><div class="bible-reference-actions"><button type="button" class="text-action" id="bible-save-place" data-bible-action="bookmark" hidden>Save current verse</button><button type="button" class="text-action" id="bible-study-shortcut" data-bible-action="study-current" hidden>Study this chapter →</button></div></div>
     <div class="bible-reader-workspace" id="bible-reader-workspace">
        <div id="bible-text" class="bible-text" tabindex="0" aria-label="Scripture text"></div>
        <aside id="bible-note-pane" class="bible-note-pane" hidden>
@@ -557,7 +560,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button class="btn secondary" type="button" data-bible-action="prev" aria-label="Previous chapter">← Previous</button>
         <button class="btn secondary" type="button" data-bible-action="next" aria-label="Next chapter">Next →</button>
       </div>
-      <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
+      <details id="bible-reader-sources" class="bible-reader-sources">
+        <summary>Other Bible options</summary>
+        <div class="bible-source-actions">
+          <button id="bible-esv-online" type="button" class="btn secondary" data-bible-action="esv-online" hidden>Personal ESV copy</button>
+          <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
+        </div>
+      </details>
     </div>
         </div>
       </section>
@@ -576,6 +585,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           <button type="button" class="more-option" data-tab="study"><span aria-hidden="true">✦</span><span><strong>Personal study</strong><small>Faith guides, catechism, Scripture memory and optional book discussions.</small></span><b aria-hidden="true">›</b></button>
           <button type="button" class="more-option" data-tab="settings" data-settings-target="menu"><span aria-hidden="true">⚙</span>
             <span><strong>Settings</strong><small>Reading, worship, household and account preferences.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" id="guided-tours-open"><span aria-hidden="true">?</span><span><strong>Guided tours</strong><small>Discover or revisit a feature at your pace.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" id="detailed-feedback-open"><span aria-hidden="true">✎</span><span><strong>Send feedback</strong><small>Share a suggestion or report an issue.</small></span><b aria-hidden="true">›</b></button>
+          <button type="button" class="more-option" id="public-narration-open" hidden><span aria-hidden="true">♫</span><span><strong>Public Bible narration</strong><small>Listen to reviewed Steward Bible recordings.</small></span><b aria-hidden="true">›</b></button>
         </div>
       </section>
       <section id="screen-privacy" class="screen" aria-labelledby="privacy-title" hidden>
@@ -642,9 +654,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <div class="privacy-grid">
           <section class="panel privacy-card"><h2>What Steward stores</h2><p>Your plan, notes, prayers and progress stay on this device unless you sync. Ordinary cloud sync stores readable records that authorized Firebase project administrators may access. Optional encrypted sync protects the current cloud plan with your own recovery key. Google sign-in and technical connection metadata remain visible to Firebase.</p><p>Imported Bible/book files, independent Bible bookmarks, reading appearance and introductory guide position stay on this device. Shared family worship links contain only the selected public session content.</p><p>Firebase and the site host may process technical connection information to provide their services. Steward does not use advertising or send your spiritual records to an analytics service.</p></section>
           <section class="panel privacy-card"><h2>Optional app improvement reports</h2><p>Off by default. If you sign in and opt in, Steward can add approximate daily browser-open counts, whether setup is ready, app version, and broad sync failure/conflict counts to shared totals. No email, account ID, text, prayer, Bible passage, faith-stage label, specific study activity or individual session history is included in the reporting documents. The authenticated connection is not anonymous to Firebase.</p><label class="privacy-consent"><input type="checkbox" id="privacy-consent" disabled> Allow limited usage reporting on this browser</label><p id="privacy-report-status" role="status">Reporting is off. Checking availability…</p><p class="field-hint">You can withdraw consent anytime. Already combined totals cannot be separated by person. Counts are estimates, not unique people. Reports are not required for cloud sync.</p></section>
-          <section class="panel privacy-card"><h2>Voluntary feedback</h2><p>Send one broad app-improvement category per day, only if you choose. No free text or personal details are uploaded. This is separate from usage consent. You may also copy a blank feedback template from Help.</p><label for="privacy-feedback-kind">What needs attention?</label><select id="privacy-feedback-kind"><option value="feedback_navigation">Navigation or clarity</option><option value="feedback_technical">Technical reliability</option><option value="feedback_other">Other improvement</option></select><button type="button" class="btn secondary" id="privacy-feedback-send" disabled>Send category</button><p id="privacy-feedback-status" role="status"></p></section>
+          <section class="panel privacy-card"><h2>Voluntary feedback</h2><p>Share a suggestion or report a problem. Feedback is always optional.</p><button type="button" class="btn secondary" data-feedback-open>Send feedback</button><details class="quiet-gear"><summary>Category-only feedback</summary><p>Send one broad category per day, separate from written feedback and usage consent. No free text is uploaded.</p><label for="privacy-feedback-kind">What needs attention?</label><select id="privacy-feedback-kind"><option value="feedback_navigation">Navigation or clarity</option><option value="feedback_technical">Technical reliability</option><option value="feedback_other">Other improvement</option></select><button type="button" class="btn secondary" id="privacy-feedback-send" disabled>Send category</button><p id="privacy-feedback-status" role="status"></p></details></section>
           <section class="panel privacy-card"><h2>Account &amp; data deletion</h2><p>Export a backup before deleting if you want to keep a copy. Deleting a Steward account removes the synced plan and Firebase sign-in, not your Google account. A minimal deleted-account marker prevents old devices from recreating that plan. Files, downloaded backups, optional encrypted Google Drive book and narration archives and other browsers are not remotely erased. Manage Drive archives separately before deleting your account; restore or export wanted recordings first, because a recreated account may not be able to decrypt old archives. Clear site data on each device to remove local-only files and preferences.</p><div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export plan backup</button><button type="button" class="btn secondary" id="privacy-delete" disabled>Delete Steward account &amp; cloud plan</button></div><p id="privacy-delete-status" role="status">Sign in to manage your cloud account.</p><p class="field-hint">Deletion needs a fresh Google sign-in, confirmation and an online connection. It is unavailable until the deletion safeguards have been activated by the project administrator.</p></section>
-          <section id="privacy-admin" class="panel privacy-card privacy-admin" hidden><h2>Administrator insights</h2><p>Last 30 UTC days of opted-in aggregate browser reports. No individual accounts, personal records or spiritual activity. Total registered accounts are available separately in Firebase Authentication.</p><button type="button" class="btn secondary" id="privacy-admin-refresh">Refresh totals</button><p id="privacy-admin-status" role="status"></p><div id="privacy-admin-results"></div><p class="field-hint">These counts exclude visitors who are signed out or have not consented. They are not unique users, retention cohorts or exact conversion rates; browser resets, multiple devices, unavailable connections and untrusted client submissions can affect the figures.</p></section>
+          <section id="privacy-admin" class="panel privacy-card privacy-admin" hidden><h2>Administrator insights</h2><p>Last 30 UTC days of opted-in aggregate browser reports. No individual accounts, personal records or spiritual activity. Total registered accounts are available separately in Firebase Authentication.</p><button type="button" class="btn secondary" id="privacy-admin-refresh">Refresh totals</button><p id="privacy-admin-status" role="status"></p><div id="privacy-admin-results"></div><section id="detailed-feedback-admin" hidden></section><p class="field-hint">These counts exclude visitors who are signed out or have not consented. They are not unique users, retention cohorts or exact conversion rates; browser resets, multiple devices, unavailable connections and untrusted client submissions can affect the figures.</p></section>
         </div><button type="button" class="btn text" data-return-source data-tab="today">← Back to Today</button>
       </section>
       <section id="screen-activity" class="screen" aria-labelledby="activity-title" hidden>
@@ -656,7 +668,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v1.0.5</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v1.3.6</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Update now</button><button type="button" class="btn text" id="release-later" hidden>Remind me later</button></div>
           <p class="ds-hint">Install an update to change the version used on normal refreshes. Steward pauses resumable background work for you; saved checkpoints remain.</p>
         </section>
@@ -690,10 +702,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Begin personal Scripture and prayer</summary><p>Enable Read Scripture and pray in your setup. Open Today or Worship, choose Private Worship, and read the suggested passage. Mark it read only when you choose. Reflect or pray if you wish. Unfinished passages stay available without penalties.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Lead family worship</summary><p>Enable Family Worship when you want to lead your household. Prepare a session or begin directly, then sing a hymn, read Scripture, discuss, learn a catechism question and pray. A public share link includes approved session content, never your private leader notes or prayer requests.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Use prayer lists and reading plans</summary><p>Private Worship offers a personal prayer list and Scripture plan. Family Worship has a separate family-safe prayer list. In More → Settings → Worship, change the reading plan or optional study sections. Plans and prayer lists are aids, not obligations.</p></details>
-            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Read offline and sync across devices</summary><p>The included Berean Standard Bible (BSB) is available offline after the app downloads it. Other Bible translations may need a lawful personal copy or internet access. Google sign-in can sync your saved plan. Optional private Google Drive backups can restore matching books, imported personal Bibles and saved narration across connected devices. Independent Bible chapter position stays on each device. Verse position, saved verse references and reading appearance are also device-local. Review available updates through the notification bell.</p></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Read offline and sync across devices</summary><p>The included Berean Standard Bible (BSB) is available offline after the app downloads it. Other Bible translations may need your own copy or internet access. Google sign-in can sync your saved plan. Optional private Google Drive backups can restore matching books, imported personal Bibles and saved narration across connected devices. Independent Bible chapter position stays on each device. Verse position, saved verse references and reading appearance are also device-local. Review available updates through the notification bell.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Change what you see</summary><p>Open More → Settings → Appearance → Review my setup to turn optional features on or off. Choose a Bible translation or app appearance in Settings. You can turn off planning without losing your worship history.</p></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>Study the catechism on my own</summary><p>Open More → Personal study. Your personal question and study notes are independent of Family Worship. Study only when you want to; you do not need to lead a household.</p></details>
-            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>How can I give feedback?</summary><p>If a screen is confusing, tell the person who shared Steward with you what you tried to do, where you got stuck and what you expected. Device type and browser are helpful. Do not include private prayer requests, personal notes, account details or screenshots of private records. Feedback is voluntary; the app does not submit it automatically.</p><p>Use this blank template to describe the issue in your own words.</p><button type="button" class="btn secondary" data-action="feedback-template">Copy feedback template</button><textarea id="feedback-template" rows="7" readonly hidden aria-label="Feedback template"></textarea></details>
+            <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>How can I give feedback?</summary><p>If a screen is confusing, tell the person who shared Steward with you what you tried to do, where you got stuck and what you expected. Device type and browser are helpful. Do not include private prayer requests, personal notes, account details or screenshots of private records. Feedback is voluntary; the app does not submit it automatically.</p><button type="button" class="btn secondary" data-feedback-open>Open feedback</button><details class="quiet-gear"><summary>Copy a blank template instead</summary><button type="button" class="btn secondary" data-action="feedback-template">Copy feedback template</button><textarea id="feedback-template" rows="7" readonly hidden aria-label="Feedback template"></textarea></details></details>
             <details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span>What about Sundays?</summary><p>Steward sets the Lord's Day apart for gathered corporate worship and rest. It does not prompt ordinary task planning or weekday worship routines. You can still voluntarily open the Bible and saved resources.</p></details>
           </section>
           <section class="panel help-topics" aria-label="Christian terms explained">
@@ -790,27 +802,44 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               </div>
             </section>
             <section id="screen-storage" class="settings-storage" data-settings-group="sync" aria-label="Library and device storage">
-        <section class="panel"><h2>Private Google Drive</h2><p id="storage-drive-status" role="status">Sign in and unlock private sync to connect.</p><div class="data-actions"><button class="btn primary" id="storage-connect" type="button">Connect &amp; test Drive</button><button class="btn secondary" id="storage-renewable" type="button" hidden>Enable automatic Drive authorization (limited rollout)</button><button class="btn text" id="storage-retry" type="button" hidden>Retry transfers</button></div><p id="storage-backup-summary" class="field-hint" role="status"></p><div id="storage-library-issues" class="field-hint" role="status" hidden></div><details id="storage-backup-settings" class="quiet-gear"><summary>Backup settings</summary><p id="storage-remember-hint" class="field-hint">Drive restores its short-lived encrypted authorization automatically on a trusted device.</p><label><input type="checkbox" id="storage-book-sync" disabled> Keep books and audiobooks synced automatically on this device</label><p class="field-hint">Once enabled, verified book files and prepared audio arrive automatically while Steward is open, authorized and storage and network conditions permit. Older unreviewed local attachments still need a one-time backup review. This does not yet share preparation tasks between devices.</p><button class="btn text" type="button" id="storage-incoming-reset" hidden>Resume receiving previously removed books or audio</button><label><input type="checkbox" id="storage-books" disabled> Automatically back up my books and imported Bibles</label><button class="btn secondary" type="button" id="storage-library" disabled>Back up my entire library</button><button class="btn secondary" id="storage-find-folder" type="button" disabled>Find Steward folder</button><p id="storage-folder-status" class="field-hint" role="status" aria-live="polite"></p><a id="storage-folder-link" class="btn secondary" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Open Steward folder in Drive</a><p class="field-hint">New encrypted backups go into one private Steward folder automatically. Older archives remain available to Steward wherever they were originally saved.</p><label><input type="checkbox" id="storage-audio" disabled> Automatically archive saved narration</label><label><input type="checkbox" id="storage-unmetered" checked> Ask before downloading missing books and Bibles, and defer automatic uploads on detected mobile data or data-saving mode</label><p class="field-hint">Review all existing attached books and personal Bible imports together once. New signed-in files back up automatically after opt-in. Opening a missing linked reading fetches it when connected. BSB and WEB use their public offline packs. Only supported browsers report network type. No Firebase Storage billing. A returning connection remembers successful setup. If you opt into a trusted tab session, a refresh can restore the current authorization while it remains valid. Reconnect after expiry or closing the tab. </p><p id="storage-drive-details" class="field-hint"></p><details class="term-help"><summary>Google Drive troubleshooting</summary><p>If Picker reports an invalid developer key, verify that Google Picker API and Google Drive API are enabled and permitted by the browser key. For website-restricted keys, also allow this website and https://docs.google.com/*. You can use Local file instead.</p></details><button class="btn secondary" id="storage-disconnect" type="button" hidden>Disconnect Drive</button></details></section>
-        <section class="panel"><h2>On this device</h2><details class="quiet-gear"><summary>Device storage settings</summary><p id="storage-local-status" role="status"></p><label><input type="checkbox" id="storage-compact"> Compact newly saved narration (compatible browsers)</label><p class="field-hint">Existing files are not converted or deleted. Manage individual copies in Books or reader settings.</p><button class="btn secondary" data-tab="books" type="button">Manage books</button></details></section>
+        <section class="panel"><h2>Private Google Drive</h2><p id="storage-drive-status" role="status">Sign in and unlock private sync to connect.</p><div class="data-actions"><button class="btn primary" id="storage-connect" type="button">Connect &amp; test Drive</button><button class="btn secondary" id="storage-renewable" type="button" hidden>Enable automatic Drive authorization (pilot)</button><button class="btn text" id="storage-retry" type="button" hidden>Retry transfers</button></div><p id="storage-remember-hint" class="field-hint">Connect to restore your private library when needed.</p><p id="storage-backup-summary" class="field-hint" role="status"></p><div id="storage-library-issues" class="field-hint" role="status" hidden></div><details id="storage-backup-settings" class="quiet-gear"><summary>Backup settings</summary><label><input type="checkbox" id="storage-book-sync" disabled> Keep books and audiobooks synced automatically on this device</label><p class="field-hint">Matching books and saved audio arrive while Steward is open, connected and storage permits. Review older local files once before backing them up.</p><details class="quiet-gear" id="storage-advanced"><summary>Advanced backup controls &amp; troubleshooting</summary><button class="btn text" type="button" id="storage-incoming-reset" hidden>Resume receiving previously removed books or audio</button><label><input type="checkbox" id="storage-books" disabled> Automatically back up my books and imported Bibles</label><button class="btn secondary" type="button" id="storage-library" disabled>Back up my entire library</button><button class="btn secondary" id="storage-find-folder" type="button" disabled>Find Steward folder</button><p id="storage-folder-status" class="field-hint" role="status" aria-live="polite"></p><a id="storage-folder-link" class="btn secondary" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>Open Steward folder in Drive</a><p class="field-hint">New encrypted backups go into one private Steward folder automatically. Older archives remain available to Steward wherever they were originally saved.</p><label><input type="checkbox" id="storage-audio" disabled> Automatically archive saved narration</label><label><input type="checkbox" id="storage-unmetered" checked> Ask before downloading missing books and Bibles, and defer automatic uploads on detected mobile data or data-saving mode</label><p class="field-hint">Opening a missing linked reading can fetch it when connected. BSB and WEB use public offline packs. Network detection is best effort. No paid storage is used.</p><p id="storage-drive-details" class="field-hint"></p><details class="term-help"><summary>Google Drive troubleshooting</summary><p>If Picker reports an invalid developer key, verify that Google Picker API and Google Drive API are enabled and permitted by the browser key. For website-restricted keys, also allow this website and https://docs.google.com/*. You can use Local file instead.</p></details><button class="btn secondary" id="storage-disconnect" type="button" hidden>Disconnect Drive</button></details></details></section>
+        <section class="panel" id="private-extras" hidden></section>
+        <section class="panel"><h2>On this device</h2><p id="storage-capacity-status" class="field-hint" role="status">Browser storage estimate has not been checked.</p><p id="storage-protection-status" class="field-hint" role="status">Browser storage is not a substitute for a private backup.</p><div class="data-actions"><button class="btn secondary" type="button" id="storage-check-capacity">Check storage</button><button class="btn secondary" type="button" id="storage-protect" hidden>Request storage protection</button></div><details class="quiet-gear"><summary>Device storage settings</summary><p id="storage-local-status" role="status"></p><label><input type="checkbox" id="storage-compact"> Compact newly saved narration (compatible browsers)</label><p class="field-hint">Existing files are not converted or deleted. Manage individual copies in Books or reader settings.</p><button class="btn secondary" data-tab="books" type="button">Manage books</button></details></section>
       </section>
             <section class="panel" data-settings-group="data">
               <div class="section-top"><div><h2>Your data, your control</h2><p>Use Export to keep a personal backup, even when cloud sync is enabled.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">⌁</span><div><strong>Local backup</strong><p>Plans continue saving in this browser. When signed in, changes can sync to your other devices. Clearing browser data can remove any unsynced changes.</p></div></div>
               <div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export backup</button><button type="button" class="btn secondary" data-action="import">Import backup</button></div>
-              <p id="backup-scope" class="field-hint">Backups include saved plans, notes, prayers and book progress, not imported Bible or book files, device appearance or standalone Bible bookmarks.</p>
+              <p id="backup-scope" class="field-hint">Plan backups are readable JSON and include saved plans, notes, prayers and book progress. They do not contain imported Bible or book files, saved audio, device appearance, standalone Bible bookmarks or private sync keys. Import supports up to 8 MB, subject to available device storage. Daily history has no fixed day-count cutoff. Cloud storage has a separate document size limit; keep private backups and update all devices before syncing longer histories.</p>
               <input type="file" id="import-file" hidden accept="application/json,.json" />
               <button type="button" class="link-danger" data-action="reset">Erase current local plan and notes</button>
               <p class="field-hint">This does not remove imported files or device-only Bible and appearance preferences. Clear site data in your browser to remove those too.</p>
               <button type="button" class="btn text" data-tab="privacy">Privacy, reporting and account deletion →</button>
             </section>
-            <section class="panel" data-settings-group="help"><h2>Help &amp; about</h2><div class="settings-help-links"><button class="btn secondary" type="button" data-tab="help">Help &amp; getting started</button><button class="btn secondary" type="button" data-tab="updates">Updates &amp; release notes</button><button class="btn secondary" type="button" data-share-steward>Share Steward</button><div id="install-panel" hidden><button type="button" class="btn secondary" id="install-from-settings">Add to home screen</button></div></div><details class="quiet-gear"><summary>About Steward</summary><h3>Faithful, not frantic.</h3><p>Private and family worship are meaningful in their own right, not productivity achievements. The app respects the Lord’s Day and your freedom of conscience. An unfinished task is information, not a verdict.</p><p class="about-foot">Inspired by 1689 LBCF 21–22. Start small. Adapt with grace.</p></details></section>
+            <section class="panel" data-settings-group="help"><h2>Help &amp; about</h2><div class="settings-help-links"><button class="btn secondary" type="button" data-tab="help">Help &amp; getting started</button><button class="btn secondary" type="button" data-tab="updates">Updates &amp; release notes</button><button class="btn secondary" type="button" data-share-steward>Share Steward</button><div id="install-panel" hidden><button type="button" class="btn secondary" id="install-from-settings">Add to home screen</button></div></div><details class="quiet-gear"><summary>About Steward</summary><h3>Faithful, not frantic.</h3><p>Private and family worship are meaningful in their own right, not productivity achievements. The app respects the Lord’s Day and your freedom of conscience. An unfinished task is information, not a verdict.</p><p class="about-foot">Inspired by 1689 LBCF 21–22. Start small. Adapt with grace.</p><p>Owner-led development with AI-assisted implementation. Scripture text and third-party components retain their respective source credits and licenses.</p><p><a href="https://berean.bible/terms.htm" target="_blank" rel="noopener noreferrer">BSB terms</a> · <a href="https://ebible.org/web/" target="_blank" rel="noopener noreferrer">World English Bible</a></p></details></section>
           </div>
           </div>
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="62" data-display-version="1.0.5" title="View app version and release history">Steward · v1.0.5</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="74" data-display-version="1.3.6" title="View app version and release history">Steward · v1.3.6</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
+
+  <dialog id="plan-storage-recovery" class="modal" aria-labelledby="plan-storage-recovery-title">
+    <h2 id="plan-storage-recovery-title">Your stored plan needs attention</h2>
+    <p>Your saved plan could not be read safely. Steward has paused plan changes and cloud sync rather than replace it with an empty plan.</p>
+    <p class="field-hint">Keep any existing backups. Do not clear site data or uninstall to troubleshoot.</p>
+    <div class="modal-actions"><button type="button" class="btn secondary" id="plan-storage-export" hidden>Download original stored record</button><button type="button" class="btn primary" id="plan-storage-retry">Retry opening Steward</button></div>
+    <p id="plan-storage-recovery-status" role="status" aria-live="polite"></p>
+  </dialog>
+
+  <dialog id="account-plan-recovery" class="modal" aria-labelledby="account-plan-recovery-title">
+    <h2 id="account-plan-recovery-title">Account change paused</h2>
+    <p id="account-plan-recovery-detail">Steward cannot safely confirm the previous local plan has been saved and separated from the new account.</p>
+    <p class="field-hint">No plan will be sent to a different account. Return to the previous Google account to check its records, or reopen Steward. Do not clear browser data to troubleshoot.</p>
+    <div class="modal-actions"><button type="button" class="btn secondary" id="account-plan-retry">Reopen Steward</button><button type="button" class="btn primary" id="account-plan-signin">Choose Google account</button></div>
+    <p id="account-plan-recovery-status" role="status" aria-live="polite"></p>
+  </dialog>
 
   <dialog id="release-install-dialog" class="modal" aria-labelledby="release-install-title">
     <h2 id="release-install-title">Install Steward update</h2>
@@ -871,6 +900,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   'use strict';
   const KEY = 'steward.daily.v1';
   const VERSION = 1;
+  const MAX_PLAN_IMPORT_BYTES=8_000_000;
   const CATEGORY = {
     family: { label: 'Family', rank: 2 },
     work: { label: 'Work', rank: 1 },
@@ -893,7 +923,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       personalRhythm: true, familyRhythm: false, presenceRhythm: false,
       familyRole: 'none', booksEnabled: false, responsibilitiesEnabled: false,
       householdSize: 1, includeSpouse: false },
-    days: {}, later: [], books: [], worship: cleanWorship({options:{translation:'BSB'}}), discipleship: cleanDiscipleship({})
+    days: {}, later: [], books: [], worship: cleanWorship({options:{translation:'ESV'}}), discipleship: cleanDiscipleship({})
   });
   const safeText = (val, max = 180) => String(val == null ? '' : val).slice(0, max);
   const escapeHtml = (val) => safeText(val, 1000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -940,7 +970,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   // A voluntary first-session guide, never an account requirement or stored completion score.
   let showFirstSteps = false;
   let onboardDraft = { personal:true, books:false, family:false, planning:false, presence:false,
-    translation:'BSB', name:'', householdSize:1, includeSpouse:false, confessionStudy:false };
+    translation:'ESV', name:'', householdSize:1, includeSpouse:false, confessionStudy:false };
 
   function cleanSettings(input = {}) {
     const rawInterests = Array.isArray(input.learningInterests) ? input.learningInterests :
@@ -1285,7 +1315,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     base.worship = cleanWorship(parsed.worship);
     base.discipleship = cleanDiscipleship(parsed.discipleship);
     const days = parsed.days && typeof parsed.days === 'object' ? parsed.days : {};
-    for (const date of Object.keys(days).filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-400)) {
+    for (const date of Object.keys(days).filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).sort()) {
       const d = days[date];
       if (!d || typeof d !== 'object') continue;
       base.days[date] = {
@@ -1302,9 +1332,19 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
     return base;
   }
+  const PLAN_OWNER_KEY='steward.cloud.owner';
+  let loadFault=null,writeUncertain=false,storageConflict=false,storedRaw=null,storedOwner=null;
   function load() {
-    try { const raw = localStorage.getItem(KEY); return raw ? cleanState(JSON.parse(raw)) : defaults(); }
-    catch (e) { console.warn('Steward storage unavailable or data invalid:', e); return defaults(); }
+    let raw=null;
+    try {
+      raw=localStorage.getItem(KEY);storedRaw=raw;storedOwner=localStorage.getItem(PLAN_OWNER_KEY);
+      return raw===null?defaults():cleanState(JSON.parse(raw));
+    } catch {
+      // The fallback is only a placeholder for a blocked recovery screen.
+      // It must never be written over the unreadable local plan.
+      loadFault={raw};
+      return defaults();
+    }
   }
   let state = load();
   // Appearance is a device preference, not a change to the synced daily plan.
@@ -1331,20 +1371,73 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   currentKey = nowDayKey();
   let lastSavedJson = JSON.stringify(state);
+  // Detect stale tabs and account-marker changes before writing or syncing.
+  // This is an optimistic check, not a cross-process storage transaction.
+  function storedPlanMatches(){
+    if(loadFault||writeUncertain||storageConflict)return false;
+    try{
+      if(localStorage.getItem(KEY)===storedRaw&&localStorage.getItem(PLAN_OWNER_KEY)===storedOwner)return true;
+    }catch{}
+    storageConflict=true;return false;
+  }
+  function requireStoredPlan(){
+    if(!storedPlanMatches())throw Error('The stored plan or account changed in another window. Export any unsaved copy privately and reopen Steward.');
+  }
+  function hasUnsavedPlan() {
+    return !storedPlanMatches()||JSON.stringify(state)!==lastSavedJson;
+  }
+  function changeStoredOwner(expected,next){
+    try{
+      requireStoredPlan();
+      if(storedOwner!==expected)throw Error("Previous account does not match this window.");
+      if(next!==expected){
+        if(next===null)localStorage.removeItem(PLAN_OWNER_KEY);
+        else localStorage.setItem(PLAN_OWNER_KEY,next);
+      }
+      if(localStorage.getItem(PLAN_OWNER_KEY)!==next||localStorage.getItem(KEY)!==storedRaw)throw Error("Account ownership could not be confirmed.");
+      storedOwner=next;return true;
+    }catch{storageConflict=true;return false;}
+  }
+  function writePlan(json) {
+    requireStoredPlan();
+    // setItem either stores the whole record or throws. Confirm readback
+    // before changing the in-memory plan or notifying cloud sync.
+    localStorage.setItem(KEY,json);
+    try {
+      if(localStorage.getItem(KEY)!==json||localStorage.getItem(PLAN_OWNER_KEY)!==storedOwner)throw Error('Plan or owner readback differs');
+      storedRaw=json;
+    } catch {
+      // Do not blindly roll back a possibly committed or concurrently
+      // changed record. Keep the current memory copy available for export.
+      writeUncertain=true;
+      throw Error('The saved record could not be verified. Export a private copy, reopen Steward and check the stored plan.');
+    }
+  }
   function save() {
     try {
-      const json = JSON.stringify(state);
-      localStorage.setItem(KEY, json);
-      if (json !== lastSavedJson) {
-        lastSavedJson = json;
+      const json=JSON.stringify(state);
+      writePlan(json);
+      if(json!==lastSavedJson){
+        lastSavedJson=json;
         window.dispatchEvent(new CustomEvent('steward:local-change'));
       }
       return true;
-    } catch (e) {
-      console.error(e);
-      toast('Could not save on this device. Try exporting a backup.');
+    } catch {
+      if(!loadFault)toast(storageConflict?'Stored plan changed in another window. Export unsaved changes privately and reopen Steward.':writeUncertain?'Save not verified. Export a private copy and reopen Steward.':'Could not save on this device. Try exporting a backup.');
       return false;
     }
+  }
+  function replaceStoredPlan(incoming,{notify=false}={}) {
+    const json=JSON.stringify(incoming),changed=json!==lastSavedJson;
+    // A failed write leaves state, current day and pending note timer intact.
+    writePlan(json);
+    clearTimeout(saveNoteTimeout);
+    state=incoming;lastSavedJson=json;currentKey=nowDayKey();selectedEnergy='steady';
+    if(notify&&changed)window.dispatchEvent(new CustomEvent('steward:local-change'));
+    // A rendering error is not a storage failure; the commit already succeeded.
+    try{renderAll();window.dispatchEvent(new CustomEvent('steward:data-updated'));}
+    catch{toast('Plan stored. Reopen Steward to refresh the displayed plan.');}
+    return true;
   }
   const day = () => state.days[currentKey] || null;
   function touch() { const d = day(); if (d) d.updatedAt = new Date().toISOString(); save(); }
@@ -1415,7 +1508,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if (activeTab === 'today') renderToday();
     // Re-rendering after a save or cloud sync must not yank the user to the top.
     // Only deliberate navigation should reset the scroll position.
-    if (options.resetScroll !== false) window.scrollTo({ top: 0, behavior: 'auto' });
+    if (options.resetScroll !== false) {window.scrollTo({ top: 0, behavior: 'auto' });window.StewardGuides?.visit(next,true);}
   }
   function energyButtons() {
     return `<div class="energy-buttons" role="group" aria-label="Your capacity today">${Object.entries(ENERGY).map(([value,e]) => `
@@ -1471,7 +1564,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     const checked=k=>d[k]?'checked':'';
     const help={
       personal:['What is private worship?','Private worship is your own time with God through Bible reading, prayer and reflection. Steward can suggest a passage and remember your progress. You can also just read freely in the Bible Reader.'],
-      books:['How does the reading library work?','Add a physical book to track pages, or open a lawfully obtained digital book. A reading plan is optional.'],
+      books:['How does the reading library work?','Add a physical book to track pages, or open your own digital book. A reading plan is optional.'],
       family:['What is family worship?','A short gathering at home to read Scripture, sing a hymn (a song of praise), discuss what you read and pray together. A catechism teaches Christian beliefs through questions and answers. You do not need to be an expert to begin.'],
       presence:['What is intentional family presence?','Giving your spouse, children or household members your undivided attention. The app offers optional ideas, not a measure of your care.'],
       planning:['What is stewardship?','Stewardship means faithfully caring for the time, relationships, abilities and resources God has entrusted to you. Planning is optional and never blocks worship.']
@@ -1490,7 +1583,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         ['presence','Make unhurried time for family','Simple ideas for giving your household your attention.'],
         ['planning','Plan personal responsibilities','Choose a few useful tasks for work, home or daily life.']
       ];
-      content='<form id="onboard-step1" class="setup-form"><p class="setup-intro"><strong>The Bible Reader is always available.</strong> Choose extra features only if they would help you. Leave all boxes unchecked for Bible-only use.</p><details class="setup-about"><summary>What is Steward? <span aria-hidden="true">?</span></summary><p>Steward helps you read the Bible, pray, study Christian teaching and care for your household and daily responsibilities. It has Reformed Baptist study resources, but you do not need to know those terms to begin. It is not a measure of your faith or a substitute for your local church.</p></details>'+renderLifeSeasonSuggestions()+'<div class="setup-choices">'+
+      content='<form id="onboard-step1" class="setup-form"><p class="setup-intro"><strong>The Bible Reader is always available.</strong> Choose extra features only if they would help you. Leave all boxes unchecked for Bible-only use.</p><details class="setup-about"><summary>What is Steward? <span aria-hidden="true">?</span></summary><p>Steward helps you read the Bible, pray, study Christian teaching and care for your household and daily responsibilities. It has Reformed Baptist study resources, but you do not need to know those terms to begin. It is not a measure of your faith or a substitute for your local church.</p></details>'+
+        (!editingSetup?'<div class="setup-quick-start" aria-label="Optional suggested starting points"><strong>Choose a starting point</strong><div class="data-actions"><button type="button" class="btn secondary" data-quick-start="beginner">Start with Scripture &amp; prayer</button><button type="button" class="btn secondary" data-quick-start="study">Go deeper with study &amp; books</button><button type="button" class="btn text" data-quick-start="bible">Bible only</button></div><small class="field-hint">These suggestions only change the choices below. You can adjust them.</small></div>':'')+
+        renderLifeSeasonSuggestions()+'<div class="setup-choices">'+
         options.map(([id,title,caption])=>'<div class="setup-choice-group"><label class="setup-choice"><input type="checkbox" name="'+id+'" '+
           checked(id)+'><span><strong>'+title+'</strong><small>'+caption+'</small></span></label>'+explain(id)+'</div>').join('')+
         '</div><div class="setup-actions"><button type="submit" class="btn primary">Continue →</button>'+
@@ -1500,12 +1595,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       content='<form id="onboard-step2" class="setup-form">'+
         '<label>Your name (optional)<input name="name" maxlength="50" value="'+escapeHtml(d.name)+'" placeholder="Your name"></label>'+
         '<label>Preferred Bible translation<select name="translation">'+
-          [['BSB','Berean Standard Bible · offline'],['WEB','World English Bible Updated · offline pack'],
-           ['ESV','English Standard Version (ESV) · online / personal EPUB'],['NKJV','New King James Version (NKJV) · online / import'],
+          [['ESV','English Standard Version (ESV) · official online'],['BSB','Berean Standard Bible · offline'],['WEB','World English Bible Updated · offline pack'],
+           ['NKJV','New King James Version (NKJV) · online / import'],
            ['LSB','Legacy Standard Bible (LSB) · online / import'],['NASB','New American Standard Bible (1995) · online / import'],
            ['NASB2020','New American Standard Bible (2020) · online / import'],['CSB','Christian Standard Bible (CSB) · online / import']].map(([id,label])=>
             '<option value="'+id+'" '+(d.translation===id?'selected':'')+'>'+label+'</option>').join('')+
-        '</select></label><p class="setup-footnote">Not sure which Bible edition to choose? The Berean Standard Bible (BSB) is included and can be read offline after the app loads. Other editions may need an internet connection or your own lawful copy.</p>'+
+        '</select></label><p class="setup-footnote">Official ESV loads when you open Scripture online, without importing a file or signing in. BSB is included for offline reading. You can choose another edition or manage a personal copy in Settings.</p>'+
         (d.personal?'<div class="setup-study-option"><label class="setup-check-inline"><input type="checkbox" name="confessionStudy" '+(d.confessionStudy?'checked':'')+'> Include optional 1689 Confession study</label><details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span> What is a confession of faith?</summary><p>A summary of Christian doctrine. Steward includes the 1689 Baptist Confession as a Reformed Baptist study resource, not a requirement for using the app.</p></details></div>':'')+
         ((d.presence||d.family)?'<div class="setup-family-group"><h3>Your household (optional)</h3>'+
           '<label>How many people are in your household, including you?'+
@@ -1564,7 +1659,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     el('setup-dialog')?.close();
     save();renderAll();
     window.dispatchEvent(new CustomEvent('steward:data-updated'));
-    if(!wasEditing)window.StewardPrivacy?.reportSetup?.();
+    if(!wasEditing){window.StewardPrivacy?.reportSetup?.();window.StewardGuides?.visit('today',true);}
     toast(wasEditing?'Your setup was updated. Your earlier progress is preserved.':'Welcome to Steward. Start with one simple step.');
   }
   function beginSetupReview() {
@@ -1572,7 +1667,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     editingSetup=true;onboardStep=1;
     onboardDraft={personal:d.personalRhythm,books:d.booksEnabled,family:d.familyRole==='leader',
       planning:d.responsibilitiesEnabled,presence:d.presenceRhythm,
-      translation:state.worship.options.translation||'BSB',
+      translation:state.worship.options.translation||'ESV',
       name:d.name,householdSize:d.householdSize,includeSpouse:d.includeSpouse,confessionStudy:Boolean(state.discipleship.modules.confession)};
     const dialog=el('setup-dialog');
     if(dialog){dialog.innerHTML=renderOnboard();dialog.showModal();}
@@ -1725,7 +1820,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
           '<span style="width:'+p+'%"></span></div></div>'+
         '<button type="button" class="btn primary today-book-open" data-today-book="'+
           escapeHtml(b.id)+'" data-session="'+escapeHtml(session.id)+'">'+
-          (b.type==='physical'?'Open tracker':'Continue reading')+' →</button></article>';
+          (b.type==='physical'?'Open tracker':'Continue reading')+' →</button>'+
+        (b.type==='epub'?'<button type="button" class="btn secondary today-book-listen" data-today-book="'+escapeHtml(b.id)+'" data-session="'+escapeHtml(session.id)+'" data-listen="true">Listen</button>':'')+'</article>';
     };
     const more=cards.length>1?'<details class="today-books-more"><summary>'+
       (cards.length-1)+' more scheduled '+(cards.length===2?'reading':'readings')+'</summary>'+
@@ -1781,19 +1877,19 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       // A read-only visit should never create a cloud write or an empty daily record.
       d=blankDay();
     }
+    // Independent Scripture remains the first useful action even when optional
+    // books, household or work planning are enabled without worship.
+    const options=state.worship.options;
+    const scripture=!options.privateEnabled&&!options.familyEnabled?
+      '<section class="panel today-start-bible"><span class="section-overline">SCRIPTURE</span><h2>Continue reading Scripture</h2><p>Read at your own pace. Your place is saved on this device.</p>'+
+      '<button type="button" class="btn primary" data-open-bible="true">Open Bible →</button></section>':'';
+    const book=renderTodayBookQueue(),presence=window.StewardDiscipleship?.presenceToday?.()||'';
     if(!d){
-      content.innerHTML='<div class="today-stack">'+renderTodayBookQueue()+
-        (window.StewardDiscipleship?.presenceToday?.()||'')+renderCheckin()+'</div>';
+      content.innerHTML='<div class="today-stack">'+scripture+book+presence+renderCheckin()+'</div>';
       return;
     }
-    const book=renderTodayBookQueue(),presence=window.StewardDiscipleship?.presenceToday?.()||'';
-    const empty=!state.settings.personalRhythm&&!state.settings.familyRhythm&&
-      !state.settings.booksEnabled&&!state.settings.presenceRhythm&&!state.settings.responsibilitiesEnabled;
     content.innerHTML='<div class="today-stack">'+
-      (sunday?renderRoutines(d):book+presence+
-        (empty?'<section class="panel today-start-bible"><span class="section-overline">YOUR BIBLE</span><h2>Continue reading Scripture</h2><p>Your independent reading place is saved on this device.</p>'+
-          '<button type="button" class="btn primary" data-open-bible="true">Open Bible →</button></section>':'')+
-        renderPriorities(d))+
+      (sunday?renderRoutines(d):scripture+book+presence+renderPriorities(d))+
       renderSide(d)+'</div>';
   }
   function renderLater() {
@@ -1969,33 +2065,50 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if (window.StewardCloud?.isSignedIn()) { toast('Sign out to clear this device. Your private cloud plan will be kept.'); return; }
       if (!window.confirm('Erase local plans, notes, saved tasks and plan preferences on THIS device? Imported files and device-only preferences remain. Export a backup first if needed.')) return;
       if (!window.confirm('This cannot be undone without a backup. Erase local data?')) return;
-      state = defaults(); localStorage.removeItem(KEY); lastSavedJson = JSON.stringify(state);
-      currentKey = nowDayKey(); selectedEnergy = 'steady'; renderAll();
-      window.dispatchEvent(new CustomEvent('steward:data-updated'));
-      toast('Local data has been cleared.');
+      if(window.StewardBridge.resetLocal())toast('Local data has been cleared.');
     }
   }
-  function exportBackup() {
-    const blob = new Blob([JSON.stringify(state,null,2)], { type:'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = `steward-backup-${nowDayKey()}.json`;
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url),10000);
-    toast('Backup downloaded. Keep it somewhere private.');
+  function downloadPlanText(text,name){
+    const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),link=document.createElement('a');
+    link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
+  function exportBackup() {
+    if(loadFault)return;
+    downloadPlanText(JSON.stringify(state),'steward-backup-'+nowDayKey()+'.json');
+    toast('Backup download requested. Check Downloads or Files and keep it private.');
+  }
+  function showPlanRecovery(){
+    if(!loadFault)return;
+    const dialog=el('plan-storage-recovery'),button=el('plan-storage-export');
+    dialog.addEventListener('cancel',e=>e.preventDefault());
+    button.hidden=typeof loadFault.raw!=='string';
+    button.onclick=()=>{
+      downloadPlanText(loadFault.raw,'steward-original-record-'+Date.now()+'.json');
+      el('plan-storage-recovery-status').textContent='Download requested. Check Downloads or Files; the original stored record has not been changed.';
+    };
+    el('plan-storage-retry').onclick=()=>location.reload();
+    dialog.showModal();
+  }
+  let importingPlan=false;
   async function importBackup(file) {
-    if (!file) return;
+    if(!file||importingPlan||loadFault)return;
+    importingPlan=true;
     try {
-      if (file.size > 2_000_000) throw new Error('Backup is too large (limit 2 MB).');
-      const parsed = JSON.parse(await file.text());
-      const incoming = cleanState(parsed);
-      if (!window.confirm(window.StewardCloud?.isSignedIn() ? 'Replace your synced Steward plan on ALL devices with this backup? Export your current plan first.' : 'Replace all local Steward data with this backup? Export your current data first if needed.')) return;
-      state = incoming; currentKey = nowDayKey(); selectedEnergy = 'steady';
-      save(); renderAll(); window.dispatchEvent(new CustomEvent('steward:data-updated'));
-      toast('Backup imported. Your plan is restored.');
-    } catch (err) { toast(`Could not import: ${err.message}`); }
-    finally { el('import-file').value = ''; }
+      if(file.size>MAX_PLAN_IMPORT_BYTES)throw Error('Backup is too large (limit 8 MB). Keep the original file.');
+      const parsed=JSON.parse(await file.text());
+      const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+      if(!object(parsed)||!object(parsed.settings)||!object(parsed.days)||!Array.isArray(parsed.later))throw Error('This is not a complete Steward plan backup.');
+      const incoming=cleanState(parsed);
+      const count=Object.keys(incoming.days).length;
+      const preview='Backup contains '+count+' daily records, '+incoming.later.length+' Later items and '+incoming.books.length+' book plans. Files and recordings are not included. ';
+      const warning=window.StewardCloud?.isSignedIn()?'Replace your synced Steward plan on ALL devices with this backup? Export your current plan first.':'Replace all local Steward plan records with this backup? Export your current plan first.';
+      if(!window.confirm(preview+warning))return;
+      replaceStoredPlan(incoming,{notify:true});
+      toast('Backup imported. Your plan is restored on this device.');
+    } catch(err) {
+      toast(writeUncertain?'Import not verified. Export a private copy and reopen Steward.':'Could not import: '+err.message);
+    } finally {importingPlan=false;el('import-file').value='';}
   }
   function handleSubmit(event) {
     const form = event.target;
@@ -2010,7 +2123,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const fd = new FormData(form);
       onboardDraft.name=safeText(fd.get('name'),50).trim();
       const trans=String(fd.get('translation')||'BSB');
-      onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB','NASB2020','CSB'].includes(trans)?trans:'BSB';
+      onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB','NASB2020','CSB'].includes(trans)?trans:'ESV';
       if(onboardDraft.personal)onboardDraft.confessionStudy=fd.has('confessionStudy');
       const sizeValue=fd.get('householdSize');
       if(sizeValue!==null){
@@ -2089,6 +2202,15 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if(e.target.matches('[data-life-season]')){const form=e.target.closest('#onboard-step1');if(form)updateLifeSeasonSuggestion(form);}
     });
     document.addEventListener('click', e => {
+      const quickStart=e.target.closest('[data-quick-start]');
+      if(quickStart){
+        const form=quickStart.closest('#onboard-step1'),choice=quickStart.dataset.quickStart;
+        if(form&&['beginner','study','bible'].includes(choice)){
+          const suggestion=form.querySelector('.setup-season'),select=form.querySelector('[data-life-season]');
+          if(suggestion&&select){suggestion.open=true;select.value=choice;updateLifeSeasonSuggestion(form);applyLifeSeasonSuggestion(form);}
+        }
+        return;
+      }
       const applySeason=e.target.closest('[data-apply-life-season]');
       if(applySeason){const form=applySeason.closest('#onboard-step1');if(form)applyLifeSeasonSuggestion(form);return;}
       if(e.target.closest('[data-share-steward]')){shareSteward();return;}
@@ -2112,7 +2234,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const bookLink=e.target.closest('[data-today-book]');
       if(bookLink){
         const bookId=bookLink.dataset.todayBook,sessionId=bookLink.dataset.session;
-        if(window.StewardBooks?.openFromToday)window.StewardBooks.openFromToday(bookId,sessionId);
+        if(window.StewardBooks?.openFromToday)window.StewardBooks.openFromToday(bookId,sessionId,{listen:bookLink.dataset.listen==='true'});
         else switchTab('books');
         return;
       }
@@ -2155,9 +2277,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   window.StewardBridge = Object.freeze({
     snapshot: () => JSON.parse(JSON.stringify(state)),
+    storageBlocked:()=>!!loadFault,
+    hasUnsavedPlan,
+    changeStoredOwner,
+    storageOwnerMatches:uid=>{try{return !storageConflict&&storedOwner===uid&&localStorage.getItem(PLAN_OWNER_KEY)===uid;}catch{return false;}},
     saveBeforeUpdate: () => {clearTimeout(saveNoteTimeout);return save();},
     isSetupReady: () => state.profileReady === true,
     activeTab: () => activeTab,
+    openGuideTab: tab=>switchTab(tab),
     openSettingsCategory: value=>{setSettingsCategory(value);switchTab('settings');},
     openActivity:()=>switchTab('activity'),
     showBiblePage: () => switchTab('bible',{readerEntry:true}),
@@ -2240,22 +2367,23 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     },
     applyRemote: (data) => {
       try {
-        const incoming = cleanState(data);
-        clearTimeout(saveNoteTimeout);
-        state = incoming;
-        currentKey = nowDayKey();
-        lastSavedJson = JSON.stringify(state);
-        localStorage.setItem(KEY, lastSavedJson);
-        renderAll();
-        window.dispatchEvent(new CustomEvent('steward:data-updated'));
-        return true;
-      } catch (error) {
-        console.warn('Could not apply cloud plan:', error);
-        toast('Cloud plan was not recognized; your local plan has been kept.');
+        if(hasUnsavedPlan())throw Error('Save or export the current device plan before replacing it.');
+        return replaceStoredPlan(cleanState(data));
+      } catch {
+        toast(writeUncertain?'Cloud restore not verified. Export a private copy and reopen Steward.':'Cloud plan could not be restored. Your current displayed plan is unchanged.');
         return false;
       }
     },
     resetLocal: () => {
+      try {
+        requireStoredPlan();
+        localStorage.removeItem(KEY);
+        if(localStorage.getItem(KEY)!==null||localStorage.getItem(PLAN_OWNER_KEY)!==storedOwner)throw Error("Local removal could not be verified.");
+        storedRaw=null;
+      }catch{
+        toast("Local plan removal could not be verified. Existing records are kept in memory; reopen Steward before continuing.");
+        return false;
+      }
       window.StewardReaderAudio?.reset?.({forget:true});
       window.StewardLocalReader?.close?.({discard:true});
       window.StewardBible?.leavePage?.({discard:true});
@@ -2263,13 +2391,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       clearTimeout(saveNoteTimeout);
       state = defaults();
       showFirstSteps=false;onboardStep=1;editingSetup=false;
-      onboardDraft={personal:true,books:false,family:false,planning:false,presence:false,translation:'BSB',name:'',householdSize:1,includeSpouse:false};
+      onboardDraft={personal:true,books:false,family:false,planning:false,presence:false,translation:'ESV',name:'',householdSize:1,includeSpouse:false};
       currentKey = nowDayKey();
       lastSavedJson = JSON.stringify(state);
-      try { localStorage.removeItem(KEY); } catch {}
       selectedEnergy = 'steady';
       renderAll();
       window.dispatchEvent(new CustomEvent('steward:data-updated'));
+      return true;
     },
     notice: toast
   });
@@ -2278,7 +2406,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   setSettingsCategory(deviceValue(SETTINGS_CATEGORY_KEY,'appearance'));
   if(savedSettingsMode==='menu')setSettingsMenu();
   if(state.profileReady)activeTab=deviceValue(NAV_KEY,'today');
-  bindEvents(); renderAll();
+  bindEvents(); renderAll();showPlanRecovery();
   window.addEventListener('popstate',event=>{
     const target=event.state?.stewardTab;if(!target)return;
     if(!state.profileReady&&!['today','bible','study','updates','privacy'].includes(target))return;
@@ -2299,6 +2427,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   </script>
   <script src="./firebase-config.js"></script>
   <script src="./privacy.js" defer></script>
+  <script src="./detailed-feedback.js" defer></script>
+  <script src="./private-extras.js" defer></script>
   <script src="./cloud-vault.js" defer></script>
   <script src="./vendor/qrcode.min.js" defer></script>
   <script src="./device-pair-crypto.js" defer></script>
@@ -2319,6 +2449,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./reader-audio.js" defer></script>
   <script src="./reader-saved-ui.js" defer></script>
   <script src="./reader-tools.js" defer></script>
+  <script src="./esv-online.js" defer></script>
   <script src="./bible-reader.js" defer></script>
   <script src="./discipleship-prayer.js" defer></script>
   <script src="./hymn-library.js" defer></script>
@@ -2327,6 +2458,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./discipleship-confession.js" defer></script>
   <script src="./faith-guide-data.js" defer></script>
   <script src="./faith-guides.js" defer></script>
+  <script src="./study-rhythm.js" defer></script>
   <script src="./personal-study.js" defer></script>
   <script src="./activity.js" defer></script>
   <script src="./release-info.js" defer></script>
@@ -2339,6 +2471,9 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   <script src="./local-reader.js" defer></script>
   <script src="./books-files.js" defer></script>
   <script src="./public-family.js" defer></script>
+  <script src="./guided-tours.js" defer></script>
+  <script src="./listening-mini.js" defer></script>
+  <script src="./public-narration.js" defer></script>
   <script src="./install.js" defer></script>
 </body>
 </html>

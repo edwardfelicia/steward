@@ -243,3 +243,22 @@
 .bible-reading-options{max-height:190px;overflow:auto;flex-shrink:0}
 .bible-jump-row{display:flex;align-items:flex-end;gap:8px;flex-basis:100%}
 .bible-jump-row input{width:100%;min-width:0;min-height:44px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+
+/* Official ESV audio has its own native controls and no generated-audio source. */
+#bible-dialog.esv-official-mode #reader-bible-audio .reader-audio-bar,
+#bible-dialog.esv-official-mode #reader-bible-audio .reader-audio-status,
+#bible-dialog.esv-official-mode #reader-bible-audio .reader-audio-progress{display:none!important;}
+.esv-passage-text{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--reading-font,Georgia,serif);font-size:var(--reader-font-size,19px);line-height:var(--reader-line-spacing,1.8);}
+.esv-official-player{display:grid;gap:8px;padding:12px;margin-bottom:18px;border:1px solid var(--line);border-radius:12px;background:var(--soft-2);}
+.esv-official-player .esv-audio{width:100%;max-width:100%;}
+.esv-passage-paging{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;}
+
+/* Optional sources and downloads stay reachable without crowding reading. */
+.bible-advanced-settings{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.bible-advanced-settings>summary,.bible-reader-sources>summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 4px;overflow-wrap:anywhere;font-weight:650}
+.bible-reader-sources{flex:0 1 auto;min-width:0;max-width:100%;font-size:12px}
+.bible-source-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:6px}
+.bible-source-actions>*{max-width:100%;white-space:normal}
+.bible-advanced-settings>summary:focus-visible,.bible-reader-sources>summary:focus-visible,.esv-official-player button:focus-visible,.esv-passage-paging button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#screen-bible .reading-focus #bible-reader-sources{display:none}
+@media(max-width:600px){.bible-reader-sources[open]{flex:1 0 100%}.bible-source-actions>*{flex:1 1 130px}.bible-advanced-settings{padding:8px 10px}}

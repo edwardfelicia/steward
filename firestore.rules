@@ -10,6 +10,18 @@ service cloud.firestore {
       let p = /databases/$(database)/documents/stewardOps/config;
       return exists(p) && get(p).data.version == 1 && get(p).data.get(flag, false) == true;
     }
+    // Retain cleanup safeguards even when collection is toggled off.
+    function rulesVersionOne(field) {
+      let p = /databases/$(database)/documents/stewardOps/config;
+      return exists(p) && get(p).data.version == 1 && get(p).data.get(field, 0) == 1;
+    }
+    function feedbackClosure(uid) {
+      return /databases/$(database)/documents/stewardFeedbackClosures/$(uid);
+    }
+    function recentAuth() {
+      return request.auth.token.auth_time is int &&
+        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm');
+    }
     function isAdmin() {
       return signedIn() && notDeleted(request.auth.uid) &&
         exists(/databases/$(database)/documents/stewardAdmins/$(request.auth.uid)) &&
@@ -108,11 +120,85 @@ service cloud.firestore {
     match /stewardDeletedAccounts/{userId} {
       allow get: if owner(userId);
       allow create: if owner(userId) && enabled('deletionEnabled') &&
-        request.auth.token.auth_time is int &&
-        timestamp.value(request.auth.token.auth_time * 1000) >= request.time - duration.value(5, 'm') &&
+        recentAuth() &&
         request.resource.data.keys().hasOnly(['deletedAt']) &&
         request.resource.data.deletedAt == request.time &&
+        (!rulesVersionOne('feedbackRulesVersion') ||
+          (exists(feedbackClosure(userId)) && get(feedbackClosure(userId)).data.complete == true)) &&
+        (!rulesVersionOne('privateExtrasRulesVersion') ||
+          (!existsAfter(/databases/$(database)/documents/users/$(userId)/private/listening) &&
+           !existsAfter(/databases/$(database)/documents/users/$(userId)/coordination/narration))) &&
         !existsAfter(/databases/$(database)/documents/users/$(userId)/private/steward);
+    }
+    // Close submissions on every device before the owner withdraws reports.
+    // A permanent fence allows retry after interruption. Completion is a client
+    // acknowledgement, not proof of a trusted server-side sweep.
+    match /stewardFeedbackClosures/{userId} {
+      allow get: if owner(userId);
+      allow create: if owner(userId) && notDeleted(userId) && recentAuth() &&
+        enabled('deletionEnabled') && rulesVersionOne('feedbackRulesVersion') &&
+        request.resource.data.keys().hasAll(['closedAt','complete']) &&
+        request.resource.data.keys().hasOnly(['closedAt','complete']) &&
+        request.resource.data.closedAt == request.time && request.resource.data.complete == false;
+      allow update: if owner(userId) && notDeleted(userId) && recentAuth() &&
+        enabled('deletionEnabled') && rulesVersionOne('feedbackRulesVersion') &&
+        resource.data.complete == false && request.resource.data.complete == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['complete']);
+    }
+    // One immutable daily receipt per authenticated account; withdrawal
+    // erases written content but does not reopen the daily quota.
+    match /stewardFeedback/{reportId} {
+      function validText(d,k,n) { return d[k] is string && d[k].size() <= n; }
+      function validFeedback(d) {
+        let fields = ['uid','day','release','feature','kind','impact','rating','device','happened','expected','suggestion','aiConsent','status','createdAt'];
+        return d.keys().hasOnly(fields) && d.keys().hasAll(fields) &&
+          d.uid == request.auth.uid && d.day is int && d.day >= 0 &&
+          d.day * 86400000 <= request.time.toMillis() && (d.day + 1) * 86400000 > request.time.toMillis() &&
+          reportId == d.uid + '-' + string(d.day) && d.release is int && d.release >= 63 && d.release <= 9999 &&
+          d.feature in ['Today','Bible','Listening','Private worship','Family worship','Prayer','Books','Personal study','Family presence','Later','Private sync','Google Drive','Guided tours','Settings','Updates','Other'] &&
+          d.kind in ['bug','confusing','suggestion','appreciation'] && d.impact in ['minor','inconvenient','major','blocked'] &&
+          d.rating is int && d.rating >= 0 && d.rating <= 5 && d.device in ['phone','tablet','computer','unknown'] &&
+          validText(d,'happened',1000) && validText(d,'expected',600) && validText(d,'suggestion',1000) &&
+          d.happened.size()+d.expected.size()+d.suggestion.size() > 0 &&
+          d.aiConsent is bool && d.status == 'new' && d.createdAt == request.time;
+      }
+      function reportOwner() { return owner(resource.data.uid) && notDeleted(request.auth.uid); }
+      function withdrawn() {
+        let d = request.resource.data;
+        return d.diff(resource.data).affectedKeys().hasOnly(['happened','expected','suggestion','aiConsent','status']) &&
+          d.happened == '' && d.expected == '' && d.suggestion == '' && d.aiConsent == false && d.status == 'withdrawn';
+      }
+      allow create: if signedIn() && notDeleted(request.auth.uid) &&
+        !existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(request.auth.uid)) &&
+        !existsAfter(feedbackClosure(request.auth.uid)) &&
+        rulesVersionOne('feedbackRulesVersion') && enabled('feedbackEnabled') && validFeedback(request.resource.data);
+      allow get: if isAdmin() || reportOwner();
+      allow list: if request.query.limit <= 100 && (isAdmin() || reportOwner());
+      allow update: if (reportOwner() && withdrawn()) ||
+        (isAdmin() && resource.data.status != 'withdrawn' &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+         request.resource.data.status in ['new','reviewed','planned','resolved','dismissed']);
+    }
+    // Separate encrypted bookmark snapshot; no administrator plan access.
+    match /users/{userId}/private/listening {
+      allow get: if owner(userId) && notDeleted(userId);
+      allow create, update: if owner(userId) && notDeleted(userId) && !existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(userId)) &&
+        rulesVersionOne('privateExtrasRulesVersion') && enabled('listeningBookmarksEnabled') &&
+        validEncrypted(request.resource.data) && request.resource.data.ciphertext.size() <= 32000;
+      allow delete: if owner(userId) && (notDeleted(userId) || deletionMarkerAfter(userId));
+    }
+    // One account-wide lease, no book, voice or file identity in Firestore.
+    match /users/{userId}/coordination/narration {
+      function validLease(d) { return d.keys().hasOnly(['holder','updatedAt']) &&
+        d.keys().hasAll(['holder','updatedAt']) && d.holder is string &&
+        d.holder.matches('^[A-Za-z0-9-]{36}$') && d.updatedAt == request.time; }
+      allow get: if owner(userId) && notDeleted(userId);
+      allow create: if owner(userId) && notDeleted(userId) && !existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(userId)) &&
+        rulesVersionOne('privateExtrasRulesVersion') && enabled('preparationLeasesEnabled') && validLease(request.resource.data);
+      allow update: if owner(userId) && notDeleted(userId) && !existsAfter(/databases/$(database)/documents/stewardDeletedAccounts/$(userId)) &&
+        rulesVersionOne('privateExtrasRulesVersion') && enabled('preparationLeasesEnabled') && validLease(request.resource.data) &&
+        (request.resource.data.holder == resource.data.holder || resource.data.updatedAt + duration.value(2,'m') <= request.time);
+      allow delete: if owner(userId);
     }
     match /stewardMetrics/{reportId} {
       function validCounter(n) { return n is int && n >= 0 && n <= 100000; }

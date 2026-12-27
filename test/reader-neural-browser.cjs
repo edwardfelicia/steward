@@ -3,9 +3,11 @@
 const {chromium}=require('playwright');
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=process.cwd();
+// Serve the same byte-derived inventory as the real deployment. No worker bypass.
+const releaseMarker=JSON.stringify(require('../scripts/verified_release.cjs').makeMarker(root,'a'.repeat(40)));
 function zip(files){const chunks=[],central=[];let offset=0;for(const [name,text]of Object.entries(files)){const n=Buffer.from(name),d=Buffer.from(text);let crc=0xffffffff;for(const b of d){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}crc=(crc^0xffffffff)>>>0;const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(20,4);h.writeUInt32LE(crc,14);h.writeUInt32LE(d.length,18);h.writeUInt32LE(d.length,22);h.writeUInt16LE(n.length,26);const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt32LE(crc,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);chunks.push(h,n,d);central.push(c,n);offset+=h.length+n.length+d.length;}const directory=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(Object.keys(files).length,8);end.writeUInt16LE(Object.keys(files).length,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...chunks,directory,end]);}
 const epub=zip({'mimetype':'application/epub+zip','META-INF/container.xml':'<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>','book.opf':'<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Original reader test</dc:title></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/></spine></package>','one.xhtml':'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>A quiet reading</title></head><body><h1>A quiet reading</h1><p>This original paragraph tests a comfortable reading experience, with clear words and room to breathe.</p><p>A second original paragraph checks separate spacing, typography and spoken navigation.</p></body></html>'}).toString('base64');
-const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]));if(!p.startsWith(root+path.sep)&&p!==root){res.writeHead(403).end();return;}if(p===root)p=path.join(root,'index.html');const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.wasm':'application/wasm','.wav':'audio/wav'}[path.extname(p)]||'application/octet-stream';fs.readFile(p,(e,b)=>{res.writeHead(e?404:200,{'Content-Type':mime});res.end(e?'Not found':b);});});
+const server=http.createServer((req,res)=>{if(new URL(req.url,'http://localhost').pathname==='/release-deployment.json'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(releaseMarker);return;}let p=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]));if(!p.startsWith(root+path.sep)&&p!==root){res.writeHead(403).end();return;}if(p===root)p=path.join(root,'index.html');const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.wasm':'application/wasm','.wav':'audio/wav'}[path.extname(p)]||'application/octet-stream';fs.readFile(p,(e,b)=>{res.writeHead(e?404:200,{'Content-Type':mime});res.end(e?'Not found':b);});});
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await chromium.launch({headless:true});
@@ -25,7 +27,7 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   const offlineClip=await page.evaluate(async()=>{const e=StewardNeuralSpeech,d=await e.renderPreview(e.previewText,'bf_emma','cpu');return {backend:d.backend,samples:d.samples.length,installed:e.status().installed};});
   assert.equal(offlineClip.backend,'voice sample');assert.equal(offlineClip.samples,clip.samples);assert.equal(offlineClip.installed,false);
   await context.setOffline(false);
-  await page.evaluate(()=>window.StewardBible.open('John 1:1-3'));
+  await page.evaluate(()=>{StewardBridge.updateWorship(w=>{w.options.translation='BSB';});window.StewardBible.open('John 1:1-3');});
   await page.waitForSelector('.bible-verse');
   await page.locator('[data-bible-action="reading-options"]').click();
   await page.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').click();
@@ -33,6 +35,43 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   await page.locator('#reader-bible-audio [data-neural-install]').click();
   await page.waitForFunction(()=>window.StewardNeuralSpeech.status().installed,null,{timeout:300000});
   assert.equal(await page.evaluate(()=>window.StewardNeuralSpeech.voices().length),28);
+  await page.evaluate(()=>{const original=window.confirm;window.confirm=()=>{window.confirm=original;return false;};});
+  await page.locator('#reader-bible-audio [data-neural-install]').click();
+  await page.waitForFunction(()=>!StewardNeuralSpeech.status().installing);
+  assert.equal(await page.evaluate(()=>StewardNeuralSpeech.status().installed),true,'declining a repair must preserve the installed voice pack');
+  // Hold the first cache lookup in an accepted verification, then cancel.
+  // No model bytes or installed marker should be removed before a real defect.
+  const cancelled=await page.evaluate(async()=>{
+   const cache=await caches.open('steward-natural-voices-v1'),manifestURL=new URL('vendor/kokoro/manifest.json',document.baseURI).href;
+   const manifest=await (await cache.match(manifestURL)).json(),first=new URL(manifest.files[0].url,document.baseURI).href;
+   const original=Cache.prototype.match,confirm=window.confirm;
+   let entered,resume,held=false;const start=new Promise(r=>entered=r),gate=new Promise(r=>resume=r);
+   Cache.prototype.match=async function(url,...args){if(url===first&&!held){held=true;entered();await gate;}return original.call(this,url,...args);};
+   window.confirm=()=>true;
+   try{
+    const work=StewardNeuralSpeech.install();
+    if(!await Promise.race([start.then(()=>true),work.then(()=>false)]))throw Error('Repair did not enter cache verification');
+    const during=StewardNeuralSpeech.status().installed;
+    StewardNeuralSpeech.cancelDownload();resume();await work;
+    return {during,after:StewardNeuralSpeech.status().installed,outcome:StewardNeuralSpeech.status().downloadOutcome,marker:localStorage.getItem('steward.natural-voices.v1')};
+   }finally{resume();Cache.prototype.match=original;window.confirm=confirm;}
+  });
+  assert.deepEqual(cancelled,{during:true,after:true,outcome:'cancelled',marker:'installed'},'cancelled verification preserves healthy installed voices');
+  // Simulate one missing asset and a failed fetch. A known-incomplete pack
+  // must no longer be advertised; other verified bytes remain available.
+  const interrupted=await page.evaluate(async()=>{
+   const cache=await caches.open('steward-natural-voices-v1'),manifestURL=new URL('vendor/kokoro/manifest.json',document.baseURI).href;
+   const manifest=await (await cache.match(manifestURL)).json(),first=new URL(manifest.files[0].url,document.baseURI).href;
+   const original=Cache.prototype.match,fetcher=window.fetch,confirm=window.confirm;
+   Cache.prototype.match=async function(url,...args){return url===first?undefined:original.call(this,url,...args);};
+   window.fetch=(url,...args)=>url===first?Promise.reject(new TypeError('Synthetic offline repair')):fetcher.call(window,url,...args);
+   window.confirm=()=>true;
+   try{await StewardNeuralSpeech.install();return {installed:StewardNeuralSpeech.status().installed,outcome:StewardNeuralSpeech.status().downloadOutcome,marker:localStorage.getItem('steward.natural-voices.v1')};}
+   finally{Cache.prototype.match=original;window.fetch=fetcher;window.confirm=confirm;}
+  });
+  assert.deepEqual(interrupted,{installed:false,outcome:'error',marker:null},'known incomplete pack is not advertised after interrupted repair');
+  await page.evaluate(()=>StewardNeuralSpeech.install());
+  assert.equal(await page.evaluate(()=>StewardNeuralSpeech.status().installed),true,'retry reuses the verified cached files');
   assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Michael/);
   await page.locator('#reader-bible-settings [data-reader-settings-close]').click();
   const beforeState=await page.evaluate(()=>JSON.stringify(window.StewardBridge.snapshot()));

@@ -37,6 +37,8 @@ jobs:
           node test/reader-focus.cjs
           node test/epub-auto-plan.cjs
           node test/esv-epub.cjs
+          node --test server/esv-api/worker.test.mjs
+          node test/esv-online.cjs
           node test/discipleship.cjs
           node test/worship-workflow.cjs
           node test/private-worship-render.cjs
@@ -48,6 +50,10 @@ jobs:
           node test/phase-t-acceptance.cjs
           node test/share-steward.cjs
           node test/personal-study.cjs
+          node test/study-rhythm.cjs
+          node test/guided-tours.cjs
+          node test/detailed-feedback.cjs
+          node test/public-narration.cjs
           node test/release.cjs
           node test/verified-release.cjs
           node test/faith-guides.cjs

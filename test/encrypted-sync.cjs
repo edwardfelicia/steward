@@ -27,17 +27,17 @@ function backend(){
  };
  return {docs,store,get writes(){return writes},set,notify};
 }
-function client(db,{storage=new Map(),deviceKeys=new Map(),local=state("local placeholder"),storageFailure=false}={}){
+function client(db,{storage=new Map(),deviceKeys=new Map(),local=state("local placeholder"),storageFailure=false,resetFailure=false}={}){
  const nodes=new Map(),events={};
- const elem=id=>({id,hidden:false,disabled:false,textContent:"",value:"",checked:false,dataset:{},events:{},addEventListener(n,cb){this.events[n]=cb},setAttribute(){},click(){},remove(){}});
+ const elem=id=>({id,hidden:false,disabled:false,textContent:"",value:"",checked:false,dataset:{},events:{},addEventListener(n,cb){this.events[n]=cb},setAttribute(){},click(){},remove(){},open:false,showModal(){this.open=true},close(){this.open=false}});
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,elem(id));return nodes.get(id)},createElement:elem,body:{append(){}}};
  const $=id=>document.getElementById(id),account={uid,email:"test@example.invalid"};
  const auth={currentUser:account};let authCallback;
  const authApi={getAuth:()=>auth,GoogleAuthProvider:function(){},signInWithPopup(){},signOut:async()=>{auth.currentUser=null;await authCallback(null)},onAuthStateChanged(_auth,cb){authCallback=cb;queueMicrotask(()=>cb(account))}};
- const window={StewardVault:{...vault,async rememberDeviceKey(scope,key){if(storageFailure)throw Error("storage failed");deviceKeys.set(scope,key)},async recallDeviceKey(scope){return deviceKeys.get(scope)||null},async forgetDeviceKey(scope){deviceKeys.delete(scope)}},StewardBridge:{snapshot:()=>clone(local),isSetupReady:()=>true,applyRemote(data){local=clone(data);return true},notice(){},resetLocal(){local=state("reset")}},STEWARD_FIREBASE_CONFIG:{apiKey:"test",authDomain:"test",projectId:"test",appId:"test"},testFirebase:[{initializeApp:()=>({})},authApi,db.store],confirm:()=>true,addEventListener:(n,cb)=>events[n]=cb};
+ const window={StewardVault:{...vault,async rememberDeviceKey(scope,key){if(storageFailure)throw Error("storage failed");deviceKeys.set(scope,key)},async recallDeviceKey(scope){return deviceKeys.get(scope)||null},async forgetDeviceKey(scope){deviceKeys.delete(scope)}},StewardBridge:{snapshot:()=>clone(local),isSetupReady:()=>true,applyRemote(data){local=clone(data);return true},notice(){},resetLocal(){if(resetFailure)return false;local=state("reset");return true},changeStoredOwner(expected,next){if((storage.get("steward.cloud.owner")||null)!==expected)return false;if(next===null)storage.delete("steward.cloud.owner");else storage.set("steward.cloud.owner",next);return true},storageOwnerMatches(uid){return storage.get("steward.cloud.owner")===uid}},STEWARD_FIREBASE_CONFIG:{apiKey:"test",authDomain:"test",projectId:"test",appId:"test"},testFirebase:[{initializeApp:()=>({})},authApi,db.store],confirm:()=>true,addEventListener:(n,cb)=>events[n]=cb};
  const context=vm.createContext({window,document,navigator:{onLine:true},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)},crypto:webcrypto,Blob,URL:{createObjectURL:()=>"blob:test",revokeObjectURL(){}},Date,Math,console:{warn(){},log(){}},setTimeout,clearTimeout});
  vm.runInContext(replace,context);
- return {$,storage,deviceKeys,get local(){return clone(local)},edit(notes){local=state(notes);events["steward:local-change"]();},async click(id){await $(id).events.click();},async unlock(secret,remember=false){$("vault-unlock-remember").checked=remember;$("vault-key").value=secret;await $("vault-open").events.click();},async signOut(){await $("cloud-sign-out").events.click()},status:()=>$("cloud-heading").textContent};
+ return {$,storage,deviceKeys,get local(){return clone(local)},edit(notes){local=state(notes);events["steward:local-change"]();},async click(id){await $(id).events.click();},async unlock(secret,remember=false){$("vault-unlock-remember").checked=remember;$("vault-key").value=secret;await $("vault-open").events.click();},async signOut(){await $("cloud-sign-out").events.click()},async switchAccount(other){auth.currentUser={uid:other,email:"other@example.invalid"};await authCallback(auth.currentUser);},status:()=>$("cloud-heading").textContent};
 }
 (async()=>{
  const db=backend(),a=client(db);
@@ -70,6 +70,23 @@ function client(db,{storage=new Map(),deviceKeys=new Map(),local=state("local pl
  await b.signOut();
  await until(()=>["Sign in to sync","Signed out"].includes(b.status())&&b.$("vault-unlock").hidden,"sign out clears key");
  assert.equal(b.local.notes.a,"reset");assert.equal(b.$("vault-key").value,"");assert.equal(b.deviceKeys.size,0);
+ // A failed local cleanup must not clear the previous ownership marker.
+ const blocked=client(db,{storage:new Map(a.storage),deviceKeys:new Map(a.deviceKeys),local:a.local,resetFailure:true});
+ await until(()=>blocked.status()==="Up to date","cleanup failure fixture");
+ await blocked.signOut();
+ assert.equal(blocked.status(),"Account change paused");
+ assert.equal(blocked.storage.get("steward.cloud.owner"),uid);
+ assert.equal(blocked.local.notes.a,"other device update");
+ assert.equal(blocked.$("account-plan-recovery").open,true);
+ const writesBeforeSwitch=db.writes;
+ await blocked.switchAccount("synthetic-bob");
+ assert.equal(blocked.status(),"Account change paused");
+ assert.equal(blocked.storage.get("steward.cloud.owner"),uid);
+ assert.equal(db.writes,writesBeforeSwitch);
+ assert.ok(!db.docs.has("users/synthetic-bob/private/steward"));
+ await blocked.switchAccount(uid);
+ await until(()=>!blocked.$("account-plan-recovery").open,"previous owner restored");
+ assert.equal(blocked.storage.get("steward.cloud.owner"),uid);
  const remembered=client(db,{storage:new Map(a.storage),deviceKeys:a.deviceKeys,local:a.local});
  await until(()=>remembered.status()==="Up to date","trusted device auto-unlock");assert.ok(remembered.$("vault-unlock").hidden);assert.equal(remembered.local.notes.a,"other device update");
  await remembered.click("vault-forget");await until(()=>!remembered.$("vault-unlock").hidden,"forget trusted browser");assert.equal(a.deviceKeys.size,0);

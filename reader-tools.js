@@ -94,20 +94,22 @@
             <label class="reader-setting-wide">Voice<select data-ra-pref="voice" aria-label="Narration voice"></select></label>
             <p class="reader-help reader-setting-wide" data-ra-voice-count></p>
             <label>Reading style<select data-ra-pref="style" aria-label="Narration style"><option value="natural">Natural</option><option value="calm">Calm</option><option value="clear">Clear study</option><option value="brisk">Brisk</option><option value="custom">Custom</option></select></label>
+            <label class="reader-check reader-setting-wide"><input type="checkbox" data-ra-pref="mediaTitles"> Show reading title in playback notifications</label>
+            <p class="reader-help reader-setting-wide">Off by default. When enabled, your book/session title or Bible reference may appear on this device's lock screen and connected media devices. Never includes reading text or notes.</p>
             <label>Skip interval<select data-ra-pref="skip" aria-label="Skip interval"><option value="5">5 seconds</option><option value="10">10 seconds (recommended)</option><option value="15">15 seconds</option></select></label>
             <label>Speed <output data-ra-output="rate"></output><input data-ra-pref="rate" type="range" min="0.5" max="2.5" step="0.05" aria-label="Narration speed"></label>
             <label>Pitch <output data-ra-output="pitch"></output><input data-ra-pref="pitch" type="range" min="0.5" max="1.5" step="0.05" aria-label="Narration pitch"></label>
             <label>Volume <output data-ra-output="volume"></output><input data-ra-pref="volume" type="range" min="0" max="1" step="0.05" aria-label="Narration volume"></label>
             <label>Paragraph pause <output data-ra-output="pauseMs"></output><input data-ra-pref="pauseMs" type="range" min="0" max="1200" step="50" aria-label="Pause between verses or paragraphs"></label>
-            <label>Sleep timer<select data-ra-pref="sleep" aria-label="Sleep timer"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
+            <label>Sleep timer<select data-ra-pref="sleep" aria-label="Sleep timer"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option><option value="-1">End of this passage or section</option></select></label>
             <label data-ra-scope-label hidden>Read from<select data-ra-scope aria-label="Narration scope"><option value="passage">Planned verses</option><option value="all">All displayed verses</option></select></label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="highlight"> Highlight current verse / paragraph</label>
-            <label class="reader-check"><input type="checkbox" data-ra-pref="remember"> Remember listening place on this device</label><label class="reader-check"><input type="checkbox" data-ra-pref="pocket"> Pocket listening for prepared audio</label><label class="reader-check"><input type="checkbox" data-ra-pref="autoNext"> Continue to the next prepared EPUB section (optional)</label>
+            <label class="reader-check"><input type="checkbox" data-ra-pref="remember"> Remember listening place on this device</label><label class="reader-check"><input type="checkbox" data-ra-pref="pocket"> Pocket listening for prepared audio</label><label class="reader-check"><input type="checkbox" data-ra-pref="autoNext"> Continue to the next prepared EPUB section (optional)</label><label class="reader-check"><input type="checkbox" data-ra-pref="bibleAutoNext"> Continue to the next saved Bible chapter (independent reading only)</label><label class="reader-check"><input type="checkbox" data-ra-pref="smartRewind"> Rewind five seconds after device interruptions</label>
             <label class="reader-check"><input type="checkbox" data-ra-pref="${kind==='book'?'bookFollow':'follow'}"> ${kind==='book'?'Center spoken text while listening':'Follow narrated text (optional)'}</label>
             <label>Performance<select data-ra-pref="backend" aria-label="Natural speech performance"><option value="cpu">Reliable CPU (recommended)</option><option value="gpu">Try graphics acceleration (experimental)</option></select></label>
           </div>
           <div class="reader-secondary-actions">
-            <button type="button" data-ra="stop">Stop</button><button type="button" data-ra="follow">Resume following text</button>
+            <button type="button" data-ra="stop">Stop</button><button type="button" data-ra="continue-outside" hidden>Keep listening outside reader</button><button type="button" data-ra="follow">Resume following text</button>
             <button type="button" data-ra="preview">Preview voice</button><button type="button" data-ra="voices">Refresh voices</button>
             <button type="button" data-ra="previous">Previous paragraph</button><button type="button" data-ra="next">Next paragraph</button>
             <button type="button" data-ra="restart">Restart passage</button><button type="button" data-ra="selection">Read selected text</button>
@@ -116,7 +118,7 @@
           <p class="reader-help">Styles adjust pacing, not AI emotion. Natural audio preserves pitch when speed changes. Skips use actual generated audio seconds where available; system voices and text-position jumps remain approximate. Prepare-first is limited to 3,600 words and 64 MiB of temporary audio. Graphics is experimental and falls back to CPU if unavailable; no voice is changed silently.</p>
           <details class="reader-voice-help"><summary>More voices, offline listening &amp; limitations</summary>
             <p class="reader-help">Install or download English (US), English (UK), English (Australia) or other voices in your device's text-to-speech / accessibility settings, then refresh this list. Available names and accents depend on your device and browser. Steward cannot install voices or promise hundreds of voices.</p>
-            <p class="reader-help">No book text is sent by Steward to a remote AI or narration service. Only voices reported as local are used; verify your device's downloaded voices offline. Fully prepared audio uses a single native media track for pocket listening when supported. Keep Steward open, start playback before locking the phone, and use supported headset or lock-screen controls. Streaming synthesis and system voices pause when hidden. Browser or OS suspension can still interrupt playback. Listening never completes a reading automatically.</p>
+            <p class="reader-help">No book text is sent by Steward to a remote AI or narration service. Only voices reported as local are used; verify your device's downloaded voices offline. Fully prepared audio uses a single native media track for pocket listening when supported. Keep Steward open, start playback before locking the phone, and use supported headset or lock-screen controls (system skips are ten seconds; titles may be visible on your lock screen). Streaming synthesis and system voices pause when hidden. Browser or OS suspension can still interrupt playback. Listening never completes a reading automatically.</p>
           </details>
         </div>
       </details>`;
@@ -198,13 +200,16 @@
     function sourceForPlay() {
       if(!source)return null;
       const planned=query('[data-ra-scope]').value==='passage'&&source.blocks.some(b=>b.selected);
-      return {...source,owner:kind,id:source.id+(planned?':planned':':displayed'),blocks:planned?source.blocks.filter(b=>b.selected):source.blocks};
+      return {...source,owner:kind,id:source.id+(planned?':planned':':displayed'),
+        mediaTitle:kind==='bible'&&!planned?(source.mediaChapterTitle||source.mediaTitle):source.mediaTitle,
+        blocks:planned?source.blocks.filter(b=>b.selected):source.blocks};
     }
     function update(s) {
       const own=s.owner===kind,active=own&&['playing','buffering'].includes(s.state),hasText=Boolean(source?.blocks?.length),natural=Boolean(s.voice?.key.startsWith('kokoro:'));
       button('play').textContent=active?'Pause':own&&s.state==='paused'?'Resume':'Listen';
       button('play').setAttribute('aria-label',active?'Pause narration':own&&s.state==='paused'?'Resume narration':'Read aloud');
       button('play').disabled=!s.supported||!hasText||(!s.voice&&!active);
+      button('continue-outside').hidden=!(own&&!s.preview&&s.buffer?.pocket&&s.buffer?.exactTime&&['playing','paused'].includes(s.state));
       button('stop').disabled=!own||!['playing','paused','buffering','preparing','ready'].includes(s.state);
       for(const name of ['back','forward','previous','next','restart'])button(name).disabled=!own||!s.total||s.preview;
       button('back').textContent='Back '+(natural?'':'~')+s.prefs.skip+'s';button('forward').textContent='Forward '+(natural?'':'~')+s.prefs.skip+'s';
@@ -225,7 +230,7 @@
       if(own&&s.total&&!s.preview){
         if(!draggingSeek)seek.value=String(Math.round(s.percent));
         query('[data-ra-position]').textContent=Math.round(s.percent)+'% · '+(s.buffer?.exactTime?'':'~')+formatTime(s.remaining)+' remaining'+
-          (s.sleepRemaining?' - sleep in ~'+formatTime(s.sleepRemaining/1000):'');
+          (s.sleepRemaining?' - sleep in ~'+formatTime(s.sleepRemaining/1000):s.prefs.sleep===-1?' - stop at end of section':'');
         seek.setAttribute('aria-valuetext',Math.round(s.percent)+' percent'+(s.buffer?.exactTime?' of audio':', approximate'));
       }
       for(const input of controls.querySelectorAll('[data-ra-pref]')){
@@ -256,16 +261,18 @@
         if(own&&['paused','ready'].includes(s.state)){audio.resume();return;}
         const data=sourceForPlay();if(data)audio.play(data);return;
       }
+      if(action==='continue-outside'){if(audio.detach(kind)){closeSettings(false);if(kind==='bible')window.StewardBible?.leaveForListening?.();else window.StewardLocalReader?.close?.({keepAudio:true});}return;}
       if(action==='stop'){if(own)audio.stop();return;}
       if(action==='prepare'){const data=sourceForPlay();if(data)audio.prepareReading(data);return;}
       if(action==='cancel-prepare'){if(own)audio.pause('Preparation cancelled. Completed audio is kept temporarily.');return;}
       if(action==='follow'){audio.resumeFollowing();return;}
-      if(action==='voice-quick'){openSettings('voice');return;}
+      if(action==='voice-quick'||action==='saved-voice-help'){openSettings('voice');return;}
       if(action==='prepare-quick'){if(own&&s.preview)audio.stopOwner(kind);selectSettings('saved');return;}
       if(action==='preview'){if(own&&s.preview&&['playing','buffering','preparing','paused'].includes(s.state))audio.stopOwner(kind);else audio.preview(kind);return;}
       if(action==='voices'){audio.refreshVoices();voices(true);return;}
       if(action==='reset'){audio.stop();audio.setPreferences({...audio.defaults});return;}
       if(action==='selection'){
+        if(!source)return;
         const selection=window.getSelection?.();
         const inReader=selection?.rangeCount&&content.contains(selection.anchorNode)&&content.contains(selection.focusNode);
         const text=(inReader?selection.toString().trim():'')||selectedText;
@@ -311,9 +318,9 @@
       closeVoice:()=>{settings.open=false;},
       toggleAppearance:()=>{settings.open=false;appearanceHost.hidden=!appearanceHost.hidden;
         root.querySelector('[aria-controls="'+appearanceHost.id+'"]')?.setAttribute('aria-expanded',String(!appearanceHost.hidden));},
-      clear:(reason='Open a readable passage to listen.',format='text')=>{
+      clear:(reason='Open a readable passage to listen.',format='text',{keepAudio=false}={})=>{
         closeSettings(false);selectedText='';
-        audio.stopOwner(kind);source=null;unavailable=reason;pdf=format==='pdf';refreshAppearance();update(audio.snapshot());savedUI?.refresh();
+        if(!keepAudio||!audio.snapshot().detached)audio.stopOwner(kind);source=null;unavailable=reason;pdf=format==='pdf';refreshAppearance();update(audio.snapshot());savedUI?.refresh();
       },
       setContent:data=>{
         content.dataset.narrationScroll='false';
@@ -352,7 +359,7 @@
     const count=grid.querySelector('[data-ra-voice-count]');if(count)voiceGrid.append(count);
     const pack=scroll.querySelector('.reader-neural-card');if(pack)voiceDetails.append(pack);
     const advanced=document.createElement('details');advanced.className='reader-advanced';advanced.innerHTML='<summary>Advanced playback controls</summary><div class="reader-settings-grid"></div><div class="reader-secondary-actions"></div>';
-    for(const key of ['pitch','pauseMs','highlight','remember','backend','style','pocket','autoNext','bookFollow','follow']){const field=grid.querySelector('[data-ra-pref="'+key+'"]')?.closest('label');if(field)advanced.children[1].append(field);}
+    for(const key of ['pitch','pauseMs','highlight','remember','backend','style','pocket','autoNext','bibleAutoNext','smartRewind','bookFollow','follow']){const field=grid.querySelector('[data-ra-pref="'+key+'"]')?.closest('label');if(field)advanced.children[1].append(field);}
     for(const key of ['previous','next','restart','selection','reset','follow','voices']){const node=button(key);if(node)(key==='voices'?voiceDetails:advanced.lastElementChild).append(node);}
     scroll.append(voiceDetails,advanced);
     sheetBody.append(appearanceHost,settings,savedPanel);
@@ -386,7 +393,7 @@
     }
     function openSettings(section=activeSettings){
       const selection=window.getSelection?.();
-      if(selection?.rangeCount&&content.contains(selection.anchorNode)&&content.contains(selection.focusNode))selectedText=selection.toString().trim().slice(0,20001);
+      if(source&&selection?.rangeCount&&content.contains(selection.anchorNode)&&content.contains(selection.focusNode))selectedText=selection.toString().trim().slice(0,20001);
       selectSettings(section);
       if(!sheet.open){sheet.showModal();gear?.setAttribute('aria-expanded','true');}
     }

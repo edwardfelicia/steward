@@ -17,7 +17,13 @@ function makeMarker(dir,commit){
  const release=fs.readFileSync(path.join(dir,'release.json')),html=fs.readFileSync(path.join(dir,'index.html'));
  const info=releaseInfo(JSON.parse(release));
  assert.ok(html.includes(Buffer.from('data-release-version="'+info.build+'"'))&&html.includes(Buffer.from('data-display-version="'+info.displayVersion+'"')),'Shell release mismatch');
- return {schema:1,commit,build:info.build,displayVersion:info.displayVersion,releaseSha256:digest(release),shellSha256:digest(html)};
+ const sw=fs.readFileSync(path.join(dir,'sw.js'),'utf8');
+ const paths=JSON.parse(sw.match(/const PRELOAD = (\[[\s\S]*?\]);/)?.[1]||'null');
+ assert.ok(Array.isArray(paths)&&paths.length<=200,'Expected public shell inventory');
+ const names=[...new Set(paths.map(p=>p==='./'?'index.html':p.startsWith('./')?p.slice(2):''))].sort();
+ assert.ok(names.includes('index.html')&&names.includes('release.json')&&names.every(p=>p.length<=180&&/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(p)&&!p.split('/').some(x=>x==='.'||x==='..')),'Invalid public shell inventory');
+ const assets=Object.fromEntries(names.map(p=>[p,digest(fs.readFileSync(path.join(dir,p)))]));
+ return {schema:2,commit,build:info.build,displayVersion:info.displayVersion,releaseSha256:digest(release),shellSha256:digest(html),assets};
 }
 async function verifyLive(expected,fetcher=globalThis.fetch,attempts=15){
  async function read(name){
@@ -34,6 +40,10 @@ async function verifyLive(expected,fetcher=globalThis.fetch,attempts=15){
    assert.equal(digest(html),expected.shellSha256,'Live shell mismatch');
    const info=releaseInfo(JSON.parse(release));
    assert.equal(info.build,expected.build);assert.equal(info.displayVersion,expected.displayVersion);
+   const paths=Object.keys(expected.assets).filter(p=>!['index.html','release.json'].includes(p));
+   for(let i=0;i<paths.length;i+=6)await Promise.all(paths.slice(i,i+6).map(async p=>{
+    assert.equal(digest(await read(p)),expected.assets[p],'Live shell asset mismatch: '+p);
+   }));
    // The deployment build verifies all 28 generated clips. Also check the
    // published manifest and actual bytes of every advertised public clip.
    const preview=JSON.parse(await read('assets/voice-previews-v1/manifest.json'));

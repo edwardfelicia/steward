@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {clean,forAI,csv,markdown}=require('../detailed-feedback.js');
+const r=clean({feature:'Bible',kind:'bug',impact:'major',rating:3,release:63,device:'phone',happened:'Example test@example.com https://example.com/private',expected:'=1+1',suggestion:'Keep it private',uid:'secret',aiConsent:true});
+assert.equal(r.uid,undefined);assert.throws(()=>clean({...r,feature:'unknown'}));assert.throws(()=>clean({...r,happened:'',expected:'',suggestion:''}));
+assert.equal(clean({...r,happened:'x'.repeat(1100)}).happened.length,1000);
+assert.deepEqual(forAI([{...r,status:'new',uid:'private'}]),[]);
+assert.deepEqual(forAI([{...r,status:'reviewed',aiConsent:false}]),[]);
+const rows=forAI([{...r,status:'reviewed',uid:'private',ref:'private',day:21000}]);
+assert.equal(rows.length,1);assert.equal(rows[0].uid,undefined);assert.equal(rows[0].ref,undefined);
+assert.doesNotMatch(rows[0].happened,/test@example\.com|https:/);
+assert.match(csv(rows),/"'=1\+1"/);
+assert.match(markdown(rows),/Feedback 1/);
+console.log('Detailed feedback PASS: validation, explicit AI consent, status gate, internal ID exclusion, redaction and safe CSV.');

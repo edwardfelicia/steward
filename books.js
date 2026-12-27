@@ -854,7 +854,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     }
     return result;
   }
-  async function openFromToday(bookId,sessionId){
+  async function openFromToday(bookId,sessionId,{listen=false}={}){
     const book=books().find(b=>b.id===bookId);
     if(!book)return;
     selectedId=bookId;preview=null;
@@ -863,6 +863,10 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(book.type==="physical"){
       document.getElementById("books-current-session")?.scrollIntoView({block:"start",behavior:"smooth"});
       notice("Continue this reading. Save your page when you stop.");
+      return;
+    }
+    if(listen&&book.type==="epub"){
+      await listenBook(book,book.narrationVoice||window.StewardSavedAudioUI?.bookAudioState?.(book.id)?.voice,sessionId);
       return;
     }
     try{await window.StewardBookFiles?.readBook?.(bookId,sessionId);}

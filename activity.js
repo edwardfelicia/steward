@@ -71,8 +71,9 @@ function driveNotice(){
 function voiceNotice(){
  const d=window.StewardNeuralSpeech?.status?.();if(!d)return;
  if(previousVoice?.installing&&!d.installing){
-  if(d.installed)post('voices-ready:'+Date.now(),'Natural voices downloaded','The verified voice pack is ready for local narration.','activity');
-  else post('voices-paused:'+Date.now(),'Voice download stopped','Open Playback to retry when ready.','activity',false,true);
+  if(d.downloadOutcome==='ready')post('voices-ready:'+Date.now(),'Natural voices downloaded','The verified voice pack is ready for local narration.','activity');
+  else if(d.downloadOutcome==='error')post('voices-paused:'+Date.now(),'Voice download needs attention',d.notice||'Open Playback to retry when ready.','activity',false,true);
+  else if(d.downloadOutcome==='cancelled'&&!d.installed)post('voices-paused:'+Date.now(),'Voice download stopped','Open Playback to retry; completed verified files are kept.','activity',false,true);
  }
  previousVoice=d;schedule();
 }
@@ -116,23 +117,61 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popover.hidden){e.
 window.addEventListener('resize',positionPopover);window.addEventListener('scroll',positionPopover,{passive:true});
 function placeQueue(){const panel=$('narration-queue'),holder=$('activity-queue');if(!panel||!holder)return;const open=!$('screen-activity').hidden;if(open&&panel.parentNode!==holder){holder.append(panel);panel.open=true;}else if(!open&&panel.parentNode===holder){document.body.append(panel);panel.open=false;}}
 const mib=n=>(Number(n||0)/1048576).toFixed(1)+' MiB';
+// Browser quota estimates are approximate and cover this website, not the
+// whole phone. No account identifiers, filenames or storage data leave it.
+let capacityBusy=false,capacityCheckedAt=0,protectionBusy=false,protectionRequested=false;
+async function checkCapacity(force=false){
+ const status=$('storage-capacity-status'),protection=$('storage-protection-status'),check=$('storage-check-capacity'),protect=$('storage-protect');
+ if(!status||capacityBusy||protectionBusy||(!force&&capacityCheckedAt&&Date.now()-capacityCheckedAt<30000))return;
+ capacityBusy=true;if(check)check.disabled=true;if(protect)protect.disabled=true;
+ try{
+  let estimate=null;try{estimate=await navigator.storage?.estimate?.();}catch{}
+  const usage=estimate?.usage,quota=estimate?.quota;
+  if(Number.isFinite(usage)&&Number.isFinite(quota)&&usage>=0&&quota>0){
+   const remaining=Math.max(0,quota-usage);
+   status.textContent='About '+mib(remaining)+' available to Steward in this browser ('+mib(usage)+' used of '+mib(quota)+'). '+(remaining<150*1048576?'Large downloads may not fit. ':'')+'This is an estimate, not the phone’s total free storage.';
+  }else status.textContent='This browser does not provide a reliable storage estimate. Check device storage before large downloads.';
+  let persisted=null;try{persisted=await navigator.storage?.persisted?.();}catch{}
+  if(protect)protect.hidden=persisted===true||typeof navigator.storage?.persist!=='function';
+  if(protection){
+   if(persisted===true)protection.textContent='Browser storage protection is on. It reduces automatic eviction, but cannot prevent manual removal. Keep private backups.';
+   else if(!protectionRequested)protection.textContent=typeof navigator.storage?.persist==='function'?'You can ask the browser to protect local files from automatic eviction. This is optional, free and not a backup.':'Storage protection is unavailable here. Keep private backups and check important offline copies.';
+  }
+ }finally{
+  capacityCheckedAt=Date.now();capacityBusy=false;
+  if(check)check.disabled=false;if(protect)protect.disabled=false;
+ }
+}
+async function requestStorageProtection(){
+ const status=$('storage-protection-status'),button=$('storage-protect');
+ if(protectionBusy||capacityBusy||typeof navigator.storage?.persist!=='function')return;
+ protectionBusy=true;protectionRequested=true;if(button)button.disabled=true;
+ try{
+  const granted=await navigator.storage.persist();
+  if(status)status.textContent=granted?'The browser accepted storage protection. Keep private backups; manual removal is still possible.':'The browser did not grant storage protection. Existing files are kept; maintain private backups.';
+ }catch{if(status)status.textContent='Storage protection could not be requested. Existing files are unchanged; keep private backups.';}
+ finally{protectionBusy=false;if(button)button.disabled=false;await checkCapacity(true);}
+}
+$('storage-check-capacity')?.addEventListener('click',()=>void checkCapacity(true));
+$('storage-protect')?.addEventListener('click',()=>void requestStorageProtection());
 function renderStorage(){
+ void checkCapacity();
  const d=window.StewardDriveArchive?.status?.(),s=window.StewardSavedAudio?.status?.();
  if(!d)return;
- $('storage-drive-status').textContent=d.connecting?'Connecting to your private Drive…':d.recovering?'Drive temporarily unavailable. Transfers will resume automatically when possible.':d.connected?(d.paused||d.bookPaused?'Drive needs attention. '+(d.bookNotice||d.notice||'Check transfers when ready.'):'Private Drive connected. Local copies stay on this device.'):d.previouslyVerified?(d.notice||'Google authorization is needed to resume Drive sync.'):(d.notice||'Sign in and unlock private sync to connect.');
+ $('storage-drive-status').textContent=d.connecting||d.recovering?'Connecting…':d.connected?(d.paused||d.bookPaused?'Needs attention':d.receiving||d.active||d.bookBusy?'Syncing…':'Connected'):d.previouslyVerified?'Needs attention — reconnect Drive':'Not connected';
  $('storage-book-sync').checked=d.receive&&d.bookAuto&&d.auto;$('storage-book-sync').disabled=!d.connected||d.connecting;$('storage-book-sync').indeterminate=!!d.receive&&!(d.bookAuto&&d.auto);
  $('storage-incoming-reset').hidden=!d.connected||!d.receive||!(window.StewardBridge?.snapshot?.().books||[]).some(b=>window.StewardDriveArchive.isExcluded(b.id,'book')||window.StewardDriveArchive.isExcluded(b.id,'audio'));
- $('storage-backup-summary').textContent=d.connected?((d.bookAuto&&d.bibleAuto?'Automatic library backup is on.':d.bookAuto||d.bibleAuto?'Some library backups are enabled.':'Automatic library backup is off.')+(d.auto?' Narration backup is on.':' Narration backup is off.')+(d.receive?' Automatic receiving is on.':' Automatic receiving is off.')):'Your saved backup preferences are restored when Drive reconnects.';
+ $('storage-backup-summary').textContent=d.connected?(d.bookAuto&&d.bibleAuto&&d.auto&&d.receive?'Automatic book, Bible and audio sync is on.':d.bookAuto||d.bibleAuto||d.auto||d.receive?'Some automatic backups or receiving are enabled. Review Backup settings.':'Automatic backups are off.'):'Backup preferences return when Drive reconnects.';
  $('storage-drive-details').textContent=(d.receiveNotice?d.receiveNotice+' ':'')+(d.bookNotice||d.notice||'')+(d.connected?' '+d.bookCount+' book archives ('+mib(d.bookBytes)+'), '+d.bibleCount+' Bible archives ('+mib(d.bibleBytes)+'), '+d.count+' audio portions ('+mib(d.bytes)+').'+(d.freeBytes!=null?' Drive available: '+mib(d.freeBytes)+'.':''):'');
  $('storage-connect').hidden=d.connected||d.connecting||d.recovering;$('storage-connect').disabled=!d.available||d.connecting;
- $('storage-connect').textContent=d.previouslyVerified?'Authorize Drive':'Connect & test Drive';
+ $('storage-connect').textContent=d.previouslyVerified?'Reconnect Drive':'Connect Drive';
  const pilot=$('storage-renewable'),mode=d.pilot?.mode;
  if(pilot){
   pilot.hidden=!d.pilot?.available||mode==='disconnect-pending'||d.connected&&mode==='active';
   pilot.disabled=d.connecting||d.active||d.bookBusy||d.picking||d.receiving||d.updateHeld||!!d.manualOperations?.length;
-  pilot.textContent=mode==='pending'&&d.pilot.returning?'Finish Google authorization':mode==='pending'?'Restart automatic authorization':mode==='active'||mode==='granted'?'Reconnect automatic Drive':(window.STEWARD_DRIVE_OAUTH_GENERAL_ENABLED===true?'Enable automatic Drive authorization':'Enable automatic Drive authorization (limited rollout)');
+  pilot.textContent=mode==='pending'&&d.pilot.returning?'Finish Google authorization':mode==='pending'?'Restart automatic authorization':mode==='active'||mode==='granted'?'Reconnect automatic Drive':'Keep Drive connected automatically';
  }
- if(mode==='pending'||mode==='disconnect-pending')$('storage-connect').hidden=true;
+ if(mode==='pending'||mode==='disconnect-pending'||d.pilot?.available&&['active','granted'].includes(mode))$('storage-connect').hidden=true;
  $('storage-disconnect').hidden=!d.connected&&!d.connecting&&!d.recovering&&!d.rememberSession&&(!mode||mode==='off');
  $('storage-disconnect').textContent=mode==='disconnect-pending'?'Retry Disconnect Drive':'Disconnect Drive';
  $('storage-retry').hidden=!d.connected||d.recovering||!(d.paused||d.bookPaused);
@@ -143,7 +182,8 @@ function renderStorage(){
  if(locate)locate.disabled=folderBusy||!!reason;
  if(folderStatus)folderStatus.textContent=folderBusy?folderMessage:[folderMessage,reason].filter(Boolean).join(' ');
  if(folderLink){const valid=d.connected&&typeof folderId==='string'&&/^[A-Za-z0-9_-]{8,150}$/.test(folderId);folderLink.hidden=!valid;if(valid)folderLink.href='https://drive.google.com/drive/folders/'+encodeURIComponent(folderId);else folderLink.removeAttribute('href');}
- $('storage-remember-hint').textContent=d.pilot?.mode==='active'?'Automatic Drive renewal is enabled on this trusted device. Disconnect removes the account grant; other issued access tokens expire. Google may still revoke consent.':d.canRememberSession?'Steward restores your connection automatically on this trusted device while Google authorization remains valid. Google may require renewal when it expires. Disconnect stops automatic restoration.':'Remember private sync on this trusted device to restore Drive after reopening. Google may still require authorization.';
+ const detail=d.bookNotice||d.notice||'';
+ $('storage-remember-hint').textContent=d.recovering?'Steward will retry when the connection is available.':d.connected&&d.authorizationKind==='renewable'?'Automatic reconnection is on. Local copies stay on this device.':d.connected?'Temporary connection (up to 45 minutes). '+(d.pilot?.available?'Choose automatic connection to avoid frequent authorization.':'Reconnect when Google authorization expires.'):d.pilot?.mode==='active'?'Your automatic connection is remembered. '+(detail||'Unlock private sync and reconnect when needed.'):detail||'Sign in and unlock private sync to connect. Your local files remain available.';
  $('storage-unmetered').checked=read(METER,true)!==false;
  if(s)$('storage-local-status').textContent=s.count+' saved audio portions · '+mib(s.bytes)+' / '+mib(s.limit);
  const compact=window.StewardCompactAudio;
@@ -169,7 +209,7 @@ function render(){
  if(d?.active)entries.push({label:'Archiving saved narration to Drive'});
  if(d?.bookBusy)entries.push({label:'Checking or archiving book files'});if(d?.receiving)entries.push({label:'Syncing books and saved audio'});
  if(d?.connecting)entries.push({label:'Checking Drive connection'});
- if(v?.installing)entries.push({label:'Downloading natural voices',progress:v.progress});
+ if(v?.installing)entries.push({label:v.totalBytes?'Downloading natural voices · '+(v.downloadedBytes/1000000).toFixed(1)+' / '+(v.totalBytes/1000000).toFixed(1)+' MB':'Checking natural voice files',progress:v.progress});
  if(d?.connected&&window.StewardActivity?.metered())entries.push({label:'Automatic uploads deferred on detected metered network'});
  for(const t of entries){const row=node('div',undefined,'activity-item'),label=node('div',t.label);if(t.progress!=null){const bar=node('progress');bar.max=100;bar.value=t.progress;label.append(bar);}row.append(label);live.append(row);}
  $('activity-live-status').textContent=entries.length?'Transfers and tasks may pause when your browser suspends.':'No active transfers. Preparation tasks are shown below.';
@@ -193,7 +233,7 @@ if($('storage-renewable'))$('storage-renewable').onclick=async()=>{
  if(!d.pilot?.available)return;
  try{
   if(d.pilot.mode==='pending'&&d.pilot.returning){await a.connect({renewable:true,finishOAuth:true});return;}
-  if(!window.confirm('Enable automatic Google Drive authorization on this remembered private device? Steward uses your own existing account grant if available, otherwise opens Google consent. During limited rollout only eligible accounts can connect. Review archive visibility before automatic transfers resume. Disconnect removes the account grant.'))return;
+  if(!window.confirm('Enable automatic Google Drive authorization on this remembered private device? During limited rollout, only eligible accounts may connect. Steward uses your own existing account grant if available, otherwise opens Google consent. Review archive visibility before automatic transfers resume. Disconnect removes the account grant.'))return;
   if(d.pilot.mode!=='pending'){
    const adopt=!d.pilot.mode||d.pilot.mode==='off';
    try{await a.connect({renewable:true,adoptOAuth:adopt});return;}catch(e){if(e.code!=='reconnect_required')throw e;}
@@ -210,7 +250,7 @@ $('storage-retry').onclick=()=>{window.StewardDriveArchive.retryBooks();window.S
 function approveLibrary(entries,enableAuto){
  return new Promise(resolve=>{
   const dialog=node('dialog',undefined,'reader-cleanup-dialog library-review-dialog'),heading=node('h2','Review your library backup');
-  const message=node('p',entries.length+' attached file(s), '+mib(entries.reduce((sum,r)=>sum+r.size,0))+'. Confirm all are your lawful personal copies. Older device-only files are included. '+(enableAuto?'New signed-in books and imported Bibles will also back up automatically. ':'')+'A reviewed local Bible edition may replace its linked edition, but old cloud copies and local files are kept.');
+  const message=node('p',entries.length+' attached file(s), '+mib(entries.reduce((sum,r)=>sum+r.size,0))+'. Confirm these are your personal copies. Older device-only files are included. '+(enableAuto?'New signed-in books and imported Bibles will also back up automatically. ':'')+'A reviewed local Bible edition may replace its linked edition, but old cloud copies and local files are kept.');
   const list=node('ul');for(const r of entries)list.append(node('li',r.label+' · '+mib(r.size)+(r.legacy?' · older attachment':'')));
   if(!entries.length)list.append(node('li','No existing attached files. You can still enable future automatic backups.'));
   const net=metered(),meter=node('p',net?'Detected mobile data or data-saving mode. Continue this backup using the current connection?':'');
@@ -250,7 +290,7 @@ $('storage-books').onchange=async e=>{
  else{try{window.StewardDriveArchive.setLibraryAuto(false);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();}
 };
 for(const [id,method,what] of [['storage-audio','setAuto','saved narration']])$(id).onchange=e=>{
- if(e.target.checked&&!window.confirm('Automatically encrypt and archive your lawful '+what+' to private Drive? Existing local files stay. Your Drive quota is used.')){e.target.checked=false;return;}
+ if(e.target.checked&&!window.confirm('Automatically encrypt and archive your personal '+what+' to private Drive? Existing local files stay. Your Drive quota is used.')){e.target.checked=false;return;}
  try{window.StewardDriveArchive[method](e.target.checked);}catch(err){window.StewardBridge?.notice?.(err.message);}renderStorage();
 };
 $('storage-unmetered').onchange=e=>{write(METER,e.target.checked);window.StewardDriveArchive?.retryBooks();window.StewardDriveArchive?.retry();schedule();};

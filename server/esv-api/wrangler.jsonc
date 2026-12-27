@@ -1,0 +1,36 @@
+{
+  "name": "steward-esv-api",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-22",
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": {
+    "enabled": false,
+    "logs": {
+      "enabled": false
+    },
+    "traces": {
+      "enabled": false
+    }
+  },
+  "vars": {
+    "ESV_API_ENABLED": "true"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ESV_BUDGET",
+        "class_name": "ESVBudget"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "ESVBudget"
+      ]
+    }
+  ]
+}
