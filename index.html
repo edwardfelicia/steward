@@ -662,7 +662,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       <section id="screen-updates" class="screen" aria-labelledby="updates-title" hidden>
         <div class="page-heading"><div><span class="eyebrow dark">STEWARD · RELEASE NOTES</span><h1 id="updates-title">What's new</h1><p>See the improvements made to Steward, one release at a time.</p></div></div>
         <section class="panel release-status-card" aria-labelledby="release-status-title">
-          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v1.3.2</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
+          <div><h2 id="release-status-title">Your app version</h2><p id="release-loaded">Loaded version: v1.3.3</p><p id="release-selected" class="field-hint" hidden></p><p id="release-check-status" role="status" aria-live="polite">Latest release has not been checked.</p></div>
           <div class="release-actions"><button type="button" class="btn primary" id="release-check">Check for updates</button><button type="button" class="btn secondary" id="release-reload" hidden>Update now</button><button type="button" class="btn text" id="release-later" hidden>Remind me later</button></div>
           <p class="ds-hint">Install an update to change the version used on normal refreshes. Steward pauses resumable background work for you; saved checkpoints remain.</p>
         </section>
@@ -804,7 +804,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <div class="section-top"><div><h2>Your data, your control</h2><p>Use Export to keep a personal backup, even when cloud sync is enabled.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">⌁</span><div><strong>Local backup</strong><p>Plans continue saving in this browser. When signed in, changes can sync to your other devices. Clearing browser data can remove any unsynced changes.</p></div></div>
               <div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export backup</button><button type="button" class="btn secondary" data-action="import">Import backup</button></div>
-              <p id="backup-scope" class="field-hint">Backups include saved plans, notes, prayers and book progress, not imported Bible or book files, device appearance or standalone Bible bookmarks.</p>
+              <p id="backup-scope" class="field-hint">Plan backups are readable JSON and include saved plans, notes, prayers and book progress. They do not contain imported Bible or book files, saved audio, device appearance, standalone Bible bookmarks or private sync keys. Import supports up to 2 MB and 400 daily records; keep larger archives private rather than trimming them without review.</p>
               <input type="file" id="import-file" hidden accept="application/json,.json" />
               <button type="button" class="link-danger" data-action="reset">Erase current local plan and notes</button>
               <p class="field-hint">This does not remove imported files or device-only Bible and appearance preferences. Clear site data in your browser to remove those too.</p>
@@ -816,8 +816,16 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         </div>
       </section>
     </main>
-    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="70" data-display-version="1.3.2" title="View app version and release history">Steward · v1.3.2</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
+    <footer class="app-footer"><button type="button" class="text-action footer-version" id="app-version" data-tab="updates" data-release-version="71" data-display-version="1.3.3" title="View app version and release history">Steward · v1.3.3</button><button type="button" class="text-action" data-tab="privacy">Privacy &amp; data</button><span>One day at a time.</span></footer>
   </div>
+
+  <dialog id="plan-storage-recovery" class="modal" aria-labelledby="plan-storage-recovery-title">
+    <h2 id="plan-storage-recovery-title">Your stored plan needs attention</h2>
+    <p>Your saved plan could not be read safely. Steward has paused plan changes and cloud sync rather than replace it with an empty plan.</p>
+    <p class="field-hint">Keep any existing backups. Do not clear site data or uninstall to troubleshoot.</p>
+    <div class="modal-actions"><button type="button" class="btn secondary" id="plan-storage-export" hidden>Download original stored record</button><button type="button" class="btn primary" id="plan-storage-retry">Retry opening Steward</button></div>
+    <p id="plan-storage-recovery-status" role="status" aria-live="polite"></p>
+  </dialog>
 
   <dialog id="release-install-dialog" class="modal" aria-labelledby="release-install-title">
     <h2 id="release-install-title">Install Steward update</h2>
@@ -1309,9 +1317,18 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
     return base;
   }
+  let loadFault=null,writeUncertain=false;
   function load() {
-    try { const raw = localStorage.getItem(KEY); return raw ? cleanState(JSON.parse(raw)) : defaults(); }
-    catch (e) { console.warn('Steward storage unavailable or data invalid:', e); return defaults(); }
+    let raw=null;
+    try {
+      raw=localStorage.getItem(KEY);
+      return raw===null?defaults():cleanState(JSON.parse(raw));
+    } catch {
+      // The fallback is only a placeholder for a blocked recovery screen.
+      // It must never be written over the unreadable local plan.
+      loadFault={raw};
+      return defaults();
+    }
   }
   let state = load();
   // Appearance is a device preference, not a change to the synced daily plan.
@@ -1338,20 +1355,48 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   currentKey = nowDayKey();
   let lastSavedJson = JSON.stringify(state);
+  function hasUnsavedPlan() {
+    return !!loadFault||writeUncertain||JSON.stringify(state)!==lastSavedJson;
+  }
+  function writePlan(json) {
+    if(loadFault||writeUncertain)throw Error('Plan storage needs attention. Keep a private backup and reopen Steward.');
+    // setItem either stores the whole record or throws. Confirm readback
+    // before changing the in-memory plan or notifying cloud sync.
+    localStorage.setItem(KEY,json);
+    try {
+      if(localStorage.getItem(KEY)!==json)throw Error('Plan readback differs');
+    } catch {
+      // Do not blindly roll back a possibly committed or concurrently
+      // changed record. Keep the current memory copy available for export.
+      writeUncertain=true;
+      throw Error('The saved record could not be verified. Export a private copy, reopen Steward and check the stored plan.');
+    }
+  }
   function save() {
     try {
-      const json = JSON.stringify(state);
-      localStorage.setItem(KEY, json);
-      if (json !== lastSavedJson) {
-        lastSavedJson = json;
+      const json=JSON.stringify(state);
+      writePlan(json);
+      if(json!==lastSavedJson){
+        lastSavedJson=json;
         window.dispatchEvent(new CustomEvent('steward:local-change'));
       }
       return true;
-    } catch (e) {
-      console.error(e);
-      toast('Could not save on this device. Try exporting a backup.');
+    } catch {
+      if(!loadFault)toast(writeUncertain?'Save not verified. Export a private copy and reopen Steward.':'Could not save on this device. Try exporting a backup.');
       return false;
     }
+  }
+  function replaceStoredPlan(incoming,{notify=false}={}) {
+    const json=JSON.stringify(incoming),changed=json!==lastSavedJson;
+    // A failed write leaves state, current day and pending note timer intact.
+    writePlan(json);
+    clearTimeout(saveNoteTimeout);
+    state=incoming;lastSavedJson=json;currentKey=nowDayKey();selectedEnergy='steady';
+    if(notify&&changed)window.dispatchEvent(new CustomEvent('steward:local-change'));
+    // A rendering error is not a storage failure; the commit already succeeded.
+    try{renderAll();window.dispatchEvent(new CustomEvent('steward:data-updated'));}
+    catch{toast('Plan stored. Reopen Steward to refresh the displayed plan.');}
+    return true;
   }
   const day = () => state.days[currentKey] || null;
   function touch() { const d = day(); if (d) d.updatedAt = new Date().toISOString(); save(); }
@@ -1985,27 +2030,48 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       toast('Local data has been cleared.');
     }
   }
-  function exportBackup() {
-    const blob = new Blob([JSON.stringify(state,null,2)], { type:'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = `steward-backup-${nowDayKey()}.json`;
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url),10000);
-    toast('Backup downloaded. Keep it somewhere private.');
+  function downloadPlanText(text,name){
+    const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),link=document.createElement('a');
+    link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
+  function exportBackup() {
+    if(loadFault)return;
+    downloadPlanText(JSON.stringify(state),'steward-backup-'+nowDayKey()+'.json');
+    toast('Backup download requested. Check Downloads or Files and keep it private.');
+  }
+  function showPlanRecovery(){
+    if(!loadFault)return;
+    const dialog=el('plan-storage-recovery'),button=el('plan-storage-export');
+    dialog.addEventListener('cancel',e=>e.preventDefault());
+    button.hidden=typeof loadFault.raw!=='string';
+    button.onclick=()=>{
+      downloadPlanText(loadFault.raw,'steward-original-record-'+Date.now()+'.json');
+      el('plan-storage-recovery-status').textContent='Download requested. Check Downloads or Files; the original stored record has not been changed.';
+    };
+    el('plan-storage-retry').onclick=()=>location.reload();
+    dialog.showModal();
+  }
+  let importingPlan=false;
   async function importBackup(file) {
-    if (!file) return;
+    if(!file||importingPlan||loadFault)return;
+    importingPlan=true;
     try {
-      if (file.size > 2_000_000) throw new Error('Backup is too large (limit 2 MB).');
-      const parsed = JSON.parse(await file.text());
-      const incoming = cleanState(parsed);
-      if (!window.confirm(window.StewardCloud?.isSignedIn() ? 'Replace your synced Steward plan on ALL devices with this backup? Export your current plan first.' : 'Replace all local Steward data with this backup? Export your current data first if needed.')) return;
-      state = incoming; currentKey = nowDayKey(); selectedEnergy = 'steady';
-      save(); renderAll(); window.dispatchEvent(new CustomEvent('steward:data-updated'));
-      toast('Backup imported. Your plan is restored.');
-    } catch (err) { toast(`Could not import: ${err.message}`); }
-    finally { el('import-file').value = ''; }
+      if(file.size>2_000_000)throw Error('Backup is too large (limit 2 MB). Keep the original file.');
+      const parsed=JSON.parse(await file.text());
+      const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+      if(!object(parsed)||!object(parsed.settings)||!object(parsed.days)||!Array.isArray(parsed.later))throw Error('This is not a complete Steward plan backup.');
+      if(Object.keys(parsed.days).length>400)throw Error('This backup exceeds the current 400-day import limit. Keep the original file; no records were replaced.');
+      const incoming=cleanState(parsed);
+      const count=Object.keys(incoming.days).length;
+      const preview='Backup contains '+count+' daily records, '+incoming.later.length+' Later items and '+incoming.books.length+' book plans. Files and recordings are not included. ';
+      const warning=window.StewardCloud?.isSignedIn()?'Replace your synced Steward plan on ALL devices with this backup? Export your current plan first.':'Replace all local Steward plan records with this backup? Export your current plan first.';
+      if(!window.confirm(preview+warning))return;
+      replaceStoredPlan(incoming,{notify:true});
+      toast('Backup imported. Your plan is restored on this device.');
+    } catch(err) {
+      toast(writeUncertain?'Import not verified. Export a private copy and reopen Steward.':'Could not import: '+err.message);
+    } finally {importingPlan=false;el('import-file').value='';}
   }
   function handleSubmit(event) {
     const form = event.target;
@@ -2174,6 +2240,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   window.StewardBridge = Object.freeze({
     snapshot: () => JSON.parse(JSON.stringify(state)),
+    storageBlocked:()=>!!loadFault,
+    hasUnsavedPlan,
     saveBeforeUpdate: () => {clearTimeout(saveNoteTimeout);return save();},
     isSetupReady: () => state.profileReady === true,
     activeTab: () => activeTab,
@@ -2260,18 +2328,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     },
     applyRemote: (data) => {
       try {
-        const incoming = cleanState(data);
-        clearTimeout(saveNoteTimeout);
-        state = incoming;
-        currentKey = nowDayKey();
-        lastSavedJson = JSON.stringify(state);
-        localStorage.setItem(KEY, lastSavedJson);
-        renderAll();
-        window.dispatchEvent(new CustomEvent('steward:data-updated'));
-        return true;
-      } catch (error) {
-        console.warn('Could not apply cloud plan:', error);
-        toast('Cloud plan was not recognized; your local plan has been kept.');
+        if(hasUnsavedPlan())throw Error('Save or export the current device plan before replacing it.');
+        return replaceStoredPlan(cleanState(data));
+      } catch {
+        toast(writeUncertain?'Cloud restore not verified. Export a private copy and reopen Steward.':'Cloud plan could not be restored. Your current displayed plan is unchanged.');
         return false;
       }
     },
@@ -2298,7 +2358,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   setSettingsCategory(deviceValue(SETTINGS_CATEGORY_KEY,'appearance'));
   if(savedSettingsMode==='menu')setSettingsMenu();
   if(state.profileReady)activeTab=deviceValue(NAV_KEY,'today');
-  bindEvents(); renderAll();
+  bindEvents(); renderAll();showPlanRecovery();
   window.addEventListener('popstate',event=>{
     const target=event.state?.stewardTab;if(!target)return;
     if(!state.profileReady&&!['today','bible','study','updates','privacy'].includes(target))return;

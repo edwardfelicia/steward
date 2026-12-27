@@ -583,6 +583,50 @@ async function officialEsv(browser){
   assert.deepEqual(errors,[]);console.log("PASS: official ESV opt-in, matching recording, no generated narration and return to offline reader.");
  }finally{await context.close();}
 }
+async function backupSafety(browser){
+ const {context,page:p}=await fresh(browser,{width:360,height:900},"2026-12-17T04:00:00Z");
+ try{
+  await finish(p);
+  await p.evaluate(()=>{StewardBridge.addLater({title:"Original private fixture",category:"other"});window.__planChanges=0;window.addEventListener("steward:local-change",()=>window.__planChanges++);});
+  const before=await snapshot(p),raw=await p.evaluate(()=>localStorage.getItem("steward.daily.v1"));
+  const incoming=JSON.parse(JSON.stringify(before));incoming.settings.name="Replacement fixture";incoming.later=[];
+  p.on("dialog",d=>d.accept());
+  await p.evaluate(()=>{const original=Storage.prototype.setItem;window.__planOriginalSet=original;Storage.prototype.setItem=function(key,value){if(key==="steward.daily.v1")throw new DOMException("Synthetic storage full","QuotaExceededError");return original.call(this,key,value);};});
+  const attempt=async value=>p.locator("#import-file").setInputFiles({name:"fixture.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(value))});
+  await attempt(incoming);
+  await p.waitForFunction(()=>document.getElementById("toast").textContent.includes("Could not import"));
+  assert.deepEqual(await snapshot(p),before,"failed import cannot replace the displayed plan");
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.daily.v1")),raw);
+  assert.equal(await p.evaluate(()=>window.__planChanges),0,"failed import must not trigger sync");
+  assert.equal(await p.evaluate(value=>StewardBridge.applyRemote(value),incoming),false);
+  assert.deepEqual(await snapshot(p),before,"failed cloud restore cannot replace memory");
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.daily.v1")),raw);
+  await p.evaluate(()=>{Storage.prototype.setItem=window.__planOriginalSet;});
+  await attempt({version:1});await p.waitForFunction(()=>document.getElementById("toast").textContent.includes("not a complete Steward"));
+  assert.deepEqual(await snapshot(p),before);
+  await attempt(incoming);await p.waitForFunction(()=>document.getElementById("toast").textContent.includes("Backup imported"));
+  assert.equal((await snapshot(p)).settings.name,"Replacement fixture");
+  assert.equal(await p.evaluate(()=>window.__planChanges),1);
+  assert.deepEqual(JSON.parse(await p.evaluate(()=>localStorage.getItem("steward.daily.v1"))),await snapshot(p));
+  await p.reload();await p.waitForFunction(()=>window.StewardBridge?.snapshot().settings.name==="Replacement fixture");
+  console.log("PASS: backup import validates and commits before replacing memory; failed remote/local restore preserves stored records; successful import survives reload.");
+ }finally{await context.close();}
+ const damaged=await browser.newContext({serviceWorkers:"block"});
+ try{
+  await damaged.route("**/*",route=>route.request().url().startsWith(base)?route.continue():route.abort());
+  const q=await damaged.newPage();
+  await q.addInitScript(()=>localStorage.setItem("steward.daily.v1","{damaged-private-fixture"));
+  await q.goto(base);
+  await q.locator("#plan-storage-recovery[open]").waitFor({state:"visible"});
+  assert.equal(await q.evaluate(()=>StewardBridge.storageBlocked()),true);
+  assert.equal(await q.evaluate(()=>StewardBridge.saveBeforeUpdate()),false);
+  assert.equal(await q.evaluate(()=>StewardBridge.applyRemote(StewardBridge.snapshot())),false);
+  await q.evaluate(()=>window.dispatchEvent(new Event("pagehide")));
+  assert.equal(await q.evaluate(()=>localStorage.getItem("steward.daily.v1")),"{damaged-private-fixture");
+  assert.equal(await q.evaluate(()=>!!window.StewardCloud),false,"cloud sync must not initialize over an unreadable record");
+  console.log("PASS: unreadable local plan opens protected recovery, retains original bytes and does not initialize cloud sync.");
+ }finally{await damaged.close();}
+}
 async function sunday(browser){
  const {context,page:p,errors}=await fresh(browser,{width:1280,height:900},"2026-12-20T04:00:00Z",false);
  try{
@@ -599,4 +643,4 @@ async function sunday(browser){
   assert.deepEqual(errors,[]);console.log("PASS: Sunday remains set apart; voluntary Bible access works on desktop.");
  }finally{await context.close();}
 }
-(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await beginner(browser);await privacyLayout(browser);await booksMobile(browser);await officialEsv(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{let browser;try{await ready();browser=await chromium.launch({headless:true});await bibleOnly(browser);await parent(browser);await beginner(browser);await privacyLayout(browser);await booksMobile(browser);await officialEsv(browser);await backupSafety(browser);await sunday(browser);}finally{if(browser)await browser.close();server.kill();}})().catch(e=>{console.error(e);process.exitCode=1;});

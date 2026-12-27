@@ -24,6 +24,8 @@
   if (!bridge || !signInButton || !headerSignInButton || !inviteSignInButton ||
       !headerAccountButton || !headerAccountLabel || !invite ||
       !inviteDismissButton || !signOutButton) return;
+  // Never authenticate or sync an empty placeholder for an unreadable plan.
+  if(bridge.storageBlocked?.())return;
   const signInButtons = [signInButton, headerSignInButton, inviteSignInButton];
 
   const OWNER_KEY = 'steward.cloud.owner';
@@ -84,7 +86,7 @@
       }
     }
   }
-  const vaultEligible=()=>Boolean(user&&vaultCap&&vault?.available?.()&&!deleting&&!deletedAccount&&!vaultBusy&&!uploading&&!conflict&&navigator.onLine&&((vaultMode==="plain"&&initialized&&!pending)||(vaultMode==="choice"&&baseRevision==="missing")));
+  const vaultEligible=()=>Boolean(!bridge.hasUnsavedPlan?.()&&user&&vaultCap&&vault?.available?.()&&!deleting&&!deletedAccount&&!vaultBusy&&!uploading&&!conflict&&navigator.onLine&&((vaultMode==="plain"&&initialized&&!pending)||(vaultMode==="choice"&&baseRevision==="missing")));
   const inviteKey=(uid,mode)=>"steward.cloud.private.invite."+uid+"."+mode;
   function renderVaultInvite(){
     const banner=$("vault-invite");if(!banner)return;
@@ -262,6 +264,7 @@
 
   async function flush() {
     if (!user || !initialized || uploading || !pending || !navigator.onLine || conflict || deleting || deletedAccount) return;
+    if(bridge.hasUnsavedPlan?.()){status("Device save needed","The current plan has not been saved on this device. Export a private backup or retry the device save before syncing.","Sync paused");return;}
     const currentUserId=user.uid,version=changeSerial,payload=bridge.snapshot(),ref=firestoreDoc;
     const expected=baseRevision,session=authSerial,key=vaultKey,mode=vaultMode;
     const nextRevision="r-"+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));
@@ -879,14 +882,14 @@
                   bridge.notice("Your earlier local plan was saved as a readable browser backup.");
                 }
                 guestBackupNeeded=false;
-                if(!bridge.applyRemote(remote)){initialized=false;return;}
+                if(!bridge.applyRemote(remote)){initialized=false;status("Cloud restore paused","The current device plan was not safely replaced. Export a backup or reopen Steward before retrying.","Sync paused");return;}
                 rememberRevision(cloudRevision(snap));
                 status("Up to date",encrypted?"Encrypted cloud plan unlocked on this device.":"Your plan is available across your signed-in devices.","Cloud synced");
               }
               return;
             }
             if(remote?.version===1){
-              if(canonical(remote)!==canonical(bridge.snapshot())&&!bridge.applyRemote(remote))return;
+              if(canonical(remote)!==canonical(bridge.snapshot())&&!bridge.applyRemote(remote)){initialized=false;status("Cloud restore paused","The current device plan was not safely replaced. Export a backup or reopen Steward before retrying.","Sync paused");return;}
               rememberRevision(cloudRevision(snap));
               status("Up to date",encrypted?"Encrypted cloud plan is up to date.":"Your latest plan is here.","Cloud synced");
             }else{initialized=false;status("Cloud format problem","Your local records are unchanged.","Sync paused");}
