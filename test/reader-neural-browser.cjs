@@ -33,6 +33,10 @@ const server=http.createServer((req,res)=>{let p=path.resolve(root,'.'+decodeURI
   await page.locator('#reader-bible-audio [data-neural-install]').click();
   await page.waitForFunction(()=>window.StewardNeuralSpeech.status().installed,null,{timeout:300000});
   assert.equal(await page.evaluate(()=>window.StewardNeuralSpeech.voices().length),28);
+  await page.evaluate(()=>{const original=window.confirm;window.confirm=()=>{window.confirm=original;return false;};});
+  await page.locator('#reader-bible-audio [data-neural-install]').click();
+  await page.waitForFunction(()=>!StewardNeuralSpeech.status().installing);
+  assert.equal(await page.evaluate(()=>StewardNeuralSpeech.status().installed),true,'declining a repair must preserve the installed voice pack');
   assert.match(await page.evaluate(()=>window.StewardReaderAudio.snapshot().voice.name),/Michael/);
   await page.locator('#reader-bible-settings [data-reader-settings-close]').click();
   const beforeState=await page.evaluate(()=>JSON.stringify(window.StewardBridge.snapshot()));

@@ -2,8 +2,9 @@
 // Cloud personal data is stored separately by Steward/Firebase, never by this worker.
 // v37 adds on-device Read Aloud and device-local reader appearance controls.
 // EPUB structure-based automatic plans refresh cached reader code and work offline.
-const CACHE_NAME = "steward-shell-v68";
-const RELEASE=68,CONTROL="steward-release-control-v1";
+const CACHE_NAME = "steward-shell-v69";
+const RELEASE=69,CONTROL="steward-release-control-v1";
+const WEB_CACHE="steward-web-bible-v1",WEB_CACHE_RELEASE=69;
 const PRELOAD = [
   "./",
   "./index.html",
@@ -97,6 +98,20 @@ async function pinned(){
  const v=Number(await r.text());return Number.isSafeInteger(v)&&v>=45?v:null;
 }
 async function select(v){await (await caches.open(CONTROL)).put(pinURL(),new Response(String(v)));}
+function isWebAsset(url){
+ const u=new URL(url),scope=new URL(self.registration.scope);
+ return u.origin===scope.origin&&u.pathname.startsWith(scope.pathname)&&!u.search&&/^assets\/bibles\/webu-[a-zA-Z0-9_-]+\.json$/.test(u.pathname.slice(scope.pathname.length));
+}
+async function migrateWeb(previous){
+ if(previous===null||previous>=WEB_CACHE_RELEASE||RELEASE<WEB_CACHE_RELEASE)return;
+ const old=await caches.open(name(previous)),target=await caches.open(WEB_CACHE);
+ try{
+  for(const request of await old.keys()){
+   if(!isWebAsset(request.url)||await target.match(request))continue;
+   const response=await old.match(request);if(response?.ok)await target.put(request,response);
+  }
+ }catch{throw Error("WEB offline files could not be preserved. Free browser storage and retry the update.");}
+}
 async function stage(){
  if(await complete(RELEASE))return;
  const c=await caches.open(CACHE_NAME);
@@ -123,7 +138,7 @@ self.addEventListener("message",event=>{
    const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
    if(windows.some(c=>c.id!==source.id&&c.url.startsWith(self.registration.scope)))throw Error("Close other Steward tabs or windows before updating.");
    const chosen=await pinned();if(chosen!==null&&chosen>RELEASE)throw Error("An older release cannot replace the selected version.");
-   await select(RELEASE);await self.skipWaiting();port.postMessage({ok:true,version:RELEASE});
+   await migrateWeb(chosen);await select(RELEASE);await self.skipWaiting();port.postMessage({ok:true,version:RELEASE});
   }catch(err){port.postMessage({ok:false,error:err.message||"Update unavailable."});}
  })());
 });
@@ -154,11 +169,14 @@ self.addEventListener("fetch",event=>{
   }
   const v=await pinned()??RELEASE,c=await caches.open(name(v));
   if(request.mode==="navigate")return await c.match(at("./index.html"))||new Response("Steward offline files are missing. Open online after browser recovery. Personal data was not cleared.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
-  const cached=await c.match(request,{ignoreSearch:true});if(cached)return cached;
-  // Optional public Bible packs are separate from the versioned code shell.
-  if(/^assets\/bibles\/webu-[a-zA-Z0-9_-]+\.json$/.test(url.pathname.slice(scope.pathname.length))){
-   try{const res=await fetch(request);if(res.ok)await c.put(request,res.clone());return res;}catch{return Response.error();}
+  // Keep public WEB data independent of app releases; old pinned shells
+  // continue using their old cache until the user actually applies the update.
+  if(isWebAsset(url.href)){
+   const web=v>=WEB_CACHE_RELEASE?await caches.open(WEB_CACHE):c;
+   const hit=await web.match(request);if(hit)return hit;
+   try{const res=await fetch(request);if(res.ok){try{await web.put(request,res.clone());}catch{/* Online reading remains available when storage is full. */}}return res;}catch{return Response.error();}
   }
+  const cached=await c.match(request,{ignoreSearch:true});if(cached)return cached;
   return Response.error();
  })());
 });
