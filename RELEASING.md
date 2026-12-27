@@ -15,3 +15,8 @@ Starting with v29, collect improvements into numbered batches instead of releasi
 No automatic forced reload, tracking, new user data collection, or cloud schema changes are required for release metadata. Light/dark appearance is device-local and does not initiate plan sync.
 
 Historical notes for v9–v28 are reconstructed from the existing shell numbers and merged PRs 1–24; they group changes that shared a shell version. Earlier prototype versions lack a reliable per-release mapping and are not invented.
+
+
+## Concurrent operators and provider-source batches (December 2026)
+
+Read the latest handoff and confirm exact branch heads, main and published tag before each write; use an expected-SHA ref update and a revision-guarded handoff append. An already allocated but blocked draft version can be superseded by a verified independent batch only when explicitly marked superseded, with the blocked draft remaining unmergeable until reconciled and reversioned. A provider-source change in GitHub is not a Worker deployment. A Pages release cannot establish a Cloudflare Worker revision, Firebase rule deployment, consent or real-account isolation. For an app-shell release that stages server source, disclose that provider operation as pending unless separately evidenced. Do not re-use or re-tag an announced version. See [Production acceptance](PRODUCTION-ACCEPTANCE.md) for evidence and rollback rules.
