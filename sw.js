@@ -95,7 +95,6 @@ const safeAsset=p=>typeof p==="string"&&p.length<=180&&/^(?:[A-Za-z0-9_-]+\/)*[A
 const validHash=h=>typeof h==="string"&&/^[a-f0-9]{64}$/.test(h);
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
 const sha=async bytes=>hex(await crypto.subtle.digest("SHA-256",bytes));
-const integrity=h=>"sha256-"+btoa(String.fromCharCode(...h.match(/../g).map(x=>parseInt(x,16))));
 function inventory(assets){
  if(!assets||typeof assets!=="object"||Array.isArray(assets))return null;
  const paths=Object.keys(assets).sort();
@@ -166,8 +165,19 @@ function stage(){
   // Do not leave a success marker on an incomplete or failed repair.
   await c.delete(completeURL());
   const signal=AbortSignal.timeout(90000);
-  // addAll is atomic. Fetch integrity rejects any mismatched public asset.
-  await c.addAll(PRELOAD.map(p=>new Request(at(p),{cache:"reload",credentials:"omit",redirect:"error",integrity:integrity(published.assets[assetName(p)]),signal})));
+  // Verify actual bytes before storing each public file. The completeness
+  // marker is the commit point: no partial shell is considered usable.
+  // Wait for every request in a bounded batch even after an error, so retries
+  // cannot race writes from a failed earlier batch.
+  for(let i=0;i<requiredAssets.length;i+=6){
+   const results=await Promise.allSettled(requiredAssets.slice(i,i+6).map(async p=>{
+    const res=await fetch(at("./"+p),{cache:"no-store",credentials:"omit",redirect:"error",signal});
+    if(!res.ok||await sha(await res.clone().arrayBuffer())!==published.assets[p])throw Error("Public application file did not match the release.");
+    await c.put(at("./"+p),res);
+   }));
+   const failed=results.find(r=>r.status==="rejected");if(failed)throw failed.reason;
+  }
+  if(PRELOAD.includes("./"))await c.put(at("./"),await c.match(at("./index.html")));
   const end=await publishedMarker();
   if(JSON.stringify(end)!==JSON.stringify(published))throw Error("Published shell changed during staging.");
   await c.put(completeURL(),new Response(JSON.stringify({version:RELEASE,assets:published.assets})));
