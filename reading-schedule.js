@@ -87,12 +87,16 @@ const readTime=value=>{
   const n=Date.parse(value);return Number.isFinite(n)&&n>0?n:0;
 };
 function lastReading(book){
-  let result={at:readTime(book?.lastReadAt),sessionId:book?.lastReadSessionId||""};
+  const ids=new Set((book?.plan?.sessions||[]).map(s=>s.id));
+  const explicit=book?.lastReadSessionId||"";
+  let result={at:readTime(book?.lastReadAt),sessionId:ids.has(explicit)?explicit:""};
   for(const [id,p] of Object.entries(book?.sessionProgress||{})){
+    if(!ids.has(id))continue;
     const at=readTime(p?.updatedAt);
     if(at>result.at)result={at,sessionId:id};
   }
   for(const [id,when] of Object.entries(book?.completed||{})){
+    if(!ids.has(id))continue;
     const at=readTime(when);
     if(at>result.at)result={at,sessionId:id};
   }

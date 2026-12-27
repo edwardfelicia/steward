@@ -47,6 +47,8 @@ a.updatedAt="2026-12-17T01:00:00Z"; // metadata edit is not reading
 let focus=s.todayFocus([a,b],"2026-12-16");
 assert.equal(focus.book.id,b.id);
 assert.equal(focus.entry.session.id,"session-2","resume the last unfinished session, even ahead of schedule");
+a.sessionProgress["deleted-session"]={updatedAt:"2026-12-18T00:00:00Z"};
+assert.equal(s.todayFocus([a,b],"2026-12-16").book.id,b.id,"removed sessions cannot drive recency");
 assert.equal(focus.mode,"recent");
 focus=s.todayFocus([a,b],"2026-12-16",a.id);
 assert.equal(focus.book.id,a.id);assert.equal(focus.mode,"pinned");assert.equal(focus.others[0].book.id,b.id);

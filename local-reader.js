@@ -525,7 +525,7 @@
   }
   function persistEpubProgress(){
     const local=active;
-    if(!local||local.kind!=="epub")return;
+    if(!local||local.kind!=="epub"||!local.contentReady)return;
     if(local.session){
       updateEpubProgress();
       local.onProgress?.({percent:local.percent||0,
@@ -538,6 +538,7 @@
     const local=active;
     if(!local||local.kind!=="epub"||!local.unitMode)return;
     if(delta!==0)persistEpubProgress();
+    local.contentReady=false;
     readerTools?.clear("Opening the next planned portion.");
     const requested=Math.max(local.unitStart,Math.min(local.unitEnd,local.unitIndex+delta));
     local.unitIndex=requested;
@@ -558,6 +559,7 @@
       const html=blocks.slice(unit.fromBlock-1,unit.toBlock).map(b=>b.html).join("");
       if(sequence!==ticket||active!==local)return;
       body.innerHTML='<article class="books-epub-chapter">'+html+'</article>';
+      local.contentReady=true;
       if(local.onRead){const mark=local.onRead;local.onRead=null;mark();}
       updateNarration(local,"unit:"+requested);
       body.scrollTop=0;
@@ -586,6 +588,7 @@
     if(!local||local.kind!=="epub")return;
     const oldIndex=local.index;
     if(delta!==0)persistEpubProgress();
+    local.contentReady=false;
     readerTools?.clear("Opening the next EPUB section.");
     const first=Number.isInteger(local.start)?local.start:0;
     const last=Number.isInteger(local.end)?local.end:local.contents.sections.length-1;
@@ -600,6 +603,7 @@
       const text=await decodeEntry(local.contents.zip,local.contents.sections[index]);
       if(sequence!==ticket||active!==local)return;
       body.innerHTML='<article class="books-epub-chapter">'+safeChapter(text)+'</article>';
+      local.contentReady=true;
       if(local.onRead){const mark=local.onRead;local.onRead=null;mark();}
       updateNarration(local,"section:"+index);
       body.scrollTop=0;local.scrollFraction=0;
