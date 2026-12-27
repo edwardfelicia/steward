@@ -23,10 +23,22 @@ function render(){
  panel.append(status);
 }
 function connect(next,config=null){epoch++;conn=next;caps=config;render();}
+const coordinationReady=()=>requested()&&!!conn&&conn.uid===root.__stewardNarrationOwner&&caps?.privateExtrasRulesVersion===1&&caps?.preparationLeasesEnabled===true&&navigator.onLine;
 async function acquire(){
  if(!requested())return null;
- if(!conn||conn.uid!==root.__stewardNarrationOwner||caps?.privateExtrasRulesVersion!==1||caps?.preparationLeasesEnabled!==true||!navigator.onLine)throw Error('Shared preparation is unavailable. Resume when online or turn off coordination.');
- return conn.acquirePreparationLease();
+ const unavailable=()=>Error('Shared preparation is unavailable. Resume when online or turn off coordination.');
+ if(!coordinationReady())throw unavailable();
+ const token=epoch,connection=conn,uid=conn.uid;
+ const current=()=>token===epoch&&conn===connection&&root.__stewardNarrationOwner===uid&&coordinationReady();
+ const lease=await connection.acquirePreparationLease();
+ if(!current()){await lease?.release(false);throw unavailable();}
+ if(!lease)return null;
+ // Recheck the local capability and account at every preparation
+ // checkpoint, not only on the next server-side lease renewal.
+ return Object.freeze({
+  valid:()=>current()&&lease.valid(),
+  release:confirmed=>lease.release(confirmed===true&&current()&&lease.valid())
+ });
 }
 root.StewardPrivateExtras=Object.freeze({connect,requested,acquire});
 root.addEventListener('steward:narration-owner',()=>connect(null));render();
