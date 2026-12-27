@@ -832,6 +832,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     <p id="plan-storage-recovery-status" role="status" aria-live="polite"></p>
   </dialog>
 
+  <dialog id="account-plan-recovery" class="modal" aria-labelledby="account-plan-recovery-title">
+    <h2 id="account-plan-recovery-title">Account change paused</h2>
+    <p id="account-plan-recovery-detail">Steward cannot safely confirm the previous local plan has been saved and separated from the new account.</p>
+    <p class="field-hint">No plan will be sent to a different account. Return to the previous Google account to check its records, or reopen Steward. Do not clear browser data to troubleshoot.</p>
+    <div class="modal-actions"><button type="button" class="btn secondary" id="account-plan-retry">Reopen Steward</button><button type="button" class="btn primary" id="account-plan-signin">Choose Google account</button></div>
+    <p id="account-plan-recovery-status" role="status" aria-live="polite"></p>
+  </dialog>
+
   <dialog id="release-install-dialog" class="modal" aria-labelledby="release-install-title">
     <h2 id="release-install-title">Install Steward update</h2>
     <p id="release-install-detail" class="modal-subtitle">Save unsaved edits and close other Steward windows. Your books, audio and progress are preserved.</p>
@@ -2030,10 +2038,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       if (window.StewardCloud?.isSignedIn()) { toast('Sign out to clear this device. Your private cloud plan will be kept.'); return; }
       if (!window.confirm('Erase local plans, notes, saved tasks and plan preferences on THIS device? Imported files and device-only preferences remain. Export a backup first if needed.')) return;
       if (!window.confirm('This cannot be undone without a backup. Erase local data?')) return;
-      state = defaults(); localStorage.removeItem(KEY); lastSavedJson = JSON.stringify(state);
-      currentKey = nowDayKey(); selectedEnergy = 'steady'; renderAll();
-      window.dispatchEvent(new CustomEvent('steward:data-updated'));
-      toast('Local data has been cleared.');
+      if(window.StewardBridge.resetLocal())toast('Local data has been cleared.');
     }
   }
   function downloadPlanText(text,name){
@@ -2341,6 +2346,14 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       }
     },
     resetLocal: () => {
+      try {
+        if(loadFault||writeUncertain)throw Error("Storage is not verified.");
+        localStorage.removeItem(KEY);
+        if(localStorage.getItem(KEY)!==null)throw Error("Local removal could not be verified.");
+      }catch{
+        toast("Local plan removal could not be verified. Existing records are kept in memory; reopen Steward before continuing.");
+        return false;
+      }
       window.StewardReaderAudio?.reset?.({forget:true});
       window.StewardLocalReader?.close?.({discard:true});
       window.StewardBible?.leavePage?.({discard:true});
@@ -2351,10 +2364,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       onboardDraft={personal:true,books:false,family:false,planning:false,presence:false,translation:'ESV',name:'',householdSize:1,includeSpouse:false};
       currentKey = nowDayKey();
       lastSavedJson = JSON.stringify(state);
-      try { localStorage.removeItem(KEY); } catch {}
       selectedEnergy = 'steady';
       renderAll();
       window.dispatchEvent(new CustomEvent('steward:data-updated'));
+      return true;
     },
     notice: toast
   });

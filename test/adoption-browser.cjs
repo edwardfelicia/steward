@@ -614,7 +614,11 @@ async function backupSafety(browser){
   assert.equal(await p.evaluate(value=>StewardBridge.applyRemote(value),incoming),false);
   assert.deepEqual(await snapshot(p),before,"failed cloud restore cannot replace memory");
   assert.equal(await p.evaluate(()=>localStorage.getItem("steward.daily.v1")),raw);
-  await p.evaluate(()=>{Storage.prototype.setItem=window.__planOriginalSet;});
+  await p.evaluate(()=>{Storage.prototype.setItem=window.__planOriginalSet;const original=Storage.prototype.removeItem;window.__planOriginalRemove=original;Storage.prototype.removeItem=function(key){if(key==="steward.daily.v1")throw new DOMException("Synthetic storage failure","SecurityError");return original.call(this,key);};});
+  assert.equal(await p.evaluate(()=>StewardBridge.resetLocal()),false,"account cleanup must fail closed");
+  assert.deepEqual(await snapshot(p),before);
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.daily.v1")),raw);
+  await p.evaluate(()=>{Storage.prototype.removeItem=window.__planOriginalRemove;});
   await attempt({version:1});await p.waitForFunction(()=>document.getElementById("toast").textContent.includes("not a complete Steward"));
   assert.deepEqual(await snapshot(p),before);
   await attempt(incoming);await p.waitForFunction(()=>document.getElementById("toast").textContent.includes("Backup imported"));
