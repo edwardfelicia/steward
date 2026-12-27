@@ -1,6 +1,21 @@
 {
-  "version": 74,
+  "version": 75,
   "history": [
+    {
+      "version": 75,
+      "displayVersion": "1.3.7",
+      "date": "2026-12-27",
+      "title": "Private Drive authorization foundation",
+      "priority": "normal",
+      "changes": [
+        "Prepare account-isolated renewable Drive authorization using the existing Free Worker infrastructure. General access remains disabled until separate account testing and approval.",
+        "Require confirmed authorization cleanup before proceeding with account deletion; pause sync when deletion status is uncertain.",
+        "Preserve current personal archives, local storage and existing account protections. The release requires the compatible production authorization service first."
+      ],
+      "prs": [
+        67
+      ]
+    },
     {
       "version": 74,
       "displayVersion": "1.3.6",
@@ -869,5 +884,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.6"
+  "displayVersion": "1.3.7"
 }
