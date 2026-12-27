@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{if(new URL(req.url,'http://localhost'
   const offlineClip=await page.evaluate(async()=>{const e=StewardNeuralSpeech,d=await e.renderPreview(e.previewText,'bf_emma','cpu');return {backend:d.backend,samples:d.samples.length,installed:e.status().installed};});
   assert.equal(offlineClip.backend,'voice sample');assert.equal(offlineClip.samples,clip.samples);assert.equal(offlineClip.installed,false);
   await context.setOffline(false);
-  await page.evaluate(()=>window.StewardBible.open('John 1:1-3'));
+  await page.evaluate(()=>{StewardBridge.updateWorship(w=>{w.options.translation='BSB';});window.StewardBible.open('John 1:1-3');});
   await page.waitForSelector('.bible-verse');
   await page.locator('[data-bible-action="reading-options"]').click();
   await page.locator('#reader-bible-settings [data-reader-settings-tab="voice"]').click();
