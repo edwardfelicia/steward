@@ -1,6 +1,21 @@
 {
-  "version": 69,
+  "version": 70,
   "history": [
+    {
+      "version": 70,
+      "displayVersion": "1.3.2",
+      "date": "2026-12-27",
+      "title": "Safe recovery of missing application files",
+      "priority": "critical",
+      "changes": [
+        "Recover a damaged or incomplete offline application shell when the matching verified release is available, without clearing personal records.",
+        "Check required application files against a version-specific inventory and reject inconsistent deployment assets. Keep a healthy selected version and protect other open Steward windows.",
+        "When automatic recovery is unavailable, show a safe retry screen instead of the missing-files error. Keep independent public Bible downloads and private data separate."
+      ],
+      "prs": [
+        75
+      ]
+    },
     {
       "version": 69,
       "displayVersion": "1.3.1",
@@ -794,5 +809,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.1"
+  "displayVersion": "1.3.2"
 }
