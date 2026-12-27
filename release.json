@@ -1,6 +1,21 @@
 {
-  "version": 71,
+  "version": 72,
   "history": [
+    {
+      "version": 72,
+      "displayVersion": "1.3.4",
+      "date": "2026-12-27",
+      "title": "Official ESV reading by default",
+      "priority": "normal",
+      "changes": [
+        "Start new installations and guest reading with the official ESV online edition. Open requested passages directly without another opt-in step; retain existing saved translation choices.",
+        "Listen to the matching official recording on demand. Official API text stays transient and is not used for generated narration or bulk offline downloads.",
+        "Choose a personal ESV copy or temporary offline BSB when needed, without silently changing your saved ESV preference."
+      ],
+      "prs": [
+        77
+      ]
+    },
     {
       "version": 71,
       "displayVersion": "1.3.3",
@@ -824,5 +839,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.3"
+  "displayVersion": "1.3.4"
 }
