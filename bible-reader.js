@@ -440,7 +440,11 @@
   }
   function setPreferred(code) {
     if (!VALID.includes(code)) return;
-    if (preference()!==code) bridge.updateWorship(w=>{w.options.translation=code;});
+    sessionBsb=false;esvPersonal=false;
+    if (preference()!==code) {
+      bridge.updateWorship(w=>{w.options.translation=code;});
+      return; // The worship update event redraws once.
+    }
     renderSettings();
     if (readerActive) render();
   }
@@ -548,16 +552,19 @@
       <p class="bible-footnote">Bible passage checkmarks are linked to references; an imported EPUB/PDF has separate reading position and does not automatically mark passages read.</p>
     </div>`;
   }
-  // Online ESV is explicitly opened in this reading session. Publisher content
-  // is never placed in the local narration source, private archive or sync state.
-  let esvOnline=false,esvOffset=0,esvKey="",esvAbort=null,esvAudio=null;
+  // ESV-selected passages open official online text by default. Alternate
+  // sources are explicit, session-only choices, not changes to the saved plan.
+  // Publisher content never enters narration sources, archives or sync state.
+  let esvOnline=false,esvPersonal=false,sessionBsb=false,lastPreference=preference();
+  let esvOffset=0,esvKey="",esvAbort=null,esvAudio=null;
+  const readingCode=()=>sessionBsb&&preference()==="ESV"?"BSB":preference();
   function stopOfficialEsv(){
     esvAbort?.abort();esvAbort=null;
     if(esvAudio){esvAudio.pause();esvAudio.removeAttribute("src");esvAudio.load();esvAudio=null;}
   }
   function setEsvButton(code){
     const b=document.getElementById("bible-esv-online");
-    if(b){b.hidden=code!=="ESV"||!window.StewardESV;b.textContent=esvOnline?"Use my offline ESV":"Read & listen online";b.dataset.bibleAction=esvOnline?"esv-offline":"esv-online";}
+    if(b){b.hidden=preference()!=="ESV"||!window.StewardESV;b.textContent=esvOnline?"Personal ESV copy":"Return to official ESV";b.dataset.bibleAction=esvOnline?"esv-offline":"esv-online";}
     dialog.classList?.toggle("esv-official-mode",esvOnline&&code==="ESV");
   }
   async function renderOfficialEsv(ticket){
@@ -615,7 +622,7 @@
       textHost.scrollTop=0;
     }catch(error){
       if(!guard())return;
-      const panel=node("div","bible-empty");panel.append(node("h3","","Official ESV is unavailable"),node("p","",error.message||"Try again when connected."),action("Try again","retry","btn primary"),action("Use my offline ESV","esv-offline"),action("Use offline BSB","switch-bsb"));
+      const panel=node("div","bible-empty");panel.append(node("h3","","Official ESV is unavailable"),node("p","",error.message||"Try again when connected."),action("Try again","retry","btn primary"),action("Use my offline ESV","esv-offline"),action("Read this session offline with BSB","switch-bsb"));
       textHost.replaceChildren(panel);statusHost.textContent="ESV is not connected right now.";
     }
   }
@@ -626,8 +633,9 @@
     renderedChapter="";
     if(savePlaceButton)savePlaceButton.hidden=true;
     const ticket=++readerTicket;
-    const code=preference();
-    if(code!=="ESV")esvOnline=false;
+    lastPreference=preference();
+    const code=readingCode();
+    esvOnline=code==="ESV"&&!esvPersonal&&!!window.StewardESV;
     setEsvButton(code);
     translationSelect.value=code;
     onlineLink.href=externalLink(code,current.selection||current.book+" "+current.chapter);
@@ -710,7 +718,7 @@
     open(null,{independent:true});
   }
   function open(ref,options={}) {
-    stopOfficialEsv();esvOnline=false;esvOffset=0;esvKey="";
+    stopOfficialEsv();esvOnline=false;esvPersonal=false;sessionBsb=false;esvOffset=0;esvKey="";
     window.StewardReaderAudio?.stop?.();
     rememberVerse();
     flushReaderNotes();
@@ -788,9 +796,9 @@
     }catch(error){statusHost.textContent=error.message;}
   }
   async function continuePreparedAudio(voice){
-    const a=window.StewardReaderAudio,store=window.StewardSavedAudio,ticket=readerTicket,code=preference();
+    const a=window.StewardReaderAudio,store=window.StewardSavedAudio,ticket=readerTicket,code=readingCode();
     if(!readerActive||!independentReading||!['BSB','WEB'].includes(code)||!a?.snapshot().prefs.bibleAutoNext||!store?.status().available)return false;
-    const prior=a.snapshot().id,guard=()=>readerActive&&independentReading&&ticket===readerTicket&&preference()===code&&a.snapshot().state==='ended'&&a.snapshot().id===prior&&a.snapshot().prefs.bibleAutoNext;
+    const prior=a.snapshot().id,guard=()=>readerActive&&independentReading&&ticket===readerTicket&&readingCode()===code&&a.snapshot().state==='ended'&&a.snapshot().id===prior&&a.snapshot().prefs.bibleAutoNext;
     try{
       const m=await loadManifest();if(!guard())return false;
       const i=m.books.findIndex(b=>b.name===current.book);if(i<0)return false;
@@ -803,7 +811,7 @@
       current.book=next.book;current.chapter=next.chapter;current.from=current.to=null;current.selection=ref;pendingVerse=0;renderedChapter='';
       rememberIndependent();writeLocal(placeKey,{ref,verse:1});await render();
       const real=readerTools?.sourceForPlay?.();
-      if(!readerActive||readerTicket!==ticket+1||!independentReading||chapterRef()!==ref||preference()!==code||!a.snapshot().prefs.bibleAutoNext||a.snapshot().owner||!real||a.prepare(real).key!==a.prepare(source).key||!a.snapshot().voice?.key.startsWith('kokoro:'+voice+'|'))return false;
+      if(!readerActive||readerTicket!==ticket+1||!independentReading||chapterRef()!==ref||readingCode()!==code||!a.snapshot().prefs.bibleAutoNext||a.snapshot().owner||!real||a.prepare(real).key!==a.prepare(source).key||!a.snapshot().voice?.key.startsWith('kokoro:'+voice+'|'))return false;
       a.play(real,{requireSaved:true});return true;
     }catch{return false;}
   }
@@ -960,7 +968,7 @@
     const scrollPosition = settingsVisible ? window.scrollY : null;
     const code=preference(),id=++offlineStatusTicket;
     settings.innerHTML=`<div class="section-top"><div>
-      <h2>Bible translation</h2><p>Select your preferred edition. Offline availability is shown separately.</p>
+      <h2>Bible translation</h2><p>ESV opens the official online edition by default. Personal copies and offline downloads are optional.</p>
       </div></div>
       <div class="bible-settings-form"><label for="bible-default-translation">Preferred translation</label>
         ${selectHtml("bible-default-translation")}
@@ -1153,8 +1161,8 @@
       if(a==="remove-bookmark"){bookmarks.splice(i,1);writeLocal(bookmarksKey,bookmarks);renderBookmarks();markSavedVerses();return;}
       const b=bookmarks[i];open(b.book+" "+b.chapter,{independent:true,verse:b.verse});return;
     }
-    if(a==="esv-online"){if(preference()==="ESV"&&window.StewardESV){esvOnline=true;esvOffset=0;esvKey="";render();}return;}
-    if(a==="esv-offline"){esvOnline=false;esvOffset=0;esvKey="";render();return;}
+    if(a==="esv-online"){if(preference()==="ESV"&&window.StewardESV){sessionBsb=false;esvPersonal=false;esvOffset=0;esvKey="";render();}return;}
+    if(a==="esv-offline"){sessionBsb=false;esvPersonal=true;esvOffset=0;esvKey="";render();return;}
     if(a==="esv-part"){const offset=Number(target.closest("[data-bible-action]")?.dataset.offset);if(esvOnline&&Number.isInteger(offset)&&offset>=0){esvOffset=offset;render();}return;}
     if(a==="close"){close();return;}
     if(a==="prev"){changeChapter(-1);return;}
@@ -1178,7 +1186,7 @@
       try{await readPersonalFile(preference());}catch(e){bridge.notice?.(e.message);}
       return;
     }
-    if(a==="switch-bsb"){setPreferred("BSB");return;}
+    if(a==="switch-bsb"){if(preference()==="ESV"){sessionBsb=true;esvPersonal=false;render();}else setPreferred("BSB");return;}
     if(a==="save-web"){await installWebOffline();return;}
     if(a==="retry"){render();return;}
   }
@@ -1224,14 +1232,14 @@
   dialog.addEventListener("change",handleReader);
   dialog.addEventListener("click",handleReader);
 
-  window.addEventListener("steward:worship-updated",()=>{
+  function planUpdated(){
+    const changed=lastPreference!==preference();
+    if(changed){lastPreference=preference();sessionBsb=false;esvPersonal=false;esvOffset=0;esvKey="";}
     renderSettings();
-    if(readerActive&&!notesSaving&&(!esvOnline||preference()!=="ESV"))render();
-  });
-  window.addEventListener("steward:data-updated",()=>{
-    renderSettings();
-    if(readerActive&&(!esvOnline||preference()!=="ESV"))render();
-  });
+    if(readerActive&&!notesSaving&&(changed||!esvOnline))render();
+  }
+  window.addEventListener("steward:worship-updated",planUpdated);
+  window.addEventListener("steward:data-updated",planUpdated);
   window.StewardBible=Object.freeze({open,resumePage,continuePreparedAudio,leaveForListening:()=>close({keepAudio:true}),openQuick:()=>open(null,{independent:true}),leavePage,preferred:preference,renderSettings,ensureOffline,
     ensureWebOffline:installWebOffline,archiveCandidate,confirmBibleArchive,restoreBibleArchive,archiveLink,getImport,getPersonalFile});
   readerTools=window.StewardReaderTools?.mount({kind:"bible",root:dialog,content:textHost,

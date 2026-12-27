@@ -908,7 +908,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       personalRhythm: true, familyRhythm: false, presenceRhythm: false,
       familyRole: 'none', booksEnabled: false, responsibilitiesEnabled: false,
       householdSize: 1, includeSpouse: false },
-    days: {}, later: [], books: [], worship: cleanWorship({options:{translation:'BSB'}}), discipleship: cleanDiscipleship({})
+    days: {}, later: [], books: [], worship: cleanWorship({options:{translation:'ESV'}}), discipleship: cleanDiscipleship({})
   });
   const safeText = (val, max = 180) => String(val == null ? '' : val).slice(0, max);
   const escapeHtml = (val) => safeText(val, 1000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -955,7 +955,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   // A voluntary first-session guide, never an account requirement or stored completion score.
   let showFirstSteps = false;
   let onboardDraft = { personal:true, books:false, family:false, planning:false, presence:false,
-    translation:'BSB', name:'', householdSize:1, includeSpouse:false, confessionStudy:false };
+    translation:'ESV', name:'', householdSize:1, includeSpouse:false, confessionStudy:false };
 
   function cleanSettings(input = {}) {
     const rawInterests = Array.isArray(input.learningInterests) ? input.learningInterests :
@@ -1554,12 +1554,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       content='<form id="onboard-step2" class="setup-form">'+
         '<label>Your name (optional)<input name="name" maxlength="50" value="'+escapeHtml(d.name)+'" placeholder="Your name"></label>'+
         '<label>Preferred Bible translation<select name="translation">'+
-          [['BSB','Berean Standard Bible · offline'],['WEB','World English Bible Updated · offline pack'],
-           ['ESV','English Standard Version (ESV) · online / personal EPUB'],['NKJV','New King James Version (NKJV) · online / import'],
+          [['ESV','English Standard Version (ESV) · official online'],['BSB','Berean Standard Bible · offline'],['WEB','World English Bible Updated · offline pack'],
+           ['NKJV','New King James Version (NKJV) · online / import'],
            ['LSB','Legacy Standard Bible (LSB) · online / import'],['NASB','New American Standard Bible (1995) · online / import'],
            ['NASB2020','New American Standard Bible (2020) · online / import'],['CSB','Christian Standard Bible (CSB) · online / import']].map(([id,label])=>
             '<option value="'+id+'" '+(d.translation===id?'selected':'')+'>'+label+'</option>').join('')+
-        '</select></label><p class="setup-footnote">Not sure which Bible edition to choose? The Berean Standard Bible (BSB) is included and can be read offline after the app loads. Other editions may need an internet connection or your own copy.</p>'+
+        '</select></label><p class="setup-footnote">Official ESV loads when you open Scripture online, without importing a file or signing in. BSB is included for offline reading. You can choose another edition or manage a personal copy in Settings.</p>'+
         (d.personal?'<div class="setup-study-option"><label class="setup-check-inline"><input type="checkbox" name="confessionStudy" '+(d.confessionStudy?'checked':'')+'> Include optional 1689 Confession study</label><details class="term-help"><summary><span class="term-help-icon" aria-hidden="true">?</span> What is a confession of faith?</summary><p>A summary of Christian doctrine. Steward includes the 1689 Baptist Confession as a Reformed Baptist study resource, not a requirement for using the app.</p></details></div>':'')+
         ((d.presence||d.family)?'<div class="setup-family-group"><h3>Your household (optional)</h3>'+
           '<label>How many people are in your household, including you?'+
@@ -1626,7 +1626,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     editingSetup=true;onboardStep=1;
     onboardDraft={personal:d.personalRhythm,books:d.booksEnabled,family:d.familyRole==='leader',
       planning:d.responsibilitiesEnabled,presence:d.presenceRhythm,
-      translation:state.worship.options.translation||'BSB',
+      translation:state.worship.options.translation||'ESV',
       name:d.name,householdSize:d.householdSize,includeSpouse:d.includeSpouse,confessionStudy:Boolean(state.discipleship.modules.confession)};
     const dialog=el('setup-dialog');
     if(dialog){dialog.innerHTML=renderOnboard();dialog.showModal();}
@@ -2086,7 +2086,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       const fd = new FormData(form);
       onboardDraft.name=safeText(fd.get('name'),50).trim();
       const trans=String(fd.get('translation')||'BSB');
-      onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB','NASB2020','CSB'].includes(trans)?trans:'BSB';
+      onboardDraft.translation=['BSB','WEB','ESV','NKJV','LSB','NASB','NASB2020','CSB'].includes(trans)?trans:'ESV';
       if(onboardDraft.personal)onboardDraft.confessionStudy=fd.has('confessionStudy');
       const sizeValue=fd.get('householdSize');
       if(sizeValue!==null){
@@ -2343,7 +2343,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       clearTimeout(saveNoteTimeout);
       state = defaults();
       showFirstSteps=false;onboardStep=1;editingSetup=false;
-      onboardDraft={personal:true,books:false,family:false,planning:false,presence:false,translation:'BSB',name:'',householdSize:1,includeSpouse:false};
+      onboardDraft={personal:true,books:false,family:false,planning:false,presence:false,translation:'ESV',name:'',householdSize:1,includeSpouse:false};
       currentKey = nowDayKey();
       lastSavedJson = JSON.stringify(state);
       try { localStorage.removeItem(KEY); } catch {}
