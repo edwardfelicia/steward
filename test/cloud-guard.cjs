@@ -6,11 +6,11 @@ const nodes=new Map(),listeners={},storage=new Map(),downloads=[],notices=[];
 const element=id=>({id,hidden:false,disabled:false,dataset:{},events:{},textContent:"",
  addEventListener(type,handler){this.events[type]=handler},setAttribute(){},click(){downloads.push(this.download)},remove(){}});
 const document={getElementById(id){if(!nodes.has(id))nodes.set(id,element(id));return nodes.get(id)},createElement:element,body:{append(){}}};
-let local={version:1,notes:{a:"local"},days:{}},remote=null,writes=0,fail=false;
+let local={version:1,notes:{a:"local"},days:{}},remote=null,writes=0,fail=false,unsaved=false;
 const clone=x=>JSON.parse(JSON.stringify(x));
 const snap=()=>({exists:()=>remote!==null,data:()=>remote===null?undefined:clone(remote),metadata:{fromCache:false,hasPendingWrites:false}});
 const navigator={onLine:true};
-const window={StewardBridge:{snapshot:()=>clone(local),applyRemote(data){local=clone(data);return true},notice:n=>notices.push(n)},
+const window={StewardBridge:{snapshot:()=>clone(local),hasUnsavedPlan:()=>unsaved,applyRemote(data){local=clone(data);return true},notice:n=>notices.push(n)},
  STEWARD_FIREBASE_CONFIG:{apiKey:"test",authDomain:"test",projectId:"test",appId:"test"},
  confirm:()=>true,addEventListener:(n,fn)=>listeners[n]=fn};
 const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
@@ -41,7 +41,8 @@ const init=(expected,extra={})=>api.configure({user:{uid:"test-owner"},baseRevis
 const state=text=>({version:1,notes:{a:text},days:{}});
 (async()=>{
  assert.equal(api.cloudRevision(snap()),"missing");
- init("missing");await api.flush();
+ init("missing");unsaved=true;await api.flush();assert.equal(writes,0,"unsaved local memory must not be uploaded");assert.equal(api.state().pending,true);
+ unsaved=false;await api.flush();
  assert.equal(writes,1);assert.equal(api.state().pending,false);assert.equal(api.state().baseRevision,"rev:"+remote.revision);
  const savedRevision=api.state().baseRevision;
  local=state("updated locally");init(savedRevision);await api.flush();
