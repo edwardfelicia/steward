@@ -232,8 +232,7 @@
     let book=bookById(id);if(!book)return;
     const schedule=window.StewardBookSchedule;
     const entry=(!sessionId&&schedule)?
-      (schedule.dueSession(book,bridge.dayKey?.()||"",true)||
-        schedule.nextSession(book,bridge.dayKey?.()||"")):null;
+      schedule.resumeSession(book,bridge.dayKey?.()||""):null;
     let session=book.plan.sessions.find(s=>s.id===(sessionId||entry?.session?.id));
     const free=!session&&!sessionId&&book.type==='epub'&&!book.plan.sessions.length;
     if(!session&&!free){notice('Choose a reading session first.');return;}
@@ -276,9 +275,10 @@
     await window.StewardLocalReader.openFile(record.blob,{
       title:book.title,bookId:id,fileName:record.name,kind:record.kind,outline,narrationVoice:book.narrationVoice,listen,
       session,progress:original,position:free&&/^epub-section:\d+$/.test(book.lastPosition||'')?Number(book.lastPosition.split(':')[1]):0,
-      onPosition:free?index=>window.StewardBooks?.rememberFreePosition?.(id,index):undefined,
-      onProgress:session?details=>window.StewardBooks?.saveSessionProgress?.(id,session.id,details):undefined,
-      onComplete:session?()=>window.StewardBooks?.completeSession?.(id,session.id):undefined,
+      onRead:session&&record.kind==="epub"?()=>{if(valid())window.StewardBooks?.rememberReading?.(id,session.id);}:undefined,
+      onPosition:free?index=>{if(sameAccount(t))window.StewardBooks?.rememberFreePosition?.(id,index);}:undefined,
+      onProgress:session?details=>{if(sameAccount(t))window.StewardBooks?.saveSessionProgress?.(id,session.id,details);}:undefined,
+      onComplete:session?()=>sameAccount(t)&&window.StewardBooks?.completeSession?.(id,session.id):undefined,
       onMap:session?(first,last)=>window.StewardBooks?.saveSessionMapping?.(id,session.id,first,last):undefined,
       onMapPages:session?(first,last)=>window.StewardBooks?.savePageMapping?.(id,session.id,first,last):undefined
     });

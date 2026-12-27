@@ -987,6 +987,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       familyRhythm: input.familyRhythm !== false,
       presenceRhythm: input.presenceRhythm !== false,
       booksEnabled: input.booksEnabled !== false, // Missing fields on older profiles preserve existing access.
+      ...(/^book-[a-zA-Z0-9_-]{5,100}$/.test(input.todayBookId||"")?{todayBookId:input.todayBookId}:{}),
       responsibilitiesEnabled: input.responsibilitiesEnabled !== false,
       familyRole: ['none','participant','leader'].includes(input.familyRole) ? input.familyRole :
         (input.familyRhythm === false ? 'none' : 'leader'),
@@ -1289,6 +1290,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         driveFileDigest:/^[a-f0-9]{64}$/.test(raw.driveFileDigest||"")?raw.driveFileDigest:"",
         ...(/^(?:af_(?:heart|alloy|aoede|bella|jessica|kore|nicole|nova|river|sarah|sky)|am_(?:adam|echo|eric|fenrir|liam|michael|onyx|puck|santa)|bf_(?:alice|emma|isabella|lily)|bm_(?:daniel|fable|george|lewis))$/.test(raw.narrationVoice||"")?{narrationVoice:raw.narrationVoice}:{}),
         lastPosition:text(raw.lastPosition,500),note:text(raw.note,2000),updatedAt:text(raw.updatedAt,40),
+        ...(typeof raw.lastReadAt==="string"&&raw.lastReadAt.length<=40&&Number.isFinite(Date.parse(raw.lastReadAt))?{lastReadAt:raw.lastReadAt,lastReadSessionId:ids.has(raw.lastReadSessionId)?raw.lastReadSessionId:""}:{}),
         mediaSize:Math.max(0,Math.min(100000000,Number(raw.mediaSize)||0))
       };
     }).filter(Boolean);
@@ -1801,35 +1803,47 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       '<button type="button" class="btn text" data-action="close-day">'+
       (d.closed?'Reopen today':'Finish today')+'</button></div></details></aside>';
   }
+  function setTodayBook(bookId){
+    const id=String(bookId||"");
+    if(id&&!window.StewardBookSchedule?.focusableBooks(state.books).some(b=>b.id===id))return false;
+    const settings={...state.settings};
+    if(id)settings.todayBookId=id;else delete settings.todayBookId;
+    if(JSON.stringify(settings)===JSON.stringify(state.settings))return true;
+    // Commit the selection before displaying it; preserve the rest of the
+    // plan, any in-memory note edits, and the account/stale-tab guards.
+    try{
+      const json=JSON.stringify({...state,settings});
+      writePlan(json);
+      state.settings=settings;lastSavedJson=json;
+      window.dispatchEvent(new CustomEvent('steward:local-change'));
+      return true;
+    }catch{toast('Reading choice was not saved. Your previous choice is kept.');return false;}
+  }
   function renderTodayBookQueue() {
-    if(isSunday()||!state.profileReady||!state.settings.booksEnabled||!window.StewardBookSchedule)
-      return "";
-    const cards=window.StewardBookSchedule.scheduledBooks(state.books,currentKey);
-    if(!cards.length)return "";
-    const show=entry=>{
-      const b=entry.book,session=entry.session,p=entry.percent;
-      const where=session.pageStart?'Pages '+session.pageStart+(session.pageEnd?'–'+session.pageEnd:''):
-        session.chapterStart||'A short reading';
-      return '<article class="today-book-card">'+
-        '<div><span class="today-book-status">'+
-          (entry.carried?'Continue from '+escapeHtml(entry.date):'Planned for today')+'</span>'+
-          '<h3>'+escapeHtml(b.title)+'</h3>'+
-          '<p>'+escapeHtml(session.label)+' · '+escapeHtml(where)+'</p></div>'+
-        '<div class="today-book-progress"><div class="books-meter" role="progressbar"'+
-          ' aria-label="Reading progress for '+escapeHtml(b.title)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+p+'">'+
-          '<span style="width:'+p+'%"></span></div></div>'+
-        '<button type="button" class="btn primary today-book-open" data-today-book="'+
-          escapeHtml(b.id)+'" data-session="'+escapeHtml(session.id)+'">'+
-          (b.type==='physical'?'Open tracker':'Continue reading')+' →</button>'+
-        (b.type==='epub'?'<button type="button" class="btn secondary today-book-listen" data-today-book="'+escapeHtml(b.id)+'" data-session="'+escapeHtml(session.id)+'" data-listen="true">Listen</button>':'')+'</article>';
+    if(isSunday()||!state.profileReady||!state.settings.booksEnabled||!window.StewardBookSchedule)return "";
+    const schedule=window.StewardBookSchedule;
+    const focus=schedule.todayFocus(state.books,currentKey,state.settings.todayBookId);
+    if(!focus)return state.books.length?'<section class="panel today-book-queue"><h2>Continue reading</h2><p>Your planned books are finished. Choose another book when you are ready.</p><button type="button" class="btn secondary" data-tab="books">Open Books →</button></section>':'';
+    const show=(b,entry,status)=>{
+      const session=entry?.session,p=session?schedule.percentage(b,session):null;
+      const where=session?(session.pageStart?'Pages '+session.pageStart+(session.pageEnd?'–'+session.pageEnd:''):session.chapterStart||'A short reading'):(b.type==='epub'?'Read at your own pace':b.currentPage?'Saved page '+b.currentPage:'Set up a reading session');
+      const timing=entry?(entry.date>currentKey?'Next scheduled '+entry.date+' · optional today':entry.carried?'Unfinished reading · '+entry.date:'Scheduled for today'):'Optional reading';
+      const canRead=!!session||b.type==='epub';
+      const action=b.type==='physical'?'Open tracker':canRead?'Continue reading':'Open book plan';
+      return '<article class="today-book-card"><div><span class="today-book-status">'+escapeHtml(status)+'</span>'+
+        '<h3>'+escapeHtml(b.title)+'</h3><p>'+escapeHtml(session?session.label+' · '+where:where)+'</p>'+
+        '<p class="today-book-timing">'+escapeHtml(timing)+'</p></div>'+
+        (session?'<div class="today-book-progress"><div class="today-book-progress-caption"><span>'+escapeHtml(schedule.progressLine(b,session))+'</span></div><div class="books-meter" role="progressbar" aria-label="Reading progress for '+escapeHtml(b.title)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+p+'"><span style="width:'+p+'%"></span></div></div>':'')+
+        '<button type="button" class="btn primary today-book-open" data-today-book="'+escapeHtml(b.id)+'" data-session="'+escapeHtml(session?.id||'')+'">'+action+' →</button>'+
+        (b.type==='epub'?'<button type="button" class="btn secondary today-book-listen" data-today-book="'+escapeHtml(b.id)+'" data-session="'+escapeHtml(session?.id||'')+'" data-listen="true">Listen</button>':'')+'</article>';
     };
-    const more=cards.length>1?'<details class="today-books-more"><summary>'+
-      (cards.length-1)+' more scheduled '+(cards.length===2?'reading':'readings')+'</summary>'+
-      cards.slice(1).map(show).join('')+'</details>':'';
-    return '<section class="panel today-book-queue" aria-label="Scheduled reading">'+
-      '<div class="section-top"><div><span class="section-overline">MY BOOKS · TODAY</span>'+
-      '<h2>Continue reading</h2></div></div>'+
-      '<div class="today-book-list">'+show(cards[0])+more+'</div></section>';
+    const label=focus.mode==='pinned'?'Your selected book':focus.mode==='recent'?'Last read':focus.mode==='scheduled'?'Planned reading':'Optional reading';
+    const options='<option value="">Follow last read automatically</option>'+focus.choices.map(b=>'<option value="'+escapeHtml(b.id)+'"'+(focus.mode==='pinned'&&b.id===focus.book.id?' selected':'')+'>'+escapeHtml(b.title)+(b.author?' — '+escapeHtml(b.author):'')+'</option>').join('');
+    const choice='<details class="today-book-choice"><summary>Choose book for Today</summary><form id="today-book-choice-form" class="today-book-choice-form"><label for="today-book-choice">Featured book<select name="book" id="today-book-choice">'+options+'</select></label><button type="submit" class="btn secondary">Save choice</button><p class="field-hint">A selected book stays featured until you change it. Automatic mode follows your latest reading. Your schedules and checkmarks stay unchanged.</p></form></details>';
+    const more=focus.others.length?'<details class="today-books-more"><summary>'+focus.others.length+' other scheduled '+(focus.others.length===1?'reading':'readings')+'</summary>'+focus.others.map(x=>show(x.book,x,'Scheduled reading')).join('')+'</details>':'';
+    return '<section class="panel today-book-queue" aria-label="Continue reading"><div class="section-top"><div><span class="section-overline">MY BOOKS · TODAY</span><h2>Continue reading</h2></div></div>'+
+      (focus.stalePin?'<p class="field-hint">Your selected book is finished or unavailable. Showing an unfinished book instead.</p>':'')+
+      '<div class="today-book-list">'+show(focus.book,focus.entry,label)+'</div>'+choice+more+'</section>';
   }
   function renderFirstSteps() {
     const o=state.worship.options;
@@ -2112,6 +2126,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   function handleSubmit(event) {
     const form = event.target;
+    if(form.id==='today-book-choice-form'){
+      event.preventDefault();
+      const chosen=String(new FormData(form).get('book')||'');
+      if(setTodayBook(chosen)){renderToday();el('today-content')?.querySelector('.today-book-choice > summary')?.focus();toast(chosen?'Featured book saved.':'Today follows your last reading.');}
+      return;
+    }
     if (form.id === 'onboard-step1') {
       event.preventDefault();
       const fd = new FormData(form);
