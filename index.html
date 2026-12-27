@@ -559,8 +559,13 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
         <button class="btn secondary" type="button" data-bible-action="prev" aria-label="Previous chapter">← Previous</button>
         <button class="btn secondary" type="button" data-bible-action="next" aria-label="Next chapter">Next →</button>
       </div>
-      <button id="bible-esv-online" type="button" class="btn secondary" data-bible-action="esv-online" hidden>Read &amp; listen online</button>
-      <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
+      <details id="bible-reader-sources" class="bible-reader-sources">
+        <summary>Other Bible options</summary>
+        <div class="bible-source-actions">
+          <button id="bible-esv-online" type="button" class="btn secondary" data-bible-action="esv-online" hidden>Personal ESV copy</button>
+          <a id="bible-online-link" class="worship-link" href="https://www.esv.org/" target="_blank" rel="noopener noreferrer">Read online ↗</a>
+        </div>
+      </details>
     </div>
         </div>
       </section>
@@ -804,7 +809,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
               <div class="section-top"><div><h2>Your data, your control</h2><p>Use Export to keep a personal backup, even when cloud sync is enabled.</p></div></div>
               <div class="notice-card"><span aria-hidden="true">⌁</span><div><strong>Local backup</strong><p>Plans continue saving in this browser. When signed in, changes can sync to your other devices. Clearing browser data can remove any unsynced changes.</p></div></div>
               <div class="data-actions"><button type="button" class="btn secondary" data-action="export">Export backup</button><button type="button" class="btn secondary" data-action="import">Import backup</button></div>
-              <p id="backup-scope" class="field-hint">Plan backups are readable JSON and include saved plans, notes, prayers and book progress. They do not contain imported Bible or book files, saved audio, device appearance, standalone Bible bookmarks or private sync keys. Import supports up to 2 MB and 400 daily records; keep larger archives private rather than trimming them without review.</p>
+              <p id="backup-scope" class="field-hint">Plan backups are readable JSON and include saved plans, notes, prayers and book progress. They do not contain imported Bible or book files, saved audio, device appearance, standalone Bible bookmarks or private sync keys. Import supports up to 8 MB, subject to available device storage. Daily history has no fixed day-count cutoff. Cloud storage has a separate document size limit; keep private backups and update all devices before syncing longer histories.</p>
               <input type="file" id="import-file" hidden accept="application/json,.json" />
               <button type="button" class="link-danger" data-action="reset">Erase current local plan and notes</button>
               <p class="field-hint">This does not remove imported files or device-only Bible and appearance preferences. Clear site data in your browser to remove those too.</p>
@@ -886,6 +891,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   'use strict';
   const KEY = 'steward.daily.v1';
   const VERSION = 1;
+  const MAX_PLAN_IMPORT_BYTES=8_000_000;
   const CATEGORY = {
     family: { label: 'Family', rank: 2 },
     work: { label: 'Work', rank: 1 },
@@ -1300,7 +1306,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     base.worship = cleanWorship(parsed.worship);
     base.discipleship = cleanDiscipleship(parsed.discipleship);
     const days = parsed.days && typeof parsed.days === 'object' ? parsed.days : {};
-    for (const date of Object.keys(days).filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-400)) {
+    for (const date of Object.keys(days).filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).sort()) {
       const d = days[date];
       if (!d || typeof d !== 'object') continue;
       base.days[date] = {
@@ -2057,11 +2063,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     if(!file||importingPlan||loadFault)return;
     importingPlan=true;
     try {
-      if(file.size>2_000_000)throw Error('Backup is too large (limit 2 MB). Keep the original file.');
+      if(file.size>MAX_PLAN_IMPORT_BYTES)throw Error('Backup is too large (limit 8 MB). Keep the original file.');
       const parsed=JSON.parse(await file.text());
       const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
       if(!object(parsed)||!object(parsed.settings)||!object(parsed.days)||!Array.isArray(parsed.later))throw Error('This is not a complete Steward plan backup.');
-      if(Object.keys(parsed.days).length>400)throw Error('This backup exceeds the current 400-day import limit. Keep the original file; no records were replaced.');
       const incoming=cleanState(parsed);
       const count=Object.keys(incoming.days).length;
       const preview='Backup contains '+count+' daily records, '+incoming.later.length+' Later items and '+incoming.books.length+' book plans. Files and recordings are not included. ';

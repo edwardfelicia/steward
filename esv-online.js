@@ -23,7 +23,12 @@
  async function request(kind,reference,signal){
   if(!["text","audio"].includes(kind))throw Error("Unsupported ESV request.");
   const url=new URL(ENDPOINT+"/v1/"+kind);url.searchParams.set("q",reference);
-  const res=await fetch(url.href,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal});
+  // A stalled provider must not leave the reader on an endless spinner.
+  const timeout=typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function"?AbortSignal.timeout(20000):null;
+  const requestSignal=timeout&&(signal?typeof AbortSignal.any==="function":true)?(signal?AbortSignal.any([signal,timeout]):timeout):signal;
+  let res;
+  try{res=await fetch(url.href,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:requestSignal});}
+  catch(e){if(signal?.aborted)throw e;throw Error("Official ESV connection timed out or failed. Retry or use an offline Bible.");}
   if(res.status===429)throw Error("ESV is temporarily busy. Try again later or use your offline Bible.");
   if(!res.ok||!res.headers.get("Content-Type")?.includes("application/json"))throw Error("Official ESV is temporarily unavailable. Try your offline copy or BSB.");
   const data=await res.json();

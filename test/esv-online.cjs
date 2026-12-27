@@ -2,7 +2,7 @@
 const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
 const window={};let calls=[];
 const fetch=async(url,opts)=>{calls.push({url,opts});return Response.json({reference:"John 11:35",canonical:"John 11:35",start:43011035,end:43011035,text:"Synthetic fixture",audioUrl:"https://audio.esv.org/hw/43011035-43011035.mp3"});};
-vm.runInNewContext(fs.readFileSync("esv-online.js","utf8"),{window,URL,fetch});
+vm.runInNewContext(fs.readFileSync("esv-online.js","utf8"),{window,URL,fetch,AbortSignal});
 const api=window.StewardESV;
 assert.equal(api.plan("John",11,null,null).reference,"John 11");
 assert.equal(api.plan("John",11,35,35).reference,"John 11:35");
