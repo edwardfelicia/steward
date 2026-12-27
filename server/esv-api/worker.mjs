@@ -74,8 +74,18 @@ export function htmlAudioResult(passage,ref,start,end){return inspectHtmlAudio(p
 export function reserve(previous,now){
  const minute=Math.floor(now/60000);
  if(!Number.isSafeInteger(minute)||minute<0)return null;
- if(previous&&(!Number.isSafeInteger(previous.last)||minute<previous.last||!Array.isArray(previous.buckets)))return null;
- const buckets=(previous?.buckets||[]).filter(b=>Array.isArray(b)&&Number.isSafeInteger(b[0])&&Number.isSafeInteger(b[1])&&b[1]>0&&b[0]>minute-1441&&b[0]<=minute);
+ // Undefined is the normal first-use KV result. Any malformed stored
+ // ledger fails closed; never reset a used allowance by discarding bad rows.
+ if(previous!==undefined){
+  if(!previous||typeof previous!=="object"||Array.isArray(previous)||!Number.isSafeInteger(previous.last)||previous.last<0||minute<previous.last||!Array.isArray(previous.buckets)||previous.buckets.length<1||previous.buckets.length>1441)return null;
+  let last=-1,total=0;
+  for(const row of previous.buckets){
+   if(!Array.isArray(row)||row.length!==2||!Number.isSafeInteger(row[0])||row[0]<0||row[0]<=last||row[0]>previous.last||row[0]<=previous.last-1441||!Number.isSafeInteger(row[1])||row[1]<1||row[1]>45)return null;
+   last=row[0];total+=row[1];
+  }
+  if(last!==previous.last||total>4000)return null;
+ }
+ const buckets=(previous?.buckets||[]).filter(b=>b[0]>minute-1441).map(b=>[b[0],b[1]]);
  if(WINDOWS.some(([window,cap])=>buckets.reduce((sum,b)=>sum+(b[0]>minute-window?b[1]:0),0)>=cap))return null;
  const current=buckets.find(b=>b[0]===minute);
  if(current)current[1]++;else buckets.push([minute,1]);
