@@ -88,4 +88,18 @@ m.a.play({...long,id:'untitled',mediaTitle:undefined,title:'Sensitive source tit
 assert.equal(m.a.sanitize({mediaTitles:'true'}).mediaTitles,false);
 m.a.reset({forget:true,hideMediaTitles:false});assert.equal(m.a.snapshot().prefs.mediaTitles,true);assert.equal(m.mediaSession.metadata,null);
 m.a.reset({forget:true});assert.equal(m.a.snapshot().prefs.mediaTitles,false);assert.equal(m.mediaSession.metadata,null);
-console.log('Reader audio: strict native voice types, neural/system routing, graceful setup errors, playback, bookmarks, Media Session actions and cleanup passed.');
+// Listening sync accepts only validated matching-source bookmarks, caps
+// the snapshot and merges rather than replacing newer device-local places.
+const places=setup([voice('System voice')]),now=Date.now();
+const newer={word:8,total:20,at:now},older={word:4,total:20,at:now-1000};
+const merged=places.a.mergeBookmarkSnapshots({'1-a':newer},{'1-a':older,'2-b':older,'not-a-fingerprint':older,'3-c':{...newer,word:999}});
+assert.equal(merged['1-a'].word,8);assert.equal(merged['2-b'].word,4);assert.equal(merged['not-a-fingerprint'],undefined);assert.equal(merged['3-c'],undefined);
+assert.equal(places.a.mergeBookmarkSnapshots({}, {'4-d':{...newer,at:now+600000}})['4-d'],undefined);
+const many={};for(let i=1;i<=45;i++)many[i.toString(16)+'-a']={...newer,at:now-i};
+assert.equal(Object.keys(places.a.mergeBookmarkSnapshots(many,{})).length,40);
+places.a.setPreferences({remember:true});
+places.storage.set('steward.audio.places.v1',JSON.stringify({'1-a':newer}));
+places.a.applyBookmarks({'1-a':older,'2-b':older});
+const applied=JSON.parse(places.storage.get('steward.audio.places.v1'));assert.equal(applied['1-a'].word,8);assert.equal(applied['2-b'].word,4);
+places.a.setPreferences({remember:false});assert.throws(()=>places.a.applyBookmarks({'1-a':newer}),/off/);assert.throws(()=>places.a.bookmarkSnapshot(),/Remember/);
+console.log('Reader audio: native/neural routing, playback, privacy, Media Session and bounded bookmark merge passed.');
