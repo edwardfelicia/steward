@@ -1,8 +1,8 @@
 "use strict";
 const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
-const window={};let calls=[];
-const fetch=async(url,opts)=>{calls.push({url,opts});return Response.json({reference:"John 11:35",canonical:"John 11:35",start:43011035,end:43011035,text:"Synthetic fixture",audioUrl:"https://audio.esv.org/hw/43011035-43011035.mp3"});};
-vm.runInNewContext(fs.readFileSync("esv-online.js","utf8"),{window,URL,fetch});
+const window={};let calls=[],stall=false,timeoutCallback=null;
+const fetch=async(url,opts)=>{calls.push({url,opts});if(stall)return new Promise((resolve,reject)=>{const aborted=()=>reject(new DOMException("Aborted","AbortError"));if(opts.signal.aborted)aborted();else opts.signal.addEventListener("abort",aborted,{once:true});});return Response.json({reference:"John 11:35",canonical:"John 11:35",start:43011035,end:43011035,text:"Synthetic fixture",audioUrl:"https://audio.esv.org/hw/43011035-43011035.mp3"});};
+vm.runInNewContext(fs.readFileSync("esv-online.js","utf8"),{window,URL,fetch,AbortController,setTimeout(fn,ms){assert.equal(ms,20000);timeoutCallback=fn;return 1;},clearTimeout(){timeoutCallback=null;}});
 const api=window.StewardESV;
 assert.equal(api.plan("John",11,null,null).reference,"John 11");
 assert.equal(api.plan("John",11,35,35).reference,"John 11:35");
@@ -20,6 +20,12 @@ assert.ok(!api.sameBounds({reference:"John 11:35",start:43011035,end:43011035},{
 (async()=>{
  const text=await api.request("text","John 11:35");const audio=await api.request("audio","John 11:35");assert.equal(text.text,"Synthetic fixture");assert.ok(api.sameBounds(text,audio));assert.equal(calls.length,2);
  for(const {url,opts} of calls){assert.equal(new URL(url).origin,"https://steward-esv-api.edwardjohnfelicia.workers.dev");assert.equal(opts.cache,"no-store");assert.equal(opts.credentials,"omit");assert.equal(opts.redirect,"error");assert.equal(opts.referrerPolicy,"no-referrer");assert.ok(!opts.headers);}
+ assert.equal(timeoutCallback,null,"completed request clears timeout");
+ stall=true;
+ const delayed=api.request("text","John 11:35");assert.equal(typeof timeoutCallback,"function");timeoutCallback();
+ await assert.rejects(delayed,/timed out/);assert.equal(timeoutCallback,null);
+ const controller=new AbortController();const cancelled=api.request("text","John 11:35",controller.signal);controller.abort();
+ await assert.rejects(cancelled,e=>e.name==="AbortError");assert.equal(timeoutCallback,null);
  const reader=fs.readFileSync("bible-reader.js","utf8"),official=reader.slice(reader.indexOf("async function renderOfficialEsv"),reader.indexOf("async function render()"));
  assert.doesNotMatch(official,/readerTools\?\.setContent|localStorage|writeLocal|prepareReading|StewardSavedAudio|StewardDriveArchive/);
  assert.match(official,/api\.sameBounds\(data,recording\)/);assert.match(official,/textContent=value/);

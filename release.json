@@ -1,6 +1,21 @@
 {
-  "version": 72,
+  "version": 73,
   "history": [
+    {
+      "version": 73,
+      "displayVersion": "1.3.5",
+      "date": "2026-12-27",
+      "title": "Simpler reading and stronger everyday reliability",
+      "priority": "critical",
+      "changes": [
+        "Keep official ESV first, with personal Bible copies and additional editions in optional settings. Support reader text size, line spacing, foldable widths, official audio retry and bounded API requests.",
+        "Retain valid daily history without the former 400-day cutoff. Import plan backups up to 8 MB where storage permits. Pause oversized cloud writes rather than trim records; update other devices before syncing longer histories.",
+        "Distinguish offline status from cloud errors, retry temporary failures with bounded backoff, and preserve conflict review. Verify account ownership and local cleanup before account changes; refuse known stale-tab writes and keep unsynced records recoverable."
+      ],
+      "prs": [
+        78
+      ]
+    },
     {
       "version": 72,
       "displayVersion": "1.3.4",
@@ -839,5 +854,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.4"
+  "displayVersion": "1.3.5"
 }

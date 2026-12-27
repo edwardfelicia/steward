@@ -220,14 +220,14 @@ const server=http.createServer((req,res)=>{let file=path.resolve(root,'.'+decode
   const fresh=await pageFor(),z=fresh.page;
   await z.evaluate(links=>StewardBridge.updateWorship(w=>{w.bibleArchives=links;w.options.translation='ESV';}),privateLinks);
   await z.evaluate(()=>StewardDriveArchive.connect());
-  await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));await z.locator('#bible-esv-online').click();
+  await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));await z.locator('#bible-reader-sources > summary').click();await z.locator('#bible-esv-online').click();
   await z.waitForFunction(()=>document.querySelector('#bible-text')?.textContent.includes('Original private test verse.'));
   assert.equal(await z.evaluate(()=>StewardDriveArchive.status().bibleAuto),false,'restoring does not authorize automatic upload');
   await z.evaluate(()=>StewardBible.leavePage());
   await z.evaluate(()=>StewardDriveArchive.restoreBible('NASB','file'));
   assert.match(await z.evaluate(async()=> (await StewardBible.getPersonalFile('NASB')).blob.text()),/Private synthetic Bible PDF/);
   await z.evaluate(()=>StewardDriveArchive.disconnect());
-  await fresh.context.setOffline(true);await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));await z.locator('#bible-esv-online').click();await z.waitForFunction(()=>document.querySelector('#bible-text')?.textContent.includes('Original private test verse.'));
+  await fresh.context.setOffline(true);await z.evaluate(()=>StewardBible.open('Mark 1:1-2'));await z.locator('#bible-reader-sources > summary').click();await z.locator('#bible-esv-online').click();await z.waitForFunction(()=>document.querySelector('#bible-text')?.textContent.includes('Original private test verse.'));
   await fresh.context.setOffline(false);await fresh.context.close();
   const wrong=await pageFor(9),x=wrong.page;await x.evaluate(links=>StewardBridge.updateWorship(w=>{w.bibleArchives=links;}),privateLinks);await x.evaluate(()=>StewardDriveArchive.connect());
   await assert.rejects(()=>x.evaluate(()=>StewardDriveArchive.restoreBible('ESV','json')),/authentication failed/);

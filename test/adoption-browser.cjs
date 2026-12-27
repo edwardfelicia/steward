@@ -225,12 +225,14 @@ async function bibleOnly(browser){
   // fixture text, never copyrighted publisher files or actual accounts.
   const priorBible=await p.locator("#bible-default-translation").inputValue();
   await p.locator("#bible-default-translation").selectOption("ESV");
+  assert.equal(await p.locator("#bible-advanced-settings").evaluate(n=>n.open),false,"advanced copies start collapsed");
+  await click(p,"#bible-advanced-settings > summary");
   await visible(p,"#bible-esv-guide");
   assert.equal(await p.locator("#bible-esv-guide").evaluate(n=>n.open),false);
   await click(p,"#bible-esv-guide summary");
   assert.equal(await p.locator('#bible-esv-guide a').first().getAttribute("href"),"https://www.crossway.org/books/esv-classic-reference-bible-ebook/");
   await p.evaluate(()=>window.StewardBible.open("Genesis 1"));
-  await click(p,"#bible-esv-online");
+  await click(p,"#bible-reader-sources > summary");await click(p,"#bible-esv-online");
   await visible(p,"#bible-reader-esv-guide");await click(p,"#bible-reader-esv-guide summary");
   const crosswayLinks=p.locator("#bible-reader-esv-guide a");
   assert.equal(await crosswayLinks.count(),2);
@@ -242,7 +244,7 @@ async function bibleOnly(browser){
   await visible(p,"#bible-remove-import");
   assert.equal(await p.locator("#bible-esv-guide").isVisible(),false);
   await p.evaluate(()=>window.StewardBible.open("Exodus 1"));
-  await click(p,"#bible-esv-online");
+  await click(p,"#bible-reader-sources > summary");await click(p,"#bible-esv-online");
   await p.waitForFunction(()=>document.getElementById("bible-text").textContent.includes("Partial structured JSON import"));
   assert.equal(await p.locator("#bible-reader-esv-guide").count(),0);
   await click(p,'#bible-dialog [data-bible-action="close"]');await visible(p,"#bible-preferences-panel");
@@ -252,7 +254,7 @@ async function bibleOnly(browser){
   await p.locator("#bible-import-input").setInputFiles({name:"synthetic.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n% synthetic fixture\n%%EOF")});
   await visible(p,"#bible-remove-owned");assert.equal(await p.locator("#bible-esv-guide").isVisible(),false);
   await p.evaluate(()=>window.StewardBible.open("Genesis 1"));
-  await click(p,"#bible-esv-online");
+  await click(p,"#bible-reader-sources > summary");await click(p,"#bible-esv-online");
   await visible(p,'[data-bible-action="open-owned"]');assert.equal(await p.locator("#bible-reader-esv-guide").count(),0);
   await click(p,'#bible-dialog [data-bible-action="close"]');await visible(p,"#bible-preferences-panel");
   p.once("dialog",d=>d.accept());await click(p,"#bible-remove-owned");await visible(p,"#bible-esv-guide");
@@ -575,11 +577,18 @@ async function officialEsv(browser){
   assert.deepEqual(requests,[{path:"/v1/text",q:"John 11:35"},{path:"/v1/audio",q:"John 11:35"}]);
   assert.equal(await p.evaluate(()=>Object.values(localStorage).some(s=>String(s).includes("Synthetic ESV fixture"))),false);
   await fits(p,"Online ESV at folded width");
-  await click(p,"#bible-esv-online");await visible(p,'#bible-text [data-bible-action="esv-online"]');assert.equal(await p.locator(".esv-audio").count(),0);
-  unavailable=true;await click(p,"#bible-esv-online");await visible(p,'#bible-text [data-bible-action="switch-bsb"]');
+  assert.equal(await p.locator("#bible-reader-sources").evaluate(n=>n.open),false,"secondary sources start closed");
+  await click(p,'[data-bible-action="reading-options"]');await visible(p,"#reader-bible-settings");
+  await p.locator("#bible-font-size").selectOption("26");
+  await p.locator("#reader-bible-settings [data-reader-settings-close]").click();
+  assert.equal(await p.locator(".esv-passage-text").evaluate(n=>getComputedStyle(n).fontSize),"26px","official ESV respects reader font size");
+  await p.setViewportSize({width:780,height:860});await fits(p,"ESV unfolded width");
+  await p.setViewportSize({width:360,height:800});await fits(p,"ESV folded width again");
+  await click(p,"#bible-reader-sources > summary");await click(p,"#bible-esv-online");await visible(p,'#bible-text [data-bible-action="esv-online"]');assert.equal(await p.locator(".esv-audio").count(),0);
+  unavailable=true;await click(p,"#bible-reader-sources > summary");await click(p,"#bible-esv-online");await visible(p,'#bible-text [data-bible-action="switch-bsb"]');
   await click(p,'#bible-text [data-bible-action="switch-bsb"]');await visible(p,"#bible-verse-35");
   assert.equal((await snapshot(p)).worship.options.translation,"ESV");
-  unavailable=false;await click(p,"#bible-esv-online");await visible(p,".esv-passage-text");
+  unavailable=false;await click(p,"#bible-reader-sources > summary");await click(p,"#bible-esv-online");await visible(p,".esv-passage-text");
   await click(p,'[data-bible-action="reading-options"]');await visible(p,"#reader-bible-settings");
   await p.locator("#bible-reader-translation").selectOption("BSB");
   await p.locator("#reader-bible-settings").waitFor({state:"hidden"});await visible(p,"#bible-verse-35");
@@ -605,7 +614,11 @@ async function backupSafety(browser){
   assert.equal(await p.evaluate(value=>StewardBridge.applyRemote(value),incoming),false);
   assert.deepEqual(await snapshot(p),before,"failed cloud restore cannot replace memory");
   assert.equal(await p.evaluate(()=>localStorage.getItem("steward.daily.v1")),raw);
-  await p.evaluate(()=>{Storage.prototype.setItem=window.__planOriginalSet;});
+  await p.evaluate(()=>{Storage.prototype.setItem=window.__planOriginalSet;const original=Storage.prototype.removeItem;window.__planOriginalRemove=original;Storage.prototype.removeItem=function(key){if(key==="steward.daily.v1")throw new DOMException("Synthetic storage failure","SecurityError");return original.call(this,key);};});
+  assert.equal(await p.evaluate(()=>StewardBridge.resetLocal()),false,"account cleanup must fail closed");
+  assert.deepEqual(await snapshot(p),before);
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.daily.v1")),raw);
+  await p.evaluate(()=>{Storage.prototype.removeItem=window.__planOriginalRemove;});
   await attempt({version:1});await p.waitForFunction(()=>document.getElementById("toast").textContent.includes("not a complete Steward"));
   assert.deepEqual(await snapshot(p),before);
   await attempt(incoming);await p.waitForFunction(()=>document.getElementById("toast").textContent.includes("Backup imported"));
@@ -613,6 +626,27 @@ async function backupSafety(browser){
   assert.equal(await p.evaluate(()=>window.__planChanges),1);
   assert.deepEqual(JSON.parse(await p.evaluate(()=>localStorage.getItem("steward.daily.v1"))),await snapshot(p));
   await p.reload();await p.waitForFunction(()=>window.StewardBridge?.snapshot().settings.name==="Replacement fixture");
+  const history=await snapshot(p);history.days={};
+  for(let i=0;i<450;i++){const date=new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10);history.days[date]={date,reflection:"History "+i};}
+  await attempt(history);
+  await p.waitForFunction(()=>Object.keys(StewardBridge.snapshot().days).length===450);
+  await p.reload();await p.waitForFunction(()=>Object.keys(StewardBridge.snapshot().days).length===450);
+  assert.equal((await snapshot(p)).days["2025-01-01"].reflection,"History 0","oldest valid day survives import and reload");
+  // A second tab's plan or owner change must not be overwritten by a stale window.
+  const other=await context.newPage();await other.goto(base);
+  await other.waitForFunction(()=>window.StewardBridge?.snapshot().settings.name==="Replacement fixture");
+  await other.evaluate(()=>StewardBridge.addLater({title:"Newer tab fixture",category:"other"}));
+  const newer=await other.evaluate(()=>localStorage.getItem("steward.daily.v1"));
+  assert.equal(await p.evaluate(()=>StewardBridge.saveBeforeUpdate()),false,"stale plan write refused");
+  assert.equal(await p.evaluate(()=>StewardBridge.hasUnsavedPlan()),true);
+  assert.equal(await p.evaluate(()=>StewardBridge.resetLocal()),false);
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.daily.v1")),newer);
+  await p.reload();await p.waitForFunction(()=>StewardBridge.snapshot().later.some(x=>x.title==="Newer tab fixture"));
+  assert.equal(await other.evaluate(()=>StewardBridge.changeStoredOwner(null,"synthetic-other-owner")),true);
+  assert.equal(await p.evaluate(()=>StewardBridge.saveBeforeUpdate()),false,"stale owner write refused");
+  assert.equal(await p.evaluate(()=>StewardBridge.changeStoredOwner("synthetic-other-owner","synthetic-stale-owner")),false);
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.cloud.owner")),"synthetic-other-owner");
+  await other.close();
   console.log("PASS: backup import validates and commits before replacing memory; failed remote/local restore preserves stored records; successful import survives reload.");
  }finally{await context.close();}
  const damaged=await browser.newContext({serviceWorkers:"block"});
