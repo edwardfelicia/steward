@@ -1,6 +1,20 @@
 {
-  "version": 75,
+  "version": 76,
   "history": [
+    {
+      "version": 76,
+      "displayVersion": "1.3.8",
+      "date": "2026-12-28",
+      "title": "ESV gateway safeguards and production acceptance preparation",
+      "priority": "normal",
+      "changes": [
+        "Prepare stricter quota-counter validation in the ESV service source, with tests for malformed counters and request ceilings. The hosted Worker requires a separate reviewed deployment; no new service activation is implied by this app release.",
+        "Consolidate current device, account and storage acceptance steps and safe rollback procedures. Preserve all personal records, existing authorization and offline Bible options."
+      ],
+      "prs": [
+        81
+      ]
+    },
     {
       "version": 75,
       "displayVersion": "1.3.7",
@@ -884,5 +898,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.7"
+  "displayVersion": "1.3.8"
 }
