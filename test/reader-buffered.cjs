@@ -1,7 +1,7 @@
 'use strict';
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const flush=async()=>{for(let i=0;i<40;i++)await Promise.resolve();};
-function harness({deferred=false,pocket=false}={}){
+function harness({deferred=false,pocket=false,savedLookup=false}={}){
  const urls=new Map(),players=[],calls=[],waiting=[];let id=0,revoked=0;
  class Audio{
   constructor(){this.src='';this.currentTime=0;this.volume=1;this.playbackRate=1;this.paused=true;players.push(this);}
@@ -18,6 +18,7 @@ function harness({deferred=false,pocket=false}={}){
    return deferred?new Promise(resolve=>waiting.push(()=>resolve(data))):Promise.resolve(data);
   }};
  const window={StewardNeuralSpeech:engine};
+ if(savedLookup)window.StewardSavedAudio={status:()=>({available:true}),load:async()=>null};
  let builds=0;
  if(pocket)window.StewardPocket={locate:require('../reader-pocket.js').locate,async build(chunks,pauseMs,guard){
   assert.ok(guard());builds++;let duration=0;
@@ -66,6 +67,16 @@ const prefs={rate:1,volume:1,pauseMs:0,backend:'cpu'};
  assert.equal(p.a.snapshot().elapsed,15);assert.equal(p.a.snapshot().exactTime,true);
  p.a.seekPercent(50);await flush();assert.equal(p.a.snapshot().elapsed,30);
  p.a.stop();assert.equal(p.a.snapshot().state,'idle');p.a.clear();assert.equal(p.urls.size,0);
+ // A saved-audio miss is an internal transition, not a user interruption.
+ const lookup=harness({deferred:true,savedLookup:true}),states=[];
+ lookup.a.subscribe(s=>states.push(s.state));
+ lookup.a.start(doc('save-after-lookup',3),'am_michael',prefs,{prepareOnly:true});await flush();
+ assert.equal(lookup.a.snapshot().state,'preparing');
+ assert.equal(lookup.waiting.length,1,'a saved-audio miss starts local preparation');
+ assert.ok(!states.includes('paused'),'internal lookup-to-preparation transition must not signal cancellation');
+ lookup.a.pause();assert.equal(lookup.a.snapshot().state,'paused','explicit pause remains observable');
+ lookup.waiting[0]();await flush();assert.equal(lookup.a.snapshot().state,'paused');
+ assert.equal(lookup.calls.length,1,'pause does not queue more synthesis');lookup.a.clear();
  // Pocket seeking uses the native timeline, including paragraph pauses, and never restarts the track.
  const native=harness({pocket:true});native.a.start(doc('pocket',3),'am_michael',{...prefs,pauseMs:500,pocket:true},{prepareOnly:true});await flush();
  native.a.resume();await flush();

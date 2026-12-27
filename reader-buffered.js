@@ -237,7 +237,9 @@ function start(doc,voice,prefs,{word=0,prepareOnly=false,savedSeconds=null,requi
  }
  if(requireSaved&&!same){fail('The matching saved narration is unavailable.');return;}
  if(prepareOnly){
-  pause();
+  // Quiesce playback without publishing a user-visible pause. In particular,
+  // an asynchronous saved-audio lookup may transition straight to preparation.
+  suspendPlayback();
   if(doc.words.length>MAX_PREPARE_WORDS){setState('error','Prepare-first supports up to about 20 minutes (3,600 words). Select a shorter passage or use Listen now.');return;}
   preparing=true;wanted=false;session.fullyPrepared=false;setState('preparing','Preparing this reading. Playback will not start automatically.');pump();return;
  }
@@ -245,10 +247,14 @@ function start(doc,voice,prefs,{word=0,prepareOnly=false,savedSeconds=null,requi
  if(state==='ended'||index>=session.chunks.length){if(active)releaseAudio(active);index=offset=0;active=null;session.pocketActive=false;}
  if(active&&session.chunks[index]?.url){startAudio();}else{setState('buffering',startedOnce?'Buffering the selected audio.':'Preparing the start of your reading...');maybeStart();pump();}
 }
-function pause(){
+function suspendPlayback(){
  if(!session)return;
  offset=currentOffset();wanted=preparing=false;++playToken;active?.pause();starting=false;clearTimeout(gapTimer);gapTimer=null;
  // The one in-flight render may finish and be reused; no further work is queued.
+}
+function pause(){
+ if(!session)return;
+ suspendPlayback();
  setState('paused','Paused. Your prepared audio and exact playback position are kept.');
 }
 function resume(){if(session){if(restoring){wanted=true;preparing=false;activate();setState('buffering','Opening saved narration...');}else start(session.doc,session.voice,settings);}}
