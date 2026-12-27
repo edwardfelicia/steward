@@ -89,9 +89,47 @@ const PRELOAD = [
 // The pin persists across tabs, worker restarts and app reopening.
 const at=p=>new URL(p,self.registration.scope).href;
 const pinURL=()=>at("./__steward_release_pin__"),completeURL=()=>at("./__steward_shell_complete__"),name=v=>"steward-shell-v"+v;
+const assetName=p=>p==="./"?"index.html":p.slice(2);
+const requiredAssets=[...new Set(PRELOAD.map(assetName))].sort();
+const safeAsset=p=>typeof p==="string"&&p.length<=180&&/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(p)&&!p.split("/").some(x=>x==="."||x==="..");
+const validHash=h=>typeof h==="string"&&/^[a-f0-9]{64}$/.test(h);
+const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+const sha=async bytes=>hex(await crypto.subtle.digest("SHA-256",bytes));
+const integrity=h=>"sha256-"+btoa(String.fromCharCode(...h.match(/../g).map(x=>parseInt(x,16))));
+function inventory(assets){
+ if(!assets||typeof assets!=="object"||Array.isArray(assets))return null;
+ const paths=Object.keys(assets).sort();
+ return paths.length>1&&paths.length<=200&&paths.includes("index.html")&&paths.includes("release.json")&&paths.every(p=>safeAsset(p)&&validHash(assets[p]))?paths:null;
+}
 async function complete(v){
- if(!Number.isSafeInteger(v)||v<45)return false;
- const c=await caches.open(name(v));return !!(await c.match(completeURL()))&&!!(await c.match(at("./index.html")));
+ try{
+  if(!Number.isSafeInteger(v)||v<45||!await caches.has(name(v)))return false;
+  const c=await caches.open(name(v));
+  const [marker,page,release]=await Promise.all([c.match(completeURL()),c.match(at("./index.html")),c.match(at("./release.json"))]);
+  if(!marker?.ok||!page?.ok||!release?.ok)return false;
+  const raw=await marker.text(),html=await page.clone().text(),m=await release.clone().json();
+  if(m.version!==v||!html.includes('data-release-version="'+v+'"'))return false;
+  let paths;
+  if(/^\d+$/.test(raw)){
+   // Legacy shells have a numeric marker. Inspect their own entry-point
+   // dependencies rather than demanding files introduced in newer releases.
+   if(Number(raw)!==v||v===RELEASE)return false;
+   paths=["index.html","release.json"];
+   for(const hit of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["'](\.\/[^"']+)["']/gi)){
+    const p=assetName(hit[1].split(/[?#]/)[0]);if(!safeAsset(p))return false;paths.push(p);
+   }
+   if(paths.includes("bible-reader.js")){
+    const bible=await c.match(at("./assets/bibles/manifest.json"));if(!bible?.ok)return false;
+    const books=(await bible.json()).books;if(!Array.isArray(books)||books.length!==66)return false;
+    for(const b of books){if(!safeAsset(b.file))return false;paths.push(b.file);}
+   }
+  }else{
+   const record=JSON.parse(raw);paths=inventory(record.assets);
+   if(record.version!==v||!paths||v===RELEASE&&JSON.stringify(paths)!==JSON.stringify(requiredAssets))return false;
+   if(await sha(await page.arrayBuffer())!==record.assets["index.html"]||await sha(await release.arrayBuffer())!==record.assets["release.json"])return false;
+  }
+  return (await Promise.all([...new Set(paths)].map(p=>c.match(at("./"+p))))).every(r=>r?.ok);
+ }catch{return false;}
 }
 async function pinned(){
  const r=await (await caches.open(CONTROL)).match(pinURL());if(!r)return null;
@@ -112,21 +150,63 @@ async function migrateWeb(previous){
   }
  }catch{throw Error("WEB offline files could not be preserved. Free browser storage and retry the update.");}
 }
-async function stage(){
- if(await complete(RELEASE))return;
- const c=await caches.open(CACHE_NAME);
- await c.addAll(PRELOAD.map(p=>new Request(at(p),{cache:"reload",credentials:"same-origin"})));
- const m=await (await c.match(at("./release.json"))).json(),html=await (await c.match(at("./index.html"))).text();
- const end=await fetch(at("./release.json?latest="+Date.now()),{cache:"no-store",credentials:"omit"});
- if(m.version!==RELEASE||!html.includes('data-release-version="'+RELEASE+'"')||!end.ok||(await end.json()).version!==RELEASE)throw Error("Published shell changed during staging.");
- await c.put(completeURL(),new Response(String(RELEASE)));
+async function publishedMarker(){
+ const response=await fetch(at("./release-deployment.json?repair="+Date.now()),{cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw Error("Release verification is unavailable.");
+ const m=await response.json(),paths=inventory(m.assets);
+ if(m.schema!==2||m.build!==RELEASE||!paths||JSON.stringify(paths)!==JSON.stringify(requiredAssets)||m.assets["index.html"]!==m.shellSha256||m.assets["release.json"]!==m.releaseSha256)throw Error("Published release does not match this worker.");
+ return m;
+}
+let staging=null;
+function stage(){
+ if(staging)return staging;
+ staging=(async()=>{
+  if(await complete(RELEASE))return;
+  const published=await publishedMarker(),c=await caches.open(CACHE_NAME);
+  // Do not leave a success marker on an incomplete or failed repair.
+  await c.delete(completeURL());
+  const signal=AbortSignal.timeout(90000);
+  // addAll is atomic. Fetch integrity rejects any mismatched public asset.
+  await c.addAll(PRELOAD.map(p=>new Request(at(p),{cache:"reload",credentials:"omit",redirect:"error",integrity:integrity(published.assets[assetName(p)]),signal})));
+  const end=await publishedMarker();
+  if(JSON.stringify(end)!==JSON.stringify(published))throw Error("Published shell changed during staging.");
+  await c.put(completeURL(),new Response(JSON.stringify({version:RELEASE,assets:published.assets})));
+  if(!await complete(RELEASE)){await c.delete(completeURL());throw Error("The repaired shell is incomplete.");}
+ })().finally(()=>{staging=null;});
+ return staging;
+}
+function recoveryPage(){
+ const html='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recover Steward</title><style>body{font:1rem/1.6 system-ui,sans-serif;max-width:32rem;margin:12vh auto;padding:1.5rem;background:#f7f8f4;color:#234634}button{font:inherit;padding:.75rem 1.25rem;border:0;border-radius:8px;background:#234634;color:white}button:disabled{opacity:.6}@media(prefers-color-scheme:dark){body{background:#161e19;color:#e5eee7}button{background:#d7e8d9;color:#234634}}</style><main><h1>Steward needs to recover</h1><p>Some application files are missing. Connect to the internet, close any other Steward windows, and try again. Steward has not deleted your personal records.</p><button id="retry" type="button">Retry recovery</button><p id="status" role="status"></p><p>If recovery is not available, close Steward completely and reopen it online. Do not clear site data or uninstall to troubleshoot.</p></main><script>document.getElementById("retry").onclick=async function(){this.disabled=true;document.getElementById("status").textContent="Checking for an update…";try{const r=await navigator.serviceWorker.getRegistration();await r?.update();}catch{}location.reload();};</script></html>';
+ return new Response(html,{status:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+}
+async function otherClients(event){
+ const ids=new Set([event.clientId,event.replacesClientId,event.resultingClientId].filter(Boolean));
+ const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+ return windows.some(c=>!ids.has(c.id)&&c.url.startsWith(self.registration.scope));
+}
+async function navigate(event){
+ try{
+  const chosen=await pinned(),v=chosen??RELEASE;
+  if(chosen!==null&&await complete(v))return (await (await caches.open(name(v))).match(at("./index.html")))??recoveryPage();
+  if(v>RELEASE)return recoveryPage(); // Never downgrade an advanced pin.
+  if(chosen!==RELEASE&&await otherClients(event))return recoveryPage();
+  await stage();
+  if(!await complete(RELEASE))return recoveryPage();
+  if(chosen!==RELEASE){
+   if(await pinned()!==chosen||await otherClients(event))return recoveryPage();
+   await migrateWeb(chosen);await select(RELEASE);
+  }
+  return (await (await caches.open(CACHE_NAME)).match(at("./index.html")))??recoveryPage();
+ }catch{return recoveryPage();}
 }
 self.addEventListener("install",event=>event.waitUntil(stage()));
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
- if(await pinned()===null){if(!await complete(RELEASE))throw Error("Incomplete shell");await select(RELEASE);}
- const v=await pinned();
- // Keep selected and staged releases; delete only obsolete app-shell caches.
- for(const n of await caches.keys())if(/^steward-shell-v\d+$/.test(n)&&n!==name(v)&&n!==CACHE_NAME)await caches.delete(n);
+ const prior=await pinned();
+ if(prior===null){if(!await complete(RELEASE))throw Error("Incomplete shell");await select(RELEASE);}
+ // If a pin is missing or broken, retain older public caches for recovery.
+ if(prior!==null&&await complete(prior)){
+  for(const n of await caches.keys())if(/^steward-shell-v\d+$/.test(n)&&n!==name(prior)&&n!==CACHE_NAME)await caches.delete(n);
+ }
  await self.clients.claim();
 })()));
 self.addEventListener("message",event=>{
@@ -167,8 +247,8 @@ self.addEventListener("fetch",event=>{
   if(url.pathname.startsWith(new URL("./vendor/kokoro/",scope).pathname)){
    const voiceCache=await caches.open("steward-natural-voices-v1");return await voiceCache.match(request)||fetch(request);
   }
+  if(request.mode==="navigate")return navigate(event);
   const v=await pinned()??RELEASE,c=await caches.open(name(v));
-  if(request.mode==="navigate")return await c.match(at("./index.html"))||new Response("Steward offline files are missing. Open online after browser recovery. Personal data was not cleared.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
   // Keep public WEB data independent of app releases; old pinned shells
   // continue using their old cache until the user actually applies the update.
   if(isWebAsset(url.href)){
@@ -176,7 +256,16 @@ self.addEventListener("fetch",event=>{
    const hit=await web.match(request);if(hit)return hit;
    try{const res=await fetch(request);if(res.ok){try{await web.put(request,res.clone());}catch{/* Online reading remains available when storage is full. */}}return res;}catch{return Response.error();}
   }
+  const path=url.pathname.slice(scope.pathname.length),shellAsset=requiredAssets.includes(path);
+  if(v===RELEASE&&shellAsset){
+   try{
+    if(staging)await staging;
+    if(!await c.match(completeURL())||!await c.match(request,{ignoreSearch:true}))await stage();
+    if(!await c.match(completeURL()))return Response.error();
+   }catch{return Response.error();}
+  }
   const cached=await c.match(request,{ignoreSearch:true});if(cached)return cached;
+  // Never mix an older selected release with assets from a newer server.
   return Response.error();
  })());
 });
