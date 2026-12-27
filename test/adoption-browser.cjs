@@ -632,6 +632,21 @@ async function backupSafety(browser){
   await p.waitForFunction(()=>Object.keys(StewardBridge.snapshot().days).length===450);
   await p.reload();await p.waitForFunction(()=>Object.keys(StewardBridge.snapshot().days).length===450);
   assert.equal((await snapshot(p)).days["2025-01-01"].reflection,"History 0","oldest valid day survives import and reload");
+  // A second tab's plan or owner change must not be overwritten by a stale window.
+  const other=await context.newPage();await other.goto(base);
+  await other.waitForFunction(()=>window.StewardBridge?.snapshot().settings.name==="Replacement fixture");
+  await other.evaluate(()=>StewardBridge.addLater({title:"Newer tab fixture",category:"other"}));
+  const newer=await other.evaluate(()=>localStorage.getItem("steward.daily.v1"));
+  assert.equal(await p.evaluate(()=>StewardBridge.saveBeforeUpdate()),false,"stale plan write refused");
+  assert.equal(await p.evaluate(()=>StewardBridge.hasUnsavedPlan()),true);
+  assert.equal(await p.evaluate(()=>StewardBridge.resetLocal()),false);
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.daily.v1")),newer);
+  await p.reload();await p.waitForFunction(()=>StewardBridge.snapshot().later.some(x=>x.title==="Newer tab fixture"));
+  assert.equal(await other.evaluate(()=>StewardBridge.changeStoredOwner(null,"synthetic-other-owner")),true);
+  assert.equal(await p.evaluate(()=>StewardBridge.saveBeforeUpdate()),false,"stale owner write refused");
+  assert.equal(await p.evaluate(()=>StewardBridge.changeStoredOwner("synthetic-other-owner","synthetic-stale-owner")),false);
+  assert.equal(await p.evaluate(()=>localStorage.getItem("steward.cloud.owner")),"synthetic-other-owner");
+  await other.close();
   console.log("PASS: backup import validates and commits before replacing memory; failed remote/local restore preserves stored records; successful import survives reload.");
  }finally{await context.close();}
  const damaged=await browser.newContext({serviceWorkers:"block"});

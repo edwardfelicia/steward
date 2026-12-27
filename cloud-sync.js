@@ -147,7 +147,7 @@
     if(wasEncrypted(uid)||key)throw vaultError("vault-downgrade");
     return snap.exists()?snap.data()?.state:null;
   }
-  const current=(uid,serial)=>user?.uid===uid&&authSerial===serial&&!accountBlocked&&!deleting&&!deletedAccount;
+  const current=(uid,serial)=>user?.uid===uid&&authSerial===serial&&!accountBlocked&&!deleting&&!deletedAccount&&(!firebaseAuth||firebaseAuth.currentUser?.uid===uid)&&(!bridge.storageOwnerMatches||bridge.storageOwnerMatches(uid));
 
   const revisionKey=uid=>'steward.cloud.revision.'+uid;
   function cloudRevision(snap){
@@ -459,7 +459,10 @@
         blockAccount("The local plan could not be removed safely. The previous ownership marker is retained. Sign back into your previous account before continuing.");
         return;
       }
-      try { localStorage.removeItem(OWNER_KEY);localStorage.removeItem(revisionKey(uid));if(keepDevice)localStorage.removeItem(pendingKey(uid)); } catch {
+      try {
+        if(!bridge.changeStoredOwner(uid,null))throw Error("Ownership cleanup was not confirmed.");
+        localStorage.removeItem(revisionKey(uid));if(keepDevice)localStorage.removeItem(pendingKey(uid));
+      } catch {
         blockAccount("The previous ownership marker could not be removed. Reopen Steward before continuing.");return;
       }
       status('Signed out', (keepDevice?'Your plan remains on this device.':'Your cloud plan can be loaded again after signing in.')+(forgotten?'':' Could not confirm removal of the browser key. Export wanted records and clear site data on a shared device.'), 'Local only');
@@ -650,9 +653,10 @@
           // Never clear a newly signed-in, different account's data.
           if(!firebaseAuth.currentUser||firebaseAuth.currentUser.uid===uid){
             window.StewardStudyRhythm?.forget?.(uid);
-            try{localStorage.removeItem(OWNER_KEY);localStorage.removeItem("steward.privacy.reporting.v1");}catch{}
-            bridge.resetLocal();
-            bridge.notice("Steward account and synced plan removed. Clear site data for local-only files.");
+            if(bridge.resetLocal()===true&&bridge.changeStoredOwner(uid,null)){
+              try{localStorage.removeItem("steward.privacy.reporting.v1");}catch{}
+              bridge.notice("Steward account and synced plan removed. Clear site data for local-only files.");
+            }else blockAccount("Cloud account removed, but local plan or ownership cleanup was not verified. Reopen Steward and review local storage.");
           }
           return "deleted";
         }catch(e){
@@ -809,10 +813,7 @@
             if(localStorage.getItem(pendingKey(owner))==="1"||bridge.hasUnsavedPlan?.())throw Error("Previous plan has unsaved or unsynced changes.");
             if(bridge.resetLocal()!==true)throw Error("Previous plan removal could not be verified.");
           }
-          if(nextUser){
-            localStorage.setItem(OWNER_KEY,nextUser.uid);
-            if(localStorage.getItem(OWNER_KEY)!==nextUser.uid)throw Error("Account ownership could not be verified.");
-          }
+          if(nextUser&&!bridge.changeStoredOwner(owner,nextUser.uid))throw Error("Account ownership could not be verified. Reopen Steward before continuing.");
         }catch(e){
           user=nextUser;
           blockAccount(e.message||"Local account ownership could not be verified.");return;

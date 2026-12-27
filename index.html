@@ -1332,11 +1332,12 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     }
     return base;
   }
-  let loadFault=null,writeUncertain=false;
+  const PLAN_OWNER_KEY='steward.cloud.owner';
+  let loadFault=null,writeUncertain=false,storageConflict=false,storedRaw=null,storedOwner=null;
   function load() {
     let raw=null;
     try {
-      raw=localStorage.getItem(KEY);
+      raw=localStorage.getItem(KEY);storedRaw=raw;storedOwner=localStorage.getItem(PLAN_OWNER_KEY);
       return raw===null?defaults():cleanState(JSON.parse(raw));
     } catch {
       // The fallback is only a placeholder for a blocked recovery screen.
@@ -1370,16 +1371,41 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
   }
   currentKey = nowDayKey();
   let lastSavedJson = JSON.stringify(state);
+  // Detect stale tabs and account-marker changes before writing or syncing.
+  // This is an optimistic check, not a cross-process storage transaction.
+  function storedPlanMatches(){
+    if(loadFault||writeUncertain||storageConflict)return false;
+    try{
+      if(localStorage.getItem(KEY)===storedRaw&&localStorage.getItem(PLAN_OWNER_KEY)===storedOwner)return true;
+    }catch{}
+    storageConflict=true;return false;
+  }
+  function requireStoredPlan(){
+    if(!storedPlanMatches())throw Error('The stored plan or account changed in another window. Export any unsaved copy privately and reopen Steward.');
+  }
   function hasUnsavedPlan() {
-    return !!loadFault||writeUncertain||JSON.stringify(state)!==lastSavedJson;
+    return !storedPlanMatches()||JSON.stringify(state)!==lastSavedJson;
+  }
+  function changeStoredOwner(expected,next){
+    try{
+      requireStoredPlan();
+      if(storedOwner!==expected)throw Error("Previous account does not match this window.");
+      if(next!==expected){
+        if(next===null)localStorage.removeItem(PLAN_OWNER_KEY);
+        else localStorage.setItem(PLAN_OWNER_KEY,next);
+      }
+      if(localStorage.getItem(PLAN_OWNER_KEY)!==next||localStorage.getItem(KEY)!==storedRaw)throw Error("Account ownership could not be confirmed.");
+      storedOwner=next;return true;
+    }catch{storageConflict=true;return false;}
   }
   function writePlan(json) {
-    if(loadFault||writeUncertain)throw Error('Plan storage needs attention. Keep a private backup and reopen Steward.');
+    requireStoredPlan();
     // setItem either stores the whole record or throws. Confirm readback
     // before changing the in-memory plan or notifying cloud sync.
     localStorage.setItem(KEY,json);
     try {
-      if(localStorage.getItem(KEY)!==json)throw Error('Plan readback differs');
+      if(localStorage.getItem(KEY)!==json||localStorage.getItem(PLAN_OWNER_KEY)!==storedOwner)throw Error('Plan or owner readback differs');
+      storedRaw=json;
     } catch {
       // Do not blindly roll back a possibly committed or concurrently
       // changed record. Keep the current memory copy available for export.
@@ -1397,7 +1423,7 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
       }
       return true;
     } catch {
-      if(!loadFault)toast(writeUncertain?'Save not verified. Export a private copy and reopen Steward.':'Could not save on this device. Try exporting a backup.');
+      if(!loadFault)toast(storageConflict?'Stored plan changed in another window. Export unsaved changes privately and reopen Steward.':writeUncertain?'Save not verified. Export a private copy and reopen Steward.':'Could not save on this device. Try exporting a backup.');
       return false;
     }
   }
@@ -2253,6 +2279,8 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     snapshot: () => JSON.parse(JSON.stringify(state)),
     storageBlocked:()=>!!loadFault,
     hasUnsavedPlan,
+    changeStoredOwner,
+    storageOwnerMatches:uid=>{try{return !storageConflict&&storedOwner===uid&&localStorage.getItem(PLAN_OWNER_KEY)===uid;}catch{return false;}},
     saveBeforeUpdate: () => {clearTimeout(saveNoteTimeout);return save();},
     isSetupReady: () => state.profileReady === true,
     activeTab: () => activeTab,
@@ -2348,9 +2376,10 @@ label { display: block; font-size: 12px; font-weight: 750; margin: 0 0 6px; }
     },
     resetLocal: () => {
       try {
-        if(loadFault||writeUncertain)throw Error("Storage is not verified.");
+        requireStoredPlan();
         localStorage.removeItem(KEY);
-        if(localStorage.getItem(KEY)!==null)throw Error("Local removal could not be verified.");
+        if(localStorage.getItem(KEY)!==null||localStorage.getItem(PLAN_OWNER_KEY)!==storedOwner)throw Error("Local removal could not be verified.");
+        storedRaw=null;
       }catch{
         toast("Local plan removal could not be verified. Existing records are kept in memory; reopen Steward before continuing.");
         return false;

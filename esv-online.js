@@ -23,19 +23,24 @@
  async function request(kind,reference,signal){
   if(!["text","audio"].includes(kind))throw Error("Unsupported ESV request.");
   const url=new URL(ENDPOINT+"/v1/"+kind);url.searchParams.set("q",reference);
-  // A stalled provider must not leave the reader on an endless spinner.
-  const timeout=typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function"?AbortSignal.timeout(20000):null;
-  const requestSignal=timeout&&(signal?typeof AbortSignal.any==="function":true)?(signal?AbortSignal.any([signal,timeout]):timeout):signal;
-  let res;
-  try{res=await fetch(url.href,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:requestSignal});}
-  catch(e){if(signal?.aborted)throw e;throw Error("Official ESV connection timed out or failed. Retry or use an offline Bible.");}
-  if(res.status===429)throw Error("ESV is temporarily busy. Try again later or use your offline Bible.");
-  if(!res.ok||!res.headers.get("Content-Type")?.includes("application/json"))throw Error("Official ESV is temporarily unavailable. Try your offline copy or BSB.");
-  const data=await res.json();
-  if(!data||data.reference!==reference||!Number.isSafeInteger(data.start)||!Number.isSafeInteger(data.end)||data.start>data.end||data.end-data.start>=176||Math.floor(data.start/1000)!==Math.floor(data.end/1000))throw Error("The ESV passage could not be matched.");
-  if(kind==="text"&&(typeof data.text!=="string"||!data.text.trim()||data.text.length>262144||typeof data.canonical!=="string"||data.canonical.length>100))throw Error("The ESV text could not be verified.");
-  if(kind==="audio"&&!audioUrl(data.audioUrl,data.start,data.end))throw Error("The official recording could not be verified.");
-  return data;
+  // A stalled provider, including a stalled response body, has a bounded
+  // lifetime. Relay cancellation without depending on AbortSignal.any.
+  const controller=new AbortController(),relay=()=>controller.abort();
+  if(signal?.aborted)relay();else signal?.addEventListener("abort",relay,{once:true});
+  const timer=setTimeout(()=>controller.abort(),20000);
+  try{
+   let res;
+   try{res=await fetch(url.href,{credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:controller.signal});}
+   catch(e){if(signal?.aborted)throw e;throw Error("Official ESV connection timed out or failed. Retry or use an offline Bible.");}
+   if(res.status===429)throw Error("ESV is temporarily busy. Try again later or use your offline Bible.");
+   if(!res.ok||!res.headers.get("Content-Type")?.includes("application/json"))throw Error("Official ESV is temporarily unavailable. Try your offline copy or BSB.");
+   let data;
+   try{data=await res.json();}catch(e){if(signal?.aborted)throw e;if(controller.signal.aborted)throw Error("Official ESV response timed out. Retry or use an offline Bible.");throw Error("The ESV response could not be read.");}
+   if(!data||data.reference!==reference||!Number.isSafeInteger(data.start)||!Number.isSafeInteger(data.end)||data.start>data.end||data.end-data.start>=176||Math.floor(data.start/1000)!==Math.floor(data.end/1000))throw Error("The ESV passage could not be matched.");
+   if(kind==="text"&&(typeof data.text!=="string"||!data.text.trim()||data.text.length>262144||typeof data.canonical!=="string"||data.canonical.length>100))throw Error("The ESV text could not be verified.");
+   if(kind==="audio"&&!audioUrl(data.audioUrl,data.start,data.end))throw Error("The official recording could not be verified.");
+   return data;
+  }finally{clearTimeout(timer);signal?.removeEventListener("abort",relay);}
  }
  window.StewardESV=Object.freeze({plan,request,sameBounds,audioUrl});
 })();

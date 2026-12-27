@@ -610,7 +610,7 @@
           if(esvAudio)esvAudio.remove();
           esvAudio=audio;listen.hidden=true;player.insertBefore(audio,message);
           message.textContent="Official recording from Crossway. Play or pause here; no reading checkmark is changed.";
-          try{await audio.play();}catch{if(guard())message.textContent="Press Play to start the official recording.";}
+          try{await audio.play();}catch{if(guard()&&!audio.hidden)message.textContent="Press Play to start the official recording.";}
         }catch(error){if(guard()){listen.disabled=false;message.textContent=error.message||"Official audio is unavailable.";}}
       };
       const paging=node("div","esv-passage-paging");
