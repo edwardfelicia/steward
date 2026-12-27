@@ -13,7 +13,7 @@ try{for(const width of [360,780,1280]){
  try{
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.waitForFunction(()=>window.StewardBible&&window.StewardReaderTools);
- await page.evaluate(()=>window.StewardBible.open('John 1:1-3'));
+ await page.evaluate(()=>{StewardBridge.updateWorship(w=>{w.options.translation='BSB';});window.StewardBible.open('John 1:1-3');});
  await page.waitForSelector('.bible-verse');
  assert.equal(await page.locator('#reader-bible-settings').isVisible(),false,'settings closed initially');
  const bibleGeometry=await page.locator('#bible-text').boundingBox();

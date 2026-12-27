@@ -27,7 +27,7 @@ async function setup(noModel=false){
  await page.waitForFunction(()=>window.StewardSavedAudio?.status().available&&window.StewardBible);
  return {context,page,errors};
 }
-async function bible(page,ref='John 1:1-3'){await page.evaluate(ref=>window.StewardBible.open(ref),ref);await page.waitForSelector('.bible-verse');}
+async function bible(page,ref='John 1:1-3'){await page.evaluate(ref=>{StewardBridge.updateWorship(w=>{w.options.translation='BSB';});window.StewardBible.open(ref);},ref);await page.waitForSelector('.bible-verse');}
 async function gear(page,owner='bible'){await page.locator(owner==='bible'?'[data-bible-action="reading-options"]':'[data-reader-action="appearance"]').click();await page.locator('#reader-'+owner+'-settings [data-reader-settings-tab="saved"]').click();if(owner==='book')await page.locator('#reader-book-audio .reader-whole-options>summary').click();}
 async function done(page,owner='bible'){await page.locator('#reader-'+owner+'-settings [data-reader-settings-close]').click();}
 async function waitSaved(page){await page.waitForFunction(()=>window.StewardSavedAudio.list().length===1);await page.waitForTimeout(100);}

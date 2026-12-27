@@ -15,7 +15,7 @@ async function fits(p,label){const sizes=await p.evaluate(()=>({width:document.d
 async function focusStep(p){assert.equal(await p.evaluate(()=>document.activeElement?.hasAttribute("data-setup-heading")),true,"Focus moves to new step heading");}
 async function openBible(p,selector){await click(p,selector);await visible(p,"#screen-bible");await visible(p,"#bible-verse-1");assert.equal(await p.locator('.main-nav [data-tab="bible"]').getAttribute("aria-current"),"page");assert.equal(await p.locator("dialog#bible-dialog").count(),0);await visible(p,".main-nav");}
 async function chapter(p,book,n){await p.locator("#bible-reader-book").selectOption(book);await p.waitForFunction(book=>document.getElementById("bible-reader-book").value===book&&document.querySelector("#bible-text .bible-verse"),book);await p.locator("#bible-reader-chapter").selectOption(String(n));await p.waitForFunction(ref=>document.getElementById("bible-reader-reference").textContent===ref,book+" "+n);}
-async function fresh(browser,viewport,date,touch=true){
+async function fresh(browser,viewport,date,touch=true,localFixture=true){
  const context=await browser.newContext({viewport,isMobile:touch,hasTouch:touch,timezoneId:"Asia/Manila",serviceWorkers:"block"});
  await context.route("**/*",route=>route.request().url().startsWith(base)?route.continue():route.abort());
  const page=await context.newPage();
@@ -24,9 +24,10 @@ async function fresh(browser,viewport,date,touch=true){
  await page.addInitScript(()=>Object.defineProperty(navigator,"share",{configurable:true,value:undefined}));
  await page.goto(base,{waitUntil:"domcontentloaded"});await visible(page,"#onboard-step1");
  await page.waitForFunction(()=>Boolean(window.StewardBible&&window.StewardWorship&&window.StewardPersonalStudy));
+ if(localFixture)await page.evaluate(()=>StewardBridge.updateWorship(w=>{w.options.translation="BSB";}));
  return {context,page,errors};
 }
-async function finish(p){await click(p,'#onboard-step1 button[type="submit"]');await visible(p,"#onboard-step2");await focusStep(p);await click(p,'#onboard-step2 button[type="submit"]');await visible(p,'[data-action="setup-finish"]');await focusStep(p);await click(p,'[data-action="setup-finish"]');await p.waitForFunction(()=>window.StewardBridge.snapshot().profileReady);}
+async function finish(p,translation="BSB"){await click(p,'#onboard-step1 button[type="submit"]');await visible(p,"#onboard-step2");await focusStep(p);if(translation===null)assert.equal(await p.locator('#onboard-step2 select[name="translation"]').inputValue(),"ESV");else await p.locator('#onboard-step2 select[name="translation"]').selectOption(translation);await click(p,'#onboard-step2 button[type="submit"]');await visible(p,'[data-action="setup-finish"]');await focusStep(p);await click(p,'[data-action="setup-finish"]');await p.waitForFunction(()=>window.StewardBridge.snapshot().profileReady);}
 async function bibleOnly(browser){
  const {context,page:p,errors}=await fresh(browser,{width:360,height:800},"2026-12-17T04:00:00Z");
  try{
@@ -229,6 +230,7 @@ async function bibleOnly(browser){
   await click(p,"#bible-esv-guide summary");
   assert.equal(await p.locator('#bible-esv-guide a').first().getAttribute("href"),"https://www.crossway.org/books/esv-classic-reference-bible-ebook/");
   await p.evaluate(()=>window.StewardBible.open("Genesis 1"));
+  await click(p,"#bible-esv-online");
   await visible(p,"#bible-reader-esv-guide");await click(p,"#bible-reader-esv-guide summary");
   const crosswayLinks=p.locator("#bible-reader-esv-guide a");
   assert.equal(await crosswayLinks.count(),2);
@@ -240,6 +242,7 @@ async function bibleOnly(browser){
   await visible(p,"#bible-remove-import");
   assert.equal(await p.locator("#bible-esv-guide").isVisible(),false);
   await p.evaluate(()=>window.StewardBible.open("Exodus 1"));
+  await click(p,"#bible-esv-online");
   await p.waitForFunction(()=>document.getElementById("bible-text").textContent.includes("Partial structured JSON import"));
   assert.equal(await p.locator("#bible-reader-esv-guide").count(),0);
   await click(p,'#bible-dialog [data-bible-action="close"]');await visible(p,"#bible-preferences-panel");
@@ -249,6 +252,7 @@ async function bibleOnly(browser){
   await p.locator("#bible-import-input").setInputFiles({name:"synthetic.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n% synthetic fixture\n%%EOF")});
   await visible(p,"#bible-remove-owned");assert.equal(await p.locator("#bible-esv-guide").isVisible(),false);
   await p.evaluate(()=>window.StewardBible.open("Genesis 1"));
+  await click(p,"#bible-esv-online");
   await visible(p,'[data-bible-action="open-owned"]');assert.equal(await p.locator("#bible-reader-esv-guide").count(),0);
   await click(p,'#bible-dialog [data-bible-action="close"]');await visible(p,"#bible-preferences-panel");
   p.once("dialog",d=>d.accept());await click(p,"#bible-remove-owned");await visible(p,"#bible-esv-guide");
@@ -544,28 +548,25 @@ async function booksMobile(browser){
   }finally{await context.close();}
 }
 async function officialEsv(browser){
- const {context,page:p,errors}=await fresh(browser,{width:360,height:800},"2026-12-17T04:00:00Z");
+ const {context,page:p,errors}=await fresh(browser,{width:360,height:800},"2026-12-17T04:00:00Z",true,false);
  const gateway="https://steward-esv-api.edwardjohnfelicia.workers.dev";
- let requests=[];
+ let requests=[],unavailable=false;
  try{
   await context.route(gateway+"/v1/**",async route=>{
    const u=new URL(route.request().url()),q=u.searchParams.get("q");requests.push({path:u.pathname,q});
+   if(unavailable){await route.fulfill({status:503,headers:{"Access-Control-Allow-Origin":"*"},body:"Unavailable"});return;}
    const audio=u.pathname.endsWith("/audio");
    await route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"},body:JSON.stringify({reference:q,canonical:"John 11:35",start:43011035,end:43011035,...(audio?{audioUrl:"https://audio.esv.org/nested/hw/43011035-43011035.mp3"}:{text:"[35] Synthetic ESV fixture. (ESV)"})})});
   });
-  // Translation is intentionally in the compact reader settings sheet.
-  await finish(p);
-  await openBible(p,'.main-nav [data-tab="bible"]');
-  await click(p,'[data-bible-action="reading-options"]');
-  await visible(p,"#reader-bible-settings");
-  await p.locator("#bible-reader-translation").selectOption("ESV");
-  await p.locator("#reader-bible-settings").waitFor({state:"hidden"});
+  assert.equal((await snapshot(p)).worship.options.translation,"ESV");
+  assert.equal(requests.length,0,"installation does not prefetch Scripture");
   await p.evaluate(()=>window.StewardBible.open("John 11:35"));
-  await visible(p,"#screen-bible");
-  await visible(p,'#bible-text [data-bible-action="esv-online"]');
-  assert.equal(requests.length,0,"Opening a personal ESV option does not transmit passage references");
-  await click(p,'#bible-text [data-bible-action="esv-online"]');
-  await visible(p,".esv-passage-text");assert.match(await p.locator(".esv-passage-text").innerText(),/Synthetic ESV fixture/);
+  await visible(p,".esv-passage-text");assert.equal(requests.length,1);
+  await click(p,'#bible-dialog [data-bible-action="close"]');
+  await finish(p,null);assert.equal((await snapshot(p)).worship.options.translation,"ESV");
+  requests=[];
+  await p.evaluate(()=>window.StewardBible.open("John 11:35"));
+  await visible(p,".esv-passage-text");
   assert.equal(await p.locator('#reader-bible-audio [data-ra="play"]').isEnabled(),false);
   assert.equal(await p.locator('#reader-bible-audio [data-ra="selection"]').isEnabled(),false);
   await click(p,'.esv-official-player button');
@@ -575,12 +576,15 @@ async function officialEsv(browser){
   assert.equal(await p.evaluate(()=>Object.values(localStorage).some(s=>String(s).includes("Synthetic ESV fixture"))),false);
   await fits(p,"Online ESV at folded width");
   await click(p,"#bible-esv-online");await visible(p,'#bible-text [data-bible-action="esv-online"]');assert.equal(await p.locator(".esv-audio").count(),0);
-  await click(p,'[data-bible-action="reading-options"]');
-  await visible(p,"#reader-bible-settings");
+  unavailable=true;await click(p,"#bible-esv-online");await visible(p,'#bible-text [data-bible-action="switch-bsb"]');
+  await click(p,'#bible-text [data-bible-action="switch-bsb"]');await visible(p,"#bible-verse-35");
+  assert.equal((await snapshot(p)).worship.options.translation,"ESV");
+  unavailable=false;await click(p,"#bible-esv-online");await visible(p,".esv-passage-text");
+  await click(p,'[data-bible-action="reading-options"]');await visible(p,"#reader-bible-settings");
   await p.locator("#bible-reader-translation").selectOption("BSB");
-  await p.locator("#reader-bible-settings").waitFor({state:"hidden"});await visible(p,"#bible-verse-1");
-  assert.equal(await p.locator('#reader-bible-audio [data-ra="play"]').isVisible(),true);
-  assert.deepEqual(errors,[]);console.log("PASS: official ESV opt-in, matching recording, no generated narration and return to offline reader.");
+  await p.locator("#reader-bible-settings").waitFor({state:"hidden"});await visible(p,"#bible-verse-35");
+  await p.reload();await p.waitForFunction(()=>window.StewardBible?.preferred()==="BSB");
+  assert.deepEqual(errors,[]);console.log("PASS: fresh ESV default, direct reading, matched audio, personal copy and temporary offline fallback.");
  }finally{await context.close();}
 }
 async function backupSafety(browser){
