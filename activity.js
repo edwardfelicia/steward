@@ -233,7 +233,7 @@ if($('storage-renewable'))$('storage-renewable').onclick=async()=>{
  if(!d.pilot?.available)return;
  try{
   if(d.pilot.mode==='pending'&&d.pilot.returning){await a.connect({renewable:true,finishOAuth:true});return;}
-  if(!window.confirm('Enable automatic Google Drive authorization on this remembered private device? This is an owner-only pilot. Steward uses your existing account grant if available, otherwise opens Google consent. Review archive visibility before automatic transfers resume. Disconnect removes the account grant.'))return;
+  if(!window.confirm('Enable automatic Google Drive authorization on this remembered private device? During limited rollout, only eligible accounts may connect. Steward uses your own existing account grant if available, otherwise opens Google consent. Review archive visibility before automatic transfers resume. Disconnect removes the account grant.'))return;
   if(d.pilot.mode!=='pending'){
    const adopt=!d.pilot.mode||d.pilot.mode==='off';
    try{await a.connect({renewable:true,adoptOAuth:adopt});return;}catch(e){if(e.code!=='reconnect_required')throw e;}

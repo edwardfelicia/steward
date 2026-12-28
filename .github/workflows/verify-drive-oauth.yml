@@ -1,4 +1,4 @@
-name: Verify Drive OAuth pilot
+name: Verify Drive OAuth authorization
 on:
   workflow_call:
   workflow_dispatch:
@@ -24,6 +24,7 @@ jobs:
           node server/drive-oauth/worker/worker.test.mjs
           node server/drive-oauth/browser/transport.test.cjs
           node test/drive-oauth-session.cjs
+          node server/drive-oauth/check-drive-production.test.cjs
       - name: Check production Worker bundle (no deployment)
         run: npx --yes wrangler@4.173.1 deploy --config server/drive-oauth/worker/wrangler.jsonc --dry-run
         env:
@@ -40,5 +41,10 @@ jobs:
             if curl -fsS http://127.0.0.1:8787/health > worker-health.json; then break; fi
             sleep 1
           done
-          node -e "const a=require('./worker-health.json');if(a.enabled!==false)throw Error('Disabled health gate failed')"
+          node -e "const a=require('./worker-health.json');if(a.enabled!==false||a.multiuserMode!=='off'||a.protocol!==2)throw Error('Disabled health gate failed')"
           curl --fail-with-body --max-time 30 http://127.0.0.1:8787/runtime-probe
+
+      # The local runtime and dry-run do not prove live client compatibility.
+      - name: Require compatible deployed Drive Worker (read-only health)
+        timeout-minutes: 1
+        run: node server/drive-oauth/check-drive-production.cjs

@@ -24,7 +24,7 @@ const server=http.createServer((req,res)=>{
   const req=route.request(),action=new URL(req.url()).pathname.split('/').pop();
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
   assert.equal(req.headers().authorization,'Bearer synthetic-firebase');
-  assert.equal(req.headers()['x-steward-request'],'drive-oauth-v1');
+  assert.equal(req.headers()['x-steward-request'],'drive-oauth-v2');
   if(denied)return json(route,{error:'not_enabled'},403);
   if(action==='token'){tokenCalls++;return grant?json(route,{accessToken:'renewable-test-'+tokenCalls,expiresAt:now+45*60000}):json(route,{error:'reconnect_required'},409);}
   if(action==='begin'||action==='finalize'){consentCalls++;throw Error('Unexpected repeated Google consent');}

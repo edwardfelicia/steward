@@ -69,6 +69,9 @@ const opts={uid:'owner-a',storage:local,flowStorage:tab,valid:()=>allowed,rememb
  const config=fs.readFileSync('firebase-config.js','utf8'),html=fs.readFileSync('index.html','utf8'),cloud=fs.readFileSync('cloud-sync.js','utf8');
  assert.match(config,/STEWARD_DRIVE_OAUTH_ENABLED\s*=\s*true/);
  assert.match(config,/STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED\s*=\s*true/);
+ assert.match(config,/STEWARD_DRIVE_OAUTH_GENERAL_ENABLED\s*=\s*false/);
+ assert.match(cloud,/await t\.prepareDelete\(\);assertCurrent\(uid\)/);
+ assert.equal(JSON.parse(fs.readFileSync('server/drive-oauth/worker/wrangler.jsonc','utf8')).vars.DRIVE_OAUTH_MULTIUSER_MODE,'off');
  assert.match(cloud,/StewardDriveOAuthSession\?\.pilotRequested\?\.\(pilotMode\(user\?\.uid\),window\.location\?\.search\|\|''\)/);
  assert.equal(JSON.parse(fs.readFileSync('server/drive-oauth/worker/wrangler.jsonc','utf8')).vars.DRIVE_OAUTH_ENABLED,'false','Deployment default remains disabled');
  assert.ok(html.indexOf('src="./drive-oauth-transport.js"')<html.indexOf('src="./cloud-sync.js"'));

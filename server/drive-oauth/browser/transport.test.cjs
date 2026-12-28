@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {create}=require('./transport.cjs');
 (async()=>{
- let time=1700000000000,valid=true,calls=[],tokenSerial=0,hold=null,disconnectFail=false;
+ let time=1700000000000,valid=true,calls=[],tokenSerial=0,hold=null,disconnectFail=false,deletionAck=true;
  const saved=new Map();
  const storage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
  const f='a'.repeat(43);
@@ -12,12 +12,13 @@ const {create}=require('./transport.cjs');
  const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
  const fetcher=async(u,opts)=>{
   assert.ok(u.startsWith('https://steward-drive-auth.edwardjohnfelicia.workers.dev/v1/drive/'));
-  assert.equal(opts.headers.Authorization,'Bearer synthetic-firebase-id');
+  assert.equal(opts.headers.Authorization,'Bearer synthetic-firebase-id');assert.equal(opts.headers['X-Steward-Request'],'drive-oauth-v2');
   assert.equal(opts.credentials,'omit');assert.equal(opts.redirect,'error');assert.equal(opts.cache,'no-store');
   const route=u.split('/').pop();calls.push(route);
   if(route==='begin')return response({url:badURL?'https://example.test/':url.href,expiresAt:time+300000,flowId:f});
   if(route==='finalize'){assert.equal(opts.headers['X-Steward-Flow'],f);return response({connected:true});}
   if(route==='disconnect')return disconnectFail?response({error:'temporarily_unavailable'},503):response({connected:false});
+  if(route==='prepare-delete')return response({connected:false,deletionFenced:deletionAck});
   if(hold)await hold;
   if(revoked)return response({error:'reconnect_required'},409);
   return response({accessToken:'synthetic-access-'+(++tokenSerial),expiresAt:time+45*60000});
@@ -41,6 +42,7 @@ const {create}=require('./transport.cjs');
  await c.disconnect();go();await assert.rejects(()=>pending,{code:'account_changed'});hold=null;
  await assert.rejects(()=>c.token(),{code:'reconnect_required'});
  disconnectFail=true;await assert.rejects(()=>c.disconnect(),{code:'temporarily_unavailable'});disconnectFail=false;
+ const fenced=create(opts);deletionAck=false;await assert.rejects(()=>fenced.prepareDelete(),{code:'temporarily_unavailable'});deletionAck=true;assert.equal(await fenced.prepareDelete(),true);await assert.rejects(()=>fenced.token(),{code:'reconnect_required'});
  const d=create(opts);revoked=true;await assert.rejects(()=>d.token(),{code:'reconnect_required'});revoked=false;await assert.rejects(()=>d.token(),{code:'reconnect_required'});
  const e=create(opts);valid=false;await assert.rejects(()=>e.token(),{code:'account_changed'});valid=true;e.close();await assert.rejects(()=>e.begin(),{code:'account_changed'});
  console.log('Browser OAuth transport PASS: disabled default, fixed destinations, same-tab/account finalization, in-memory tokens, renewal, single-flight, account guard, revocation, disconnect fencing.');

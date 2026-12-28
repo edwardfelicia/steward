@@ -505,7 +505,7 @@
       const driveVerified=()=>{try{return driveReady()&&localStorage.getItem(verifiedDriveKey(user.uid))==='1';}catch{return false;}};
       const rememberDriveKey=uid=>'steward.drive.tab-consent.v1.'+uid;
       const canRememberSession=()=>driveReady()&&vaultRemembered;
-      const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthTransport&&window.StewardDriveOAuthSession?.pilotRequested?.(pilotMode(user?.uid),window.location?.search||'')===true;
+      const pilotEnabled=()=>window.STEWARD_DRIVE_OAUTH_ENABLED===true&&window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED===true&&!!window.StewardDriveOAuthTransport&&(window.STEWARD_DRIVE_OAUTH_GENERAL_ENABLED===true||window.StewardDriveOAuthSession?.pilotRequested?.(pilotMode(user?.uid),window.location?.search||'')===true);
       const pilotMode=uid=>uid?window.StewardDriveOAuthSession?.mode(localStorage,uid)||null:null;
       const rememberSessionEnabled=()=>{try{if(!canRememberSession())return false;const mode=pilotMode(user?.uid),choice=localStorage.getItem(rememberDriveKey(user.uid));return window.StewardDriveOAuthSession?.rememberAllowed?.(mode,choice,pilotEnabled())??((!mode||mode==='off')&&choice==='1');}catch{return false;}};
       const setRememberSession=v=>{if(v&&!canRememberSession())throw Error('Remember private sync on this trusted device first.');if(!user)return;try{localStorage.setItem(rememberDriveKey(user.uid),v?'1':'0');}catch{throw Error('This browser could not save the preference.');}if(!v)clearDriveTabSession();};
@@ -612,7 +612,9 @@
             const transport=window.StewardDriveOAuthTransport;
             if(!transport)throw Error('Drive authorization cleanup is unavailable. Update Steward before removing the account.');
             const t=transport.create({uid,getIdToken:()=>account.getIdToken(),valid:()=>deleting&&user?.uid===uid&&firebaseAuth.currentUser?.uid===uid,enabled:true,storage:sessionStorage});
-            await t.disconnect();assertCurrent(uid);
+            frozen=true;initialized=false;clearTimeout(pendingTimer);
+            if(unsubscribe){unsubscribe();unsubscribe=null;}
+            await t.prepareDelete();assertCurrent(uid);
             window.StewardDriveOAuthSession?.removed(localStorage,sessionStorage,uid);
           }
           frozen=true;initialized=false;clearTimeout(pendingTimer);
@@ -680,7 +682,7 @@
             // A failed or ambiguous operation must not resume writes automatically.
             initialized=false;clearTimeout(pendingTimer);
             if(unsubscribe){unsubscribe();unsubscribe=null;}
-            status("Deletion not confirmed","Reopen Steward online to check the account state and retry removal if needed. Feedback may already be closed or withdrawn.","Sync paused");
+            status("Deletion not confirmed","The plan or Drive deletion safeguard may be incomplete. Reopen Steward online and retry account removal. Feedback may already be closed or withdrawn.","Sync paused");
           }
           return "unconfirmed";
         }finally{

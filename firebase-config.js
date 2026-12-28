@@ -24,3 +24,6 @@ window.STEWARD_DRIVE_PICKER = {apiKey:"",appId:window.STEWARD_FIREBASE_CONFIG.me
  * During rollback, leave cleanup enabled until the pilot grant is removed. */
 window.STEWARD_DRIVE_OAUTH_ENABLED = true;
 window.STEWARD_DRIVE_OAUTH_CLEANUP_ENABLED = true;
+/* Keep ordinary users on their existing connection until second-account
+ * provider acceptance and rollout approval are complete. */
+window.STEWARD_DRIVE_OAUTH_GENERAL_ENABLED = false;

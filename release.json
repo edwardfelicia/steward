@@ -1,6 +1,21 @@
 {
-  "version": 77,
+  "version": 78,
   "history": [
+    {
+      "version": 78,
+      "displayVersion": "1.3.10",
+      "date": "2026-12-28",
+      "title": "Renewable private Drive authorization foundation",
+      "priority": "normal",
+      "changes": [
+        "Use the compatible account-isolated authorization service for the existing owner-only renewable Drive connection. Existing manual authorization remains available; general multi-user access stays disabled pending separate real-account acceptance.",
+        "Require confirmed authorization cleanup before deleting the cloud plan or account. If removal cannot be confirmed, pause synchronization and allow safe retry.",
+        "Preserve existing private archives, saved plans, recent book selection, reading history and storage safeguards. Access tokens remain short-lived and renewable connections still require valid Google consent."
+      ],
+      "prs": [
+        67
+      ]
+    },
     {
       "version": 77,
       "displayVersion": "1.3.9",
@@ -913,5 +928,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.9"
+  "displayVersion": "1.3.10"
 }

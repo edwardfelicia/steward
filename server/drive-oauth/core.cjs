@@ -33,7 +33,7 @@ function createCipher(key){
    if(typeof value!=='string'||value.length>65536||!/^[A-Za-z0-9_.-]+$/.test(value))throw Error();
    const pieces=value.split('.');if(pieces.length!==3)throw Error();
    const [iv,tag,body]=pieces.map(v=>Buffer.from(v,'base64url'));
-   if(iv.length!==12||tag.length!==16)throw Error();
+   if(iv.length!==12||tag.length!==16||[iv,tag,body].some((b,i)=>b.toString('base64url')!==pieces[i]))throw Error();
    const d=createDecipheriv('aes-256-gcm',key,iv);d.setAAD(Buffer.from('steward-drive-oauth:v1:'+purpose));d.setAuthTag(tag);
    const bytes=Buffer.concat([d.update(body),d.final()]);
    try{return JSON.parse(bytes.toString('utf8'));}finally{bytes.fill(0);}
@@ -41,6 +41,14 @@ function createCipher(key){
  }
  return {seal,open};
 }
+// Authenticate the encrypted state before choosing an account's storage object.
+function readCallbackState(cipher,state,now){
+ const s=principal(cipher.open('state',state));
+ if(!Number.isSafeInteger(s.expires)||s.expires<=now||s.expires>now+300000||
+    ![s.id,s.verifier,s.nonce].every(v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v)))fail('invalid_callback');
+ return s;
+}
+function decodeCallbackState(key,state,now=Date.now()){return readCallbackState(createCipher(key),state,now);}
 // store.change(uid,fn): transactionally load the server-only account record and
 // check deletion marker; invoke a synchronous pure fn(row|null), commit next,
 // then return value. Null means remove the record; external calls never run inside.
@@ -70,10 +78,10 @@ function createService({store,google,key,clientId,redirectUri,lookupPrincipal,no
   return {url:url.href,expiresAt:expires,...(deferred?{flowId:id}:{})};
  }
  async function finish({state,code}){
-  const s=crypto.open('state',state);const {uid,sub}=principal(s);
-  if(!tokenString(code)||!Number.isSafeInteger(s.expires)||s.expires<=now()||!tokenString(s.id)||!tokenString(s.verifier)||!tokenString(s.nonce))fail('invalid_callback');
-  // The redirect has no authenticated Firebase session. In the Worker pilot,
-  // accept only a state for the configured pilot, then stage the grant. No
+  const s=readCallbackState(crypto,state,now());const {uid,sub}=s;
+  if(!tokenString(code))fail('invalid_callback');
+  // The redirect has no authenticated Firebase session. The Worker routes
+  // authenticated, unexpired state to its eligible account, then stages the grant. No
   // token is activated until an authenticated same-account finalization.
   if(deferred){if(!callbackAllowed(uid))fail('invalid_callback');}
   else await liveAccount(uid,sub);
@@ -156,4 +164,4 @@ function createService({store,google,key,clientId,redirectUri,lookupPrincipal,no
  }
  return Object.freeze({begin,finish,finalize,token,disconnect});
 }
-module.exports={createService,AuthError,DRIVE};
+module.exports={createService,decodeCallbackState,AuthError,DRIVE};
