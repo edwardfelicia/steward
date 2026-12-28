@@ -80,6 +80,61 @@ function scheduledBooks(books,today,includeSunday=false){
     return entry?{book, ...entry,percent:percentage(book,entry.session)}:null;
   }).filter(Boolean);
 }
+// Only reading activity counts as recency. Metadata edits and browsing
+// the library do not. Older backups can use their saved session timestamps.
+const readTime=value=>{
+  if(typeof value!=="string"||value.length>40)return 0;
+  const n=Date.parse(value);return Number.isFinite(n)&&n>0?n:0;
+};
+function lastReading(book){
+  const ids=new Set((book?.plan?.sessions||[]).map(s=>s.id));
+  const explicit=book?.lastReadSessionId||"";
+  let result={at:readTime(book?.lastReadAt),sessionId:ids.has(explicit)?explicit:""};
+  for(const [id,p] of Object.entries(book?.sessionProgress||{})){
+    if(!ids.has(id))continue;
+    const at=readTime(p?.updatedAt);
+    if(at>result.at)result={at,sessionId:id};
+  }
+  for(const [id,when] of Object.entries(book?.completed||{})){
+    if(!ids.has(id))continue;
+    const at=readTime(when);
+    if(at>result.at)result={at,sessionId:id};
+  }
+  return result;
+}
+function resumeSession(book,today){
+  if(!validKey(today))return null;
+  const reading=lastReading(book);
+  if(reading.at&&reading.sessionId&&!book?.completed?.[reading.sessionId]){
+    const saved=planDates(book,today).find(e=>e.session.id===reading.sessionId);
+    if(saved)return {...saved,carried:saved.date<today,resuming:true};
+  }
+  const entry=dueSession(book,today,true)||nextSession(book,today);
+  return entry?{...entry,carried:entry.date<today,resuming:false}:null;
+}
+function focusableBooks(books){
+  return (Array.isArray(books)?books:[]).filter(b=>{
+    const sessions=b?.plan?.sessions||[];
+    return !!b?.id&&(!sessions.length||sessions.some(s=>!b.completed?.[s.id]));
+  });
+}
+function recentBook(books){
+  return focusableBooks(books).map((book,i)=>({book,i,at:lastReading(book).at}))
+    .filter(x=>x.at>0).sort((a,b)=>b.at-a.at||a.i-b.i)[0]?.book||null;
+}
+function todayFocus(books,today,pinnedId=""){
+  if(!validKey(today)||weekday(today)===0)return null;
+  const choices=focusableBooks(books);
+  const pinned=choices.find(b=>b.id===pinnedId);
+  const recent=recentBook(choices);
+  const due=scheduledBooks(choices,today);
+  const book=pinned||recent||due[0]?.book||choices[0];
+  if(!book)return null;
+  const entry=resumeSession(book,today);
+  return {book,entry,mode:pinned?"pinned":recent?"recent":due.length?"scheduled":"optional",
+    choices,others:due.filter(x=>x.book.id!==book.id),stalePin:!!pinnedId&&!pinned};
+}
 window.StewardBookSchedule=Object.freeze({validKey,advance,weekday,preset,daysOf,
-  startOf,planDates,dueSession,nextSession,percentage,progressLine,scheduledBooks});
+  startOf,planDates,dueSession,nextSession,percentage,progressLine,scheduledBooks,
+  lastReading,resumeSession,focusableBooks,recentBook,todayFocus});
 })();

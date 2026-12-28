@@ -39,6 +39,27 @@ assert.deepEqual(Array.from(s.planDates(book,"2026-12-15"),x=>x.date),
  ["2026-12-15","2026-12-16","2026-12-17"]);
 assert.equal(s.nextSession(book,"2026-12-15").session.id,"session-1");
 // Existing old library records are migrated without discarding finished sessions.
+// Reading order is independent of library order and metadata edits.
+const a=mk(),b={...mk(),id:"book-second",title:"Second book"};
+a.sessionProgress["session-1"]={percent:30,updatedAt:"2026-12-15T01:00:00Z"};
+b.sessionProgress["session-2"]={percent:22,updatedAt:"2026-12-16T01:00:00Z"};
+a.updatedAt="2026-12-17T01:00:00Z"; // metadata edit is not reading
+let focus=s.todayFocus([a,b],"2026-12-16");
+assert.equal(focus.book.id,b.id);
+assert.equal(focus.entry.session.id,"session-2","resume the last unfinished session, even ahead of schedule");
+a.sessionProgress["deleted-session"]={updatedAt:"2026-12-18T00:00:00Z"};
+assert.equal(s.todayFocus([a,b],"2026-12-16").book.id,b.id,"removed sessions cannot drive recency");
+assert.equal(focus.mode,"recent");
+focus=s.todayFocus([a,b],"2026-12-16",a.id);
+assert.equal(focus.book.id,a.id);assert.equal(focus.mode,"pinned");assert.equal(focus.others[0].book.id,b.id);
+assert.equal(s.todayFocus([a,b],"2026-12-20",a.id),null,"preserve Sunday worship focus");
+b.lastReadAt="2026-12-17T01:00:00Z";b.lastReadSessionId="session-2";
+b.completed["session-2"]="2026-12-17T02:00:00Z";
+assert.equal(s.resumeSession(b,"2026-12-17").session.id,"session-1","completed last session is not resumed");
+for(const item of b.plan.sessions)b.completed[item.id]="2026-12-17T02:00:00Z";
+focus=s.todayFocus([a,b],"2026-12-17",b.id);assert.equal(focus.book.id,a.id);assert.equal(focus.stalePin,true);
+const free={id:"book-free",type:"epub",plan:{sessions:[]},lastReadAt:"2026-12-18T01:00:00Z",lastPosition:"epub-section:3"};
+focus=s.todayFocus([a,free],"2026-12-18");assert.equal(focus.book.id,free.id);assert.equal(focus.entry,null);
 const html=fs.readFileSync("index.html","utf8");
 const start=html.indexOf("  function cleanBooks(input)");
 const end=html.indexOf("  function cleanTask(x)",start);
@@ -60,6 +81,10 @@ assert.equal(updated.sessionProgress["session-1"].percent,47);
 assert.equal(updated.sessionProgress["session-1"].page,9);
 assert.equal(updated.plan.sessions[0].epubEnd,3);
 assert.equal(updated.startDate,"2026-12-15");
+const read=clean([{...old,lastReadAt:"2026-12-16T00:00:00Z",lastReadSessionId:"session-1"}])[0];
+assert.equal(read.lastReadAt,"2026-12-16T00:00:00Z");assert.equal(read.lastReadSessionId,"session-1");
+assert.equal(clean([{...old,lastReadAt:"not-a-date"}])[0].lastReadAt,undefined);
+assert.equal(clean([{...old,lastReadAt:"2026-12-16T00:00:00Z",lastReadSessionId:"missing"}])[0].lastReadSessionId,"");
 const books=fs.readFileSync("books.js","utf8");
 const reader=fs.readFileSync("local-reader.js","utf8");
 const files=fs.readFileSync("books-files.js","utf8");

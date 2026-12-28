@@ -1,6 +1,21 @@
 {
-  "version": 76,
+  "version": 77,
   "history": [
+    {
+      "version": 77,
+      "displayVersion": "1.3.9",
+      "date": "2026-12-28",
+      "title": "Continue the book you last read",
+      "priority": "normal",
+      "changes": [
+        "Today features your most recently read unfinished book, with a choice to keep a different book featured or return to automatic mode. Other scheduled readings remain available without crowding the main dashboard.",
+        "Resume the last unfinished reading session and its saved progress. Editing a book's information does not count as reading; completed or unavailable selections fall back to an unfinished book.",
+        "Preserve reading plans, notes, completion history, private files and the Sunday worship-focused dashboard. The reading choice is stored with existing plan preferences; no additional provider service is needed."
+      ],
+      "prs": [
+        82
+      ]
+    },
     {
       "version": 76,
       "displayVersion": "1.3.8",
@@ -898,5 +913,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.8"
+  "displayVersion": "1.3.9"
 }
