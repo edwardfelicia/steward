@@ -28,9 +28,25 @@ assert.equal(htmlAudioResult(audioLink,chapterRef,43011001,43011057),null);
 let state;const now=1800000000000;
 for(let i=0;i<45;i++){state=reserve(state,now);assert.ok(state);}
 assert.equal(reserve(state,now),null);assert.equal(reserve(state,now+60000),null);assert.ok(reserve(state,now+120000));assert.equal(reserve(state,now-60000),null);
+// Verify hourly/daily ceilings independently of the burst ceiling, including
+// bucket boundary conservatism. No real publisher requests are made.
+const minute=Math.floor(now/60000),at=m=>m*60000;
+const hour={last:minute-2,buckets:Array.from({length:20},(_,i)=>[minute-59+i*3,40])};
+assert.equal(reserve(hour,at(minute)),null,"hourly cap remains closed");
+assert.ok(reserve(hour,at(minute+2)),"oldest hourly bucket expires");
+const daily={last:minute-15,buckets:Array.from({length:100},(_,i)=>[minute-1401+i*14,40])};
+assert.equal(reserve(daily,at(minute)),null,"daily cap remains closed");
+assert.ok(reserve(daily,at(minute+40)),"oldest daily bucket expires");
+const valid={last:minute,buckets:[[minute,1]]};
+const copy=JSON.stringify(valid);assert.ok(reserve(valid,now));assert.equal(JSON.stringify(valid),copy,"reservation does not mutate stored snapshot");
+for(const bad of [null,{},[],{last:minute,buckets:[]},{last:minute,buckets:[[minute,0]]},{last:minute,buckets:[[minute,46]]},{last:minute,buckets:[[minute,1],[minute,2]]},{last:minute,buckets:[[minute+1,1]]},{last:minute,buckets:[[minute-1,1]]},{last:minute,buckets:[[minute-1441,1],[minute,1]]},{last:minute,buckets:[[minute,1],[minute-1,1]]},{last:minute,buckets:[[minute,1,2]]},{last:minute,buckets:[[minute,"1"]]}, {last:minute+1,buckets:[[minute+1,1]]}]){
+ assert.equal(reserve(bad,now),null,"malformed or rolled-back ledger fails closed");
+}
 let stored;const doMock=new ESVBudget({storage:{transactionSync:fn=>fn(),kv:{get:()=>stored,put:(_,v)=>{stored=v;}}}});
 for(let i=0;i<45;i++)assert.equal((await doMock.fetch(new Request("https://budget.internal/reserve",{method:"POST"}))).status,204);
 assert.equal((await doMock.fetch(new Request("https://budget.internal/reserve",{method:"POST"}))).status,429);
+stored={last:minute,buckets:[]};assert.equal((await doMock.fetch(new Request("https://budget.internal/reserve",{method:"POST"}))).status,429);
+assert.deepEqual(stored,{last:minute,buckets:[]},"corrupt persisted ledger is not silently reset");
 let calls=0,budget=0;
 const env={ESV_API_KEY:"synthetic-secret",ESV_API_ENABLED:"true",ESV_BUDGET:{idFromName:n=>n,get:()=>({fetch:async()=>{budget++;return new Response(null,{status:204});}})}};
 const req=(path,origin="https://edwardfelicia.github.io")=>new Request("https://worker.test"+path,{headers:{Origin:origin}});
@@ -66,4 +82,11 @@ const mismatch=await handle(req("/v1/text?q=John+11:35"),env,async()=>Response.j
 assert.equal(mismatch.status,502);
 const denied=await handle(req("/v1/text?q=John+11:35"),{...env,ESV_BUDGET:{idFromName:n=>n,get:()=>({fetch:async()=>new Response(null,{status:429})})}},fake);
 assert.equal(denied.status,429);assert.equal(calls,2);
+assert.equal(denied.headers.get("Retry-After"),"60");
+const failedBudget=await handle(req("/v1/text?q=John+11:35"),{...env,ESV_BUDGET:{idFromName:n=>n,get:()=>({fetch:async()=>{throw Error("synthetic quota storage failure")}})}},fake);
+assert.equal(failedBudget.status,503);assert.equal(calls,2,"budget failure never calls Crossway");
+const malformedBudget=await handle(req("/v1/text?q=John+11:35"),{...env,ESV_BUDGET:{idFromName:n=>n,get:()=>({fetch:async()=>new Response("bad",{status:200})})}},fake);
+assert.equal(malformedBudget.status,503);assert.equal(calls,2);
+const oversized=await handle(req("/v1/text?q=John+11:35"),env,async()=>new Response("x".repeat(262145),{headers:{"Content-Type":"application/json"}}));
+assert.equal(oversized.status,502);
 console.log("ESV gateway PASS: narrow references, publisher URL allowlist, rolling quota, no-store, credential confinement and fail-closed behavior (synthetic responses only).");

@@ -41,3 +41,8 @@ Physical Fold 7, cross-device, and independent first-time-user acceptance cannot
 ## Rollback and investigation
 
 Each T.1–T.4 pull request was merged separately, allowing a targeted revert rather than a wholesale rollback. For a regression, note the affected page, device orientation, installed-PWA versus browser mode, whether the app was offline, and which translation/module was selected. Preserve account data. Do not reset Firestore, delete local IndexedDB, or clear a user's personal Bible/book files merely to troubleshoot a layout problem.
+
+
+## Updated acceptance protocol (December 2026)
+
+Use [PRODUCTION-ACCEPTANCE.md](PRODUCTION-ACCEPTANCE.md) for the current ESV-first, verified recovery, transactional plan restoration, bounded sync retry, account isolation, storage protection and voice-repair flows. The preceding Phase T descriptions are historical; they do not override the current release behavior. The current revision-based cloud conflict checks improve on the earlier last-write-wins approach, but they are not a cross-browser storage transaction or a promise of conflict-free simultaneous edits. Never reproduce a destructive scenario on the owner's normal browser profile.
