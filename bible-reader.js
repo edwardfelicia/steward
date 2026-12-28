@@ -30,7 +30,7 @@
     CSB:"CSB · Christian Standard Bible", NKJV:"NKJV · New King James Version",
     BSB:"BSB · Berean Standard Bible", WEB:"WEB Updated · World English Bible (66 books)"
   };
-  const SHELL_CACHE = "steward-shell-v75";
+  const SHELL_CACHE = "steward-shell-v78";
   const WEB_CACHE = "steward-web-bible-v1";
   const DB_NAME = "steward.local-bibles.v1";
   const DB_STORE = "translations";

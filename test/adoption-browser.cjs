@@ -559,6 +559,29 @@ async function booksMobile(browser){
     await p.reload({waitUntil:"domcontentloaded"});await visible(p,"#screen-books .books-overall-meter");
     assert.equal(await p.locator("#books-admin-details").evaluate(node=>node.open),false,"Refresh returns to reading, not settings");
     await fits(p,"Mobile book advanced planning controls");
+    // Recent reading and a persistent Today override are separate from browsing.
+    await p.evaluate(()=>{
+      const original=StewardBridge.snapshot().books.find(b=>b.id==="book-mobile-reading");
+      const second={...original,id:"book-second-fixture",title:"Another reading fixture",type:"physical",completed:{},sessionProgress:{},lastReadAt:"2026-12-18T03:59:59Z",lastReadSessionId:"session-3"};
+      StewardBridge.updateBooks(all=>all.push(second));
+    });
+    await click(p,'.main-nav [data-tab="today"]');
+    assert.match(await p.locator('.today-book-list .today-book-card h3').innerText(),/Another reading fixture/);
+    assert.equal(await p.locator('.today-book-list .today-book-open').getAttribute('data-session'),'session-3');
+    await click(p,'.today-book-choice>summary');
+    await p.locator('#today-book-choice').selectOption('book-mobile-reading');
+    await click(p,'#today-book-choice-form button[type="submit"]');
+    assert.match(await p.locator('.today-book-list .today-book-card h3').innerText(),/The Long Book Title/);
+    assert.equal((await snapshot(p)).settings.todayBookId,'book-mobile-reading');
+    assert.equal(await p.locator('.today-books-more').evaluate(n=>n.open),false);
+    await p.reload();await p.waitForFunction(()=>StewardBridge.snapshot().settings.todayBookId==='book-mobile-reading');
+    await visible(p,'.today-book-list .today-book-open');
+    await click(p,'.today-book-choice>summary');await p.locator('#today-book-choice').selectOption('');
+    await click(p,'#today-book-choice-form button[type="submit"]');
+    assert.equal((await snapshot(p)).settings.todayBookId,undefined);
+    assert.match(await p.locator('.today-book-list .today-book-card h3').innerText(),/Another reading fixture/);
+    await fits(p,"Today featured book at folded width");
+    assert.deepEqual((await snapshot(p)).books.find(b=>b.id==="book-mobile-reading"),before,"Choosing Today book does not change original reading history or notes");
     assert.deepEqual(errors,[],"No Books page errors");
     console.log("PASS: 360px Books progress, compact sessions, preserved state and EPUB-specific optional AI prompt.");
   }finally{await context.close();}

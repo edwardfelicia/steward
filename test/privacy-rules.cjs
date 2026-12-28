@@ -1,7 +1,7 @@
 // Emulator only. No production credentials or actual accounts.
 "use strict";
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require("@firebase/rules-unit-testing");
-const {doc,getDoc,getDocs,collection,setDoc,deleteDoc,increment,serverTimestamp,writeBatch,query,where,limit,orderBy,documentId}=require("firebase/firestore");
+const {doc,getDoc,getDocs,collection,setDoc,deleteDoc,increment,serverTimestamp,writeBatch,query,where,limit,orderBy,documentId,Timestamp}=require("firebase/firestore");
 const fs=require("node:fs"),assert=require("node:assert/strict");
 (async()=>{
  const env=await initializeTestEnvironment({projectId:"demo-steward",firestore:{rules:fs.readFileSync("firestore.rules","utf8")}});
@@ -91,6 +91,18 @@ const fs=require("node:fs"),assert=require("node:assert/strict");
   await assertFails(getDocs(ownQuery(carol,'bob')));
   await assertFails(getDocs(query(collection(bob,'stewardFeedback'),limit(100))));
   assert.equal((await assertSucceeds(getDocs(adminQuery(operator)))).size,1);
+  await assertFails(getDocs(collection(operator,'stewardFeedback')));
+  await assertFails(getDocs(query(collection(operator,'stewardFeedback'),limit(101))));
+  await assertFails(deleteDoc(fb(operator)));// No browser-side retention purge.
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'stewardAdmins/operator'),{enabled:false}));
+  await assertFails(getDoc(fb(operator)));await assertFails(getDocs(adminQuery(operator)));
+  await assertFails(setDoc(fb(operator),{status:'reviewed'},{merge:true}));
+  await env.withSecurityRulesDisabled(async ctx=>{
+   await setDoc(doc(ctx.firestore(),'stewardAdmins/operator'),{enabled:true});
+   await setDoc(conf(ctx.firestore()),{feedbackEnabled:false},{merge:true});
+  });
+  await assertFails(setDoc(doc(operator,'stewardFeedback/operator-'+today),{...detail,uid:'operator'}));
+  await assertSucceeds(getDoc(fb(bob))); // Withdrawal/review is not disabled with submissions.
   await assertSucceeds(setDoc(fence(bob),closing()));
   await assertSucceeds(getDoc(fence(bob)));await assertFails(getDoc(fence(operator)));
   assert.equal((await assertSucceeds(getDocs(ownQuery(bob,'bob')))).size,1);
@@ -101,7 +113,21 @@ const fs=require("node:fs"),assert=require("node:assert/strict");
   await assertSucceeds(setDoc(fence(bob),{complete:true},{merge:true}));
   await assertFails(setDoc(fence(bob),{complete:false},{merge:true}));
   await assertSucceeds(setDoc(bm(bob),envelope));await assertFails(getDoc(bm(operator)));await assertFails(getDoc(bm(alice)));await assertFails(setDoc(bm(bob),{...envelope,ciphertext:'A'.repeat(32001)}));
-  await assertSucceeds(setDoc(lease(bob),{holder,updatedAt:serverTimestamp()}));await assertFails(getDoc(lease(operator)));await assertFails(setDoc(lease(bob),{holder:other,updatedAt:serverTimestamp()}));await assertSucceeds(setDoc(lease(bob),{holder,updatedAt:serverTimestamp()}));await assertSucceeds(deleteDoc(lease(bob)));await assertSucceeds(setDoc(lease(bob),{holder:other,updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(bm(carol),envelope));await assertFails(deleteDoc(bm(carol)));
+  await assertSucceeds(setDoc(lease(bob),{holder,updatedAt:serverTimestamp()}));
+  await assertFails(getDoc(lease(operator)));await assertFails(getDoc(lease(carol)));
+  await assertFails(setDoc(lease(carol),{holder:other,updatedAt:serverTimestamp()}));await assertFails(deleteDoc(lease(carol)));
+  await assertFails(setDoc(lease(bob),{holder:other,updatedAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(lease(bob),{holder,updatedAt:serverTimestamp()}));
+  // Seed an expired server timestamp, no artificial sleep or production clock.
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(lease(ctx.firestore()),{holder,updatedAt:Timestamp.fromMillis(Date.now()-180000)}));
+  await assertSucceeds(setDoc(lease(bob),{holder:other,updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(lease(bob),{holder,updatedAt:serverTimestamp()}));
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(conf(ctx.firestore()),{listeningBookmarksEnabled:false,preparationLeasesEnabled:false},{merge:true}));
+  await assertFails(setDoc(bm(bob),{...envelope,revision:'r-after-off'}));
+  await assertFails(setDoc(lease(bob),{holder:other,updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(bm(bob)));await assertSucceeds(getDoc(lease(bob)));
+  // Existing cleanup and deletion marker requirements remain active when disabled.
   // Legacy clients must not leave private extras behind during removal.
   await assertFails(setDoc(bobMarker(bob),{deletedAt:serverTimestamp()}));
   const removal=writeBatch(bob);removal.set(bobMarker(bob),{deletedAt:serverTimestamp()});removal.delete(bm(bob));removal.delete(lease(bob));await assertSucceeds(removal.commit());

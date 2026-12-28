@@ -1,4 +1,6 @@
-# Steward — Worship & Work (phases 1–5)
+# Steward — Worship & Work
+
+**Current operations:** See [Production acceptance and operator handoff](PRODUCTION-ACCEPTANCE.md), [Releasing](RELEASING.md) and the current published GitHub release. The phase notes below are historical implementation notes, not a current feature matrix: some earlier descriptions of default translations, local files, synchronization and backup limits have been superseded. The application displays the loaded build; do not infer device update status from this README.
 
 Steward is a calm, local-first personal planning and Scripture-preparation app. It protects ordinary paid work and professional development, while helping a father systematically study Scripture and teach his family from passages he has already prepared. Steward preserves the existing Today, Later, reflection, Google sign-in and cross-device sync workflows.
 

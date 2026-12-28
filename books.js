@@ -14,14 +14,14 @@
   const currentDay=()=>bridge.dayKey?.()||new Date().toISOString().slice(0,10);
   const weekdays=[["Mon",1],["Tue",2],["Wed",3],["Thu",4],["Fri",5],["Sat",6]];
   const readableDate=key=>key||"your next reading day";
-  const currentReading=book=>schedule?.dueSession(book,currentDay(),true) ||
-    schedule?.nextSession(book,currentDay()) || null;
+  const currentReading=book=>schedule?.resumeSession(book,currentDay()) || null;
   const progressOf=(book,session)=>schedule?.percentage(book,session)||0;
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const books=()=>bridge.snapshot().books||[];
-  const selected=()=>books().find(b=>b.id===selectedId)||books()[0]||null;
+  const selected=()=>{const list=books();return list.find(b=>b.id===selectedId)||schedule?.recentBook(list)||list[0]||null;};
   const notice=message=>bridge.notice?.(message);
   const stamp=()=>new Date().toISOString();
+  const noteReading=(book,sessionId="",at=stamp())=>{book.lastReadAt=at;book.lastReadSessionId=sessionId;};
   const makeId=prefix=>prefix+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,9);
   const cleanPage=value=>{
     if(value==null||value==="")return null;
@@ -443,7 +443,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const scroll=visible?window.scrollY:null;
     const opened=new Set(Array.from(root.querySelectorAll?.("details[open][id]")||[]).map(node=>node.id));
     const list=books(),query=root.querySelector?.('#books-library-search')?.value||'';
-    if(!list.some(x=>x.id===selectedId))selectedId=list[0]?.id||null;
+    if(!list.some(x=>x.id===selectedId))selectedId=schedule?.recentBook(list)?.id||list[0]?.id||null;
     if(lastRenderedBookId!==selectedId)adminDismissed=false;
     root.innerHTML=`<section class="panel books-list">
       <div class="section-top"><div><h2>Your books</h2><p>Pick up where you left off. A plan is helpful, never a quota.</p></div></div>
@@ -554,7 +554,17 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     if(details)details.open=true;
   }
   function rememberNarrationVoice(id,voice){const b=books().find(x=>x.id===id);if(!b||b.narrationVoice===(voice||undefined))return true;return modify(all=>{const row=all.find(x=>x.id===id);if(row){if(voice)row.narrationVoice=voice;else delete row.narrationVoice;row.updatedAt=stamp();}});}
-  function rememberFreePosition(id,index){if(!/^\d{1,6}$/.test(String(index)))return;const b=books().find(x=>x.id===id),value="epub-section:"+index;if(!b||b.lastPosition===value)return;modify(all=>{const row=all.find(x=>x.id===id);if(row)row.lastPosition=value;});}
+  function rememberReading(id,sessionId){
+    const b=books().find(x=>x.id===id);
+    if(!b||!b.plan.sessions.some(s=>s.id===sessionId))return false;
+    return modify(all=>{const row=all.find(x=>x.id===id);if(row)noteReading(row,sessionId);});
+  }
+  function rememberFreePosition(id,index){
+    if(!/^\d{1,6}$/.test(String(index)))return false;
+    const b=books().find(x=>x.id===id),value="epub-section:"+index;
+    if(!b)return false;
+    return modify(all=>{const row=all.find(x=>x.id===id);if(row){row.lastPosition=value;noteReading(row);}});
+  }
   async function listenBook(book,voice,sessionId){try{if(voice)rememberNarrationVoice(book.id,voice);const session=sessionId||currentReading(book)?.session?.id||book.plan.sessions[0]?.id||null;await window.StewardBookFiles?.readBook?.(book.id,session,{listen:true});}catch(error){notice(error.message);}}
   async function action(event){
     const button=event.target.closest("[data-book-action]");
@@ -651,7 +661,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         const b=all.find(x=>x.id===book.id);if(!b)return;
         if(kind==="undo")delete b.completed[id];
         else {
-          b.completed[id]=stamp();
+          const at=stamp();b.completed[id]=at;noteReading(b,id,at);
           if(s.pageEnd)b.currentPage=Math.max(b.currentPage||0,s.pageEnd);
         }
         b.updatedAt=stamp();
@@ -761,9 +771,9 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         const b=all.find(x=>x.id===book.id);if(!b)return;
         b.sessionProgress ||= {};
         const existing=b.sessionProgress[session.id]||{};
-        b.sessionProgress[session.id]={...existing,page,percent:calculated,updatedAt:stamp()};
+        const at=stamp();b.sessionProgress[session.id]={...existing,page,percent:calculated,updatedAt:at};
         if(page)b.currentPage=page;
-        b.updatedAt=stamp();
+        b.updatedAt=at;noteReading(b,session.id,at);
       });
       render();notice("Saved your place. Resume whenever you like.");
     }else if(form.id==="books-progress-form"){
@@ -773,6 +783,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
       }
       modify(all=>{
         const b=all.find(x=>x.id===book.id);
+        if(b.currentPage!==page){const session=currentReading(b)?.session;noteReading(b,session?.id||"");}
         b.currentPage=page;b.note=String(fd.get("note")||"").slice(0,2000);b.updatedAt=stamp();
       });
       render();notice("Reading place saved.");
@@ -814,7 +825,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
         updatedAt:stamp()
       };
       if(Number.isInteger(page)&&page>0)b.currentPage=page;
-      b.updatedAt=stamp();
+      b.updatedAt=b.sessionProgress[sessionId].updatedAt;noteReading(b,sessionId,b.updatedAt);
     });
   }
   function saveSessionMapping(bookId,sessionId,first,last) {
@@ -841,12 +852,12 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     const book=books().find(b=>b.id===bookId);
     const session=book?.plan.sessions.find(s=>s.id===sessionId);
     if(!book||!session)return false;
-    if(!window.confirm('Mark "'+session.label+'" finished? This reading will leave Today and the next scheduled session will take its place.'))return false;
+    if(!window.confirm('Mark "'+session.label+'" finished? Your saved reading moves to the next unfinished session.'))return false;
     const result=modify(all=>{
       const b=all.find(x=>x.id===bookId);
-      b.completed[sessionId]=stamp();
+      const at=stamp();b.completed[sessionId]=at;noteReading(b,sessionId,at);
       if(session.pageEnd)b.currentPage=Math.max(b.currentPage||0,session.pageEnd);
-      b.updatedAt=stamp();
+      b.updatedAt=at;
     });
     if(result){
       notice("Reading finished. Your next session follows its schedule.");
@@ -860,6 +871,7 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
     selectedId=bookId;preview=null;
     document.querySelector('[data-tab="books"]')?.click();
     render();
+    if(!sessionId&&book.type!=="epub"){notice("Choose or set up a reading session in this book.");return;}
     if(book.type==="physical"){
       document.getElementById("books-current-session")?.scrollIntoView({block:"start",behavior:"smooth"});
       notice("Continue this reading. Save your page when you stop.");
@@ -880,6 +892,6 @@ Use unique IDs and ascending session order. Do not copy copyrighted text.`;
   window.addEventListener("steward:data-updated",()=>{preview=null;render();});
   window.StewardBooks=Object.freeze({closeAdmin,render,aiPrompt,parseImport,openFromToday,
     createFromEpub,createFromPdf,cancelNewEpub,showAutomaticEpubPlan,showEpubPrompt,
-    saveSessionProgress,saveSessionMapping,savePageMapping,completeSession,rememberNarrationVoice,rememberFreePosition,listenBook});
+    saveSessionProgress,saveSessionMapping,savePageMapping,completeSession,rememberNarrationVoice,rememberFreePosition,rememberReading,listenBook});
   render();
 })();

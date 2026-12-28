@@ -1,19 +1,63 @@
 {
-  "version": 75,
+  "version": 78,
   "history": [
     {
-      "version": 75,
-      "displayVersion": "1.3.7",
-      "date": "2026-12-27",
-      "title": "Private Drive authorization foundation",
+      "version": 78,
+      "displayVersion": "1.3.10",
+      "date": "2026-12-28",
+      "title": "Renewable private Drive authorization foundation",
       "priority": "normal",
       "changes": [
-        "Prepare account-isolated renewable Drive authorization using the existing Free Worker infrastructure. General access remains disabled until separate account testing and approval.",
-        "Require confirmed authorization cleanup before proceeding with account deletion; pause sync when deletion status is uncertain.",
-        "Preserve current personal archives, local storage and existing account protections. The release requires the compatible production authorization service first."
+        "Use the compatible account-isolated authorization service for the existing owner-only renewable Drive connection. Existing manual authorization remains available; general multi-user access stays disabled pending separate real-account acceptance.",
+        "Require confirmed authorization cleanup before deleting the cloud plan or account. If removal cannot be confirmed, pause synchronization and allow safe retry.",
+        "Preserve existing private archives, saved plans, recent book selection, reading history and storage safeguards. Access tokens remain short-lived and renewable connections still require valid Google consent."
       ],
       "prs": [
         67
+      ]
+    },
+    {
+      "version": 77,
+      "displayVersion": "1.3.9",
+      "date": "2026-12-28",
+      "title": "Continue the book you last read",
+      "priority": "normal",
+      "changes": [
+        "Today features your most recently read unfinished book, with a choice to keep a different book featured or return to automatic mode. Other scheduled readings remain available without crowding the main dashboard.",
+        "Resume the last unfinished reading session and its saved progress. Editing a book's information does not count as reading; completed or unavailable selections fall back to an unfinished book.",
+        "Preserve reading plans, notes, completion history, private files and the Sunday worship-focused dashboard. The reading choice is stored with existing plan preferences; no additional provider service is needed."
+      ],
+      "prs": [
+        82
+      ]
+    },
+    {
+      "version": 76,
+      "displayVersion": "1.3.8",
+      "date": "2026-12-28",
+      "title": "ESV gateway safeguards and production acceptance preparation",
+      "priority": "normal",
+      "changes": [
+        "Prepare stricter quota-counter validation in the ESV service source, with tests for malformed counters and request ceilings. The hosted Worker requires a separate reviewed deployment; no new service activation is implied by this app release.",
+        "Consolidate current device, account and storage acceptance steps and safe rollback procedures. Preserve all personal records, existing authorization and offline Bible options."
+      ],
+      "prs": [
+        81
+      ]
+    },
+    {
+      "version": 75,
+      "displayVersion": "1.3.7",
+      "date": "2026-12-28",
+      "title": "Privacy safeguards for optional cross-device features",
+      "priority": "normal",
+      "changes": [
+        "Strengthen the review and consent checks for optional written feedback exports; recheck selected reports and redactions before a local download.",
+        "Stop coordinated audiobook preparation when the account, connection or local capability changes, keeping saved checkpoints.",
+        "Expand tests for encrypted listening bookmarks, administrator permissions and preparation lease recovery. Optional cloud features remain gated until separately verified and enabled."
+      ],
+      "prs": [
+        80
       ]
     },
     {
@@ -884,5 +928,5 @@
       ]
     }
   ],
-  "displayVersion": "1.3.7"
+  "displayVersion": "1.3.10"
 }
